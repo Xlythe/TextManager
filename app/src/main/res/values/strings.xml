@@ -47,4 +47,5 @@
     <string name="notification_label_file">File</string>
     <string name="notification_label_voice">Voice</string>
     <string name="notification_label_new_messages">%s new messages</string>
+    <string name="manage_selected_media">Choose photos and videos</string>
 </resources>
