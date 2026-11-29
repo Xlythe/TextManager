@@ -173,6 +173,7 @@ public class SendService extends Worker {
                 return dispatchMms(request, text.getByteData(), text.getId(), text.getSubscriptionId());
             } catch (RuntimeException failed) {
                 Log.e(TAG, "Could not compose outgoing MMS", failed);
+                context.sendBroadcast(new Intent(TextManager.ACTION_MMS_PREPARATION_FAILED).setPackage(context.getPackageName()));
                 return Result.failure();
             }
         }
@@ -185,7 +186,7 @@ public class SendService extends Worker {
         Uri messageUri = null;
         Uri file = null;
         try {
-            if (data == null || data.length == 0 || data.length > MmsPduStore.MAX_PDU_BYTES) return Result.failure();
+            if (data == null || data.length == 0 || data.length > MmsMedia.forSubscription(subscription).maxBytes) return Result.failure();
             messageUri = storeMMS(id, subscription, request);
             if (messageUri == null) return Result.failure();
             if (Build.VERSION.SDK_INT < 21) {

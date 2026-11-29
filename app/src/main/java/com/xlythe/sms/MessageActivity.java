@@ -1,5 +1,9 @@
 package com.xlythe.sms;
 
+import com.xlythe.textmanager.text.VoiceAttachment;
+import android.net.Uri;
+import java.io.File;
+import com.xlythe.sms.voice.VoiceNoteComposer;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -24,7 +28,6 @@ import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager
 import com.xlythe.sms.adapter.MessageAdapter;
 import com.xlythe.sms.fragment.CameraFragment;
 import com.xlythe.sms.fragment.GalleryFragment;
-import com.xlythe.sms.fragment.MicFragment;
 import com.xlythe.sms.fragment.StickerFragment;
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.swap.SwapEditText;
@@ -48,7 +51,7 @@ import androidx.appcompat.widget.Toolbar;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-public class MessageActivity extends AppCompatActivity implements MessageAdapter.OnClickListener {
+public class MessageActivity extends AppCompatActivity implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener {
     private static final String TAG = TextManager.class.getSimpleName();
     private static final boolean DEBUG = true;
 
@@ -109,10 +112,14 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_message);
+        getSupportFragmentManager().addOnBackStackChangedListener(this::updateComposer);
+        updateComposer();
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (mEditText.getFragmentVisibility()) {
+                if (getSupportFragmentManager().findFragmentByTag("voice-note") != null) {
+                    getSupportFragmentManager().popBackStack();
+                } else if (mEditText.getFragmentVisibility()) {
                     mEditText.hideKeyboard();
                 } else {
                     setEnabled(false);
@@ -207,8 +214,7 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
 
         // Hide the camera fragment if the device has no camera
         mCameraAttachments.setVisibility(getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) ? View.VISIBLE : View.GONE);
-        // TODO: Unhide when support is ready
-        mMicAttachments.setVisibility(View.GONE);
+        mMicAttachments.setContentDescription(getString(R.string.voice_note));
 
         if (savedInstanceState == null) {
             // This is the first time this Activity is launched. Lets check the intent to prepopulate the message.
@@ -249,6 +255,15 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
     }
 
     public void onAttachmentClicked(View view){
+        if (view.getId() == R.id.mic) {
+            if (getSupportFragmentManager().findFragmentByTag("voice-note") == null) {
+                mEditText.hideKeyboard();
+                getSupportFragmentManager().beginTransaction()
+                        .replace(R.id.voice_container, new VoiceNoteComposer(), "voice-note")
+                        .addToBackStack("voice-note").commit();
+            }
+            return;
+        }
         clearAttachmentSelection();
         int color = ColorUtils.getColor(mThread.getIdAsLong());
         ((ImageView) view).setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
@@ -262,9 +277,20 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
             mEditText.showFragment(CameraFragment.newInstance(text));
         } else if (viewId == R.id.sticker) {
             mEditText.showFragment(StickerFragment.newInstance(text));
-        } else if (viewId == R.id.mic) {
-            mEditText.showFragment(new MicFragment());
+
         }
+    }
+
+    private void updateComposer() {
+        boolean recording = getSupportFragmentManager().findFragmentByTag("voice-note") != null;
+        findViewById(R.id.text_composer).setVisibility(recording ? View.GONE : View.VISIBLE);
+        findViewById(R.id.voice_container).setVisibility(recording ? View.VISIBLE : View.GONE);
+    }
+
+    @Override public boolean sendVoiceNote(File note) {
+        if (!mManager.isDefaultSmsPackage()) return false;
+        mManager.send(new VoiceAttachment(Uri.fromFile(note))).to(mThread);
+        return true;
     }
 
     private void clearAttachmentSelection() {

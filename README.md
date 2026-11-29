@@ -120,6 +120,10 @@ manager.send("Concert tonight", new VoiceAttachment(recordingUri))
         .to("+14155550100", "+442079460018");
 ```
 
+For outgoing attachments, TextManager reads the sending SIM’s MMS byte limit and image dimensions. It keeps compatible files that fit, resizes still photos when needed, and checks the complete encoded message with its caption, subject, addressing, and other parts. When the carrier configuration is unavailable, the fallback is 300 KiB and 640 × 480 pixels.
+
+Fetch also converts imported videos to AVC/AAC MP4 while preserving their full duration and audio. Other apps can register a worker-thread encoder with `TextManager.setMmsVideoEncoder()` at application startup. Compatible videos can pass through without an encoder. If an attachment cannot fit, Fetch reports the failure. Oversized GIFs are rejected to preserve their original animation.
+
 For explicit To, Cc and Bcc recipients, message class, priority, relative expiry, or a custom MIME presentation, build a `SendReq` and call `manager.sendMms(request, subscriptionId)` on a background thread. Both send APIs use the same persistent queue and carrier transport. Group replies omit blind recipients.
 
 The application-facing profile covers person-to-person messaging. Full standards conformance remains unverified. Optional OMA transactions for remote MMS mailboxes, forwarding before download, replacement and cancellation have no end-to-end API here. Extended Messaging Service (EMS) objects, arbitrary SMS user-data headers and raw modem control are also outside this API. Carrier settings and the peer handset affect report availability and presentation. [3GPP SMS specification](https://www.etsi.org/deliver/etsi_ts/123000_123099/123040/15.01.00_60/ts_123040v150100p.pdf) · [OMA MMS Encapsulation](https://www.openmobilealliance.org/release/MMS/V1_3-20080128-C/OMA-TS-MMS-ENC-V1_3-20080128-C.pdf) · [Android SmsManager](https://developer.android.com/reference/android/telephony/SmsManager)
