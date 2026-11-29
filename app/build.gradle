@@ -48,7 +48,16 @@ dependencies {
     implementation 'com.makeramen:roundedimageview:2.3.0'
     implementation 'com.davemorrissey.labs:subsampling-scale-image-view:3.10.0'
     implementation 'com.xlythe:swap:1.1'
-    implementation 'com.xlythe:camera-view:2.0.8'
+    implementation 'com.xlythe:camera-view:3.0.0'
+    // CameraView publishes open ranges. Use its tested stable AndroidX releases in the app.
+    implementation 'androidx.media3:media3-transformer:1.11.1'
+    implementation 'androidx.media3:media3-effect:1.11.1'
+    constraints {
+        implementation('androidx.activity:activity-compose') { version { strictly '1.13.0' } }
+        implementation('androidx.lifecycle:lifecycle-runtime-ktx') { version { strictly '2.11.1' } }
+        implementation('androidx.media3:media3-transformer') { version { strictly '1.11.1' } }
+        implementation('androidx.media3:media3-effect') { version { strictly '1.11.1' } }
+    }
     implementation 'com.xlythe:message-based-notifications:2.0.0'
     implementation 'com.google.guava:guava:33.8.0-android'
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'

@@ -96,6 +96,18 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     @SuppressLint("StaticFieldLeak")
     private static TextManager sTextManager;
 
+    /** Package-scoped broadcast when an outgoing MMS cannot be prepared for its carrier. */
+    public static final String ACTION_MMS_PREPARATION_FAILED = "com.xlythe.textmanager.MMS_PREPARATION_FAILED";
+
+    private volatile MmsVideoEncoder videoEncoder;
+
+    /** Register at application startup so queued sends can also encode after a process restart. */
+    public void setMmsVideoEncoder(@Nullable MmsVideoEncoder encoder) {
+        videoEncoder = encoder;
+    }
+
+    MmsVideoEncoder getMmsVideoEncoder() { return videoEncoder; }
+
     public static synchronized TextManager getInstance(Context context) {
         Context app = context.getApplicationContext();
         if (sTextManager == null || sTextManager.mContext != app) {
