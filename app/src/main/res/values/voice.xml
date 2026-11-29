@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_note">Voice note</string>
+    <string name="voice_send">Send voice note</string>
+    <string name="voice_record">Record voice note</string>
+    <string name="voice_stop">Stop recording</string>
+    <string name="voice_again">Record again</string>
+    <string name="voice_play">Play voice note</string>
+    <string name="voice_stop_playing">Stop playback</string>
+    <string name="voice_recording">Recording…</string>
+    <string name="voice_ready">Ready to send</string>
+    <string name="voice_limit">Up to 90 seconds</string>
+    <string name="voice_permission">Allow microphone access to record a voice note.</string>
+    <string name="voice_record_error">Couldn’t record that clip. Try recording again.</string>
+    <string name="voice_play_error">Couldn’t play this voice note.</string>
+    <string name="voice_send_error">Couldn’t send this voice note.</string>
+    <string name="capture_location">Capture location</string>
+    <string name="capture_location_missing">No capture location available.</string>
+    <string name="capture_location_denied">Photo location access was not granted.</string>
+</resources>

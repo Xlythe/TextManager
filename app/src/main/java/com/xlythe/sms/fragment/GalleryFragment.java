@@ -200,6 +200,13 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         super.onDestroyView();
     }
 
+    @Override public void onLocation(int position) {
+        if (position == RecyclerView.NO_POSITION || mCursor == null || !mCursor.moveToPosition(position)) return;
+        Uri uri = AttachmentAdapter.getMediaUri(mCursor);
+        boolean video = AttachmentAdapter.isVideo(mCursor);
+        CaptureLocationDialog.forMedia(uri, video).show(getChildFragmentManager(), "capture-location");
+    }
+
     @Override
     public void onItemClick(final int position, ImageView button) {
         if (position == RecyclerView.NO_POSITION || mCursor == null || !mCursor.moveToPosition(position)) {

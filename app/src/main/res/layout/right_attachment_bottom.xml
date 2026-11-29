@@ -35,6 +35,12 @@
                 android:layout_height="@dimen/message_attachment_dimen"
                 app:riv_corner_radius="@dimen/message_attachment_radius"/>
 
+            <com.xlythe.sms.voice.VoiceNoteButton
+                android:id="@+id/voice_playback"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
             <ImageView
                 android:id="@+id/video_label"
                 android:visibility="gone"
