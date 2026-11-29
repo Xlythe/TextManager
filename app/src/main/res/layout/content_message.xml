@@ -19,8 +19,8 @@
         android:layout_weight="1"
         android:layout_height="0dp"/>
 
-    <!--75dp-->
     <LinearLayout
+        android:id="@+id/text_composer"
         android:background="@android:color/white"
         android:orientation="vertical"
         android:layout_width="match_parent"
@@ -79,7 +79,7 @@
                 app:tint="#bdbdbd" />
             <ImageView
                 android:id="@+id/mic"
-                android:src="@drawable/mic"
+                android:src="@drawable/voice_mic"
                 android:onClick="onAttachmentClicked"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -102,5 +102,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"/>
     </LinearLayout>
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/voice_container"
+        android:visibility="gone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
 </LinearLayout>
-

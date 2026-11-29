@@ -1,15 +1,18 @@
 package com.xlythe.sms.voice;
 
 import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.util.AttributeSet;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Toast;
 
 import androidx.appcompat.widget.AppCompatButton;
+import androidx.core.content.ContextCompat;
 
 import com.xlythe.sms.R;
 import java.io.IOException;
@@ -27,9 +30,30 @@ public final class VoiceNoteButton extends AppCompatButton {
 
     public VoiceNoteButton(Context context, AttributeSet attrs) {
         super(context, attrs);
-        setText(R.string.voice_play);
+        updateLabel(false);
         setEnabled(false);
         setOnClickListener(view -> toggle());
+    }
+
+    private void updateLabel(boolean playing) {
+        int label = playing ? R.string.voice_stop_playing : R.string.voice_play;
+        setContentDescription(getContext().getString(label));
+        setAllCaps(false);
+        setTextColor(0xff164e46);
+        setBackgroundResource(R.drawable.voice_quiet);
+        Drawable icon = ContextCompat.getDrawable(getContext(),
+                playing ? R.drawable.voice_stop : R.drawable.voice_play).mutate();
+        icon.setTint(0xff00695c);
+        if (getId() == R.id.voice_preview) {
+            setText(null);
+            setForeground(icon);
+            setForegroundGravity(Gravity.CENTER);
+        } else {
+            setText(label);
+            setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null);
+            int padding = Math.round(16 * getResources().getDisplayMetrics().density);
+            setPadding(padding, 0, padding, 0);
+        }
     }
 
     public void bind(Uri uri) {
@@ -69,7 +93,7 @@ public final class VoiceNoteButton extends AppCompatButton {
             });
             player.setDataSource(getContext(), source);
             player.prepareAsync();
-            setText(R.string.voice_stop_playing);
+            updateLabel(true);
         } catch (IOException | RuntimeException e) {
             playbackFailed();
         }
@@ -86,7 +110,7 @@ public final class VoiceNoteButton extends AppCompatButton {
         player = null;
         if (active.get() == this) active.clear();
         getContext().getSystemService(AudioManager.class).abandonAudioFocus(focusListener);
-        setText(R.string.voice_play);
+        updateLabel(false);
     }
 
     @Override protected void onDetachedFromWindow() {

@@ -3,7 +3,7 @@ package com.xlythe.sms;
 import com.xlythe.textmanager.text.VoiceAttachment;
 import android.net.Uri;
 import java.io.File;
-import com.xlythe.sms.voice.VoiceNoteDialog;
+import com.xlythe.sms.voice.VoiceNoteComposer;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -51,7 +51,7 @@ import androidx.appcompat.widget.Toolbar;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-public class MessageActivity extends AppCompatActivity implements MessageAdapter.OnClickListener, VoiceNoteDialog.Listener {
+public class MessageActivity extends AppCompatActivity implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener {
     private static final String TAG = TextManager.class.getSimpleName();
     private static final boolean DEBUG = true;
 
@@ -112,10 +112,14 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_message);
+        getSupportFragmentManager().addOnBackStackChangedListener(this::updateComposer);
+        updateComposer();
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (mEditText.getFragmentVisibility()) {
+                if (getSupportFragmentManager().findFragmentByTag("voice-note") != null) {
+                    getSupportFragmentManager().popBackStack();
+                } else if (mEditText.getFragmentVisibility()) {
                     mEditText.hideKeyboard();
                 } else {
                     setEnabled(false);
@@ -210,7 +214,6 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
 
         // Hide the camera fragment if the device has no camera
         mCameraAttachments.setVisibility(getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) ? View.VISIBLE : View.GONE);
-        // TODO: Unhide when support is ready
         mMicAttachments.setContentDescription(getString(R.string.voice_note));
 
         if (savedInstanceState == null) {
@@ -253,7 +256,12 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
 
     public void onAttachmentClicked(View view){
         if (view.getId() == R.id.mic) {
-            new VoiceNoteDialog().show(getSupportFragmentManager(), "voice-note");
+            if (getSupportFragmentManager().findFragmentByTag("voice-note") == null) {
+                mEditText.hideKeyboard();
+                getSupportFragmentManager().beginTransaction()
+                        .replace(R.id.voice_container, new VoiceNoteComposer(), "voice-note")
+                        .addToBackStack("voice-note").commit();
+            }
             return;
         }
         clearAttachmentSelection();
@@ -271,6 +279,12 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
             mEditText.showFragment(StickerFragment.newInstance(text));
 
         }
+    }
+
+    private void updateComposer() {
+        boolean recording = getSupportFragmentManager().findFragmentByTag("voice-note") != null;
+        findViewById(R.id.text_composer).setVisibility(recording ? View.GONE : View.VISIBLE);
+        findViewById(R.id.voice_container).setVisibility(recording ? View.VISIBLE : View.GONE);
     }
 
     @Override public boolean sendVoiceNote(File note) {

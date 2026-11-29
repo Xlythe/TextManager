@@ -13,4 +13,5 @@
     <string name="voice_record_error">Couldn’t record that clip. Try recording again.</string>
     <string name="voice_play_error">Couldn’t play this voice note.</string>
     <string name="voice_send_error">Couldn’t send this voice note.</string>
+    <string name="voice_discard">Discard voice note</string>
 </resources>
