@@ -1,6 +1,6 @@
 package com.xlythe.sms.adapter;
 
-import com.xlythe.sms.voice.VoiceNoteButton;
+import com.xlythe.sms.voice.VoiceMessageView;
 import android.content.Context;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -238,7 +238,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     public static class AttachmentViewHolder extends MessageViewHolder {
         private final RoundedImageView mImageView;
-        private final VoiceNoteButton voice;
+        private final VoiceMessageView voice;
         private final ImageButton mShare;
         private final ImageView mVideoLabel;
 
@@ -246,6 +246,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             super(v, listener);
             mImageView = v.findViewById(R.id.image);
             voice = v.findViewById(R.id.voice_playback);
+            voice.setOnLongClickListener(this);
             mShare = v.findViewById(R.id.share);
             mVideoLabel = v.findViewById(R.id.video_label);
 

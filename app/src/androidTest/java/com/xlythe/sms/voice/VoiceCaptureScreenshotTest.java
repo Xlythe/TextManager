@@ -33,6 +33,24 @@ import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
 import com.xlythe.textmanager.text.TextManager;
 
+import com.xlythe.textmanager.text.pdu.MultimediaMessagePdu;
+import com.xlythe.textmanager.text.pdu.SendReq;
+import com.xlythe.textmanager.text.pdu.RetrieveConf;
+import com.xlythe.textmanager.text.pdu.PduPart;
+import com.xlythe.textmanager.text.pdu.PduBody;
+import com.xlythe.textmanager.text.pdu.PduPersister;
+import com.xlythe.textmanager.text.util.EncodedStringValue;
+import java.nio.charset.StandardCharsets;
+
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.concurrent.atomic.AtomicBoolean;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import com.xlythe.sms.util.ColorUtils;
+import android.graphics.PorterDuff;
+import android.widget.ImageView;
+import android.os.Bundle;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -92,6 +110,102 @@ public class VoiceCaptureScreenshotTest {
         }
     }
 
+    @Test public void sentMemoInConversation() throws Exception {
+        captureMms(true);
+    }
+
+    @Test public void receivedMemoInConversation() throws Exception {
+        captureMms(false);
+    }
+
+    private void captureMms(boolean outgoing) throws Exception {
+        Context context = getInstrumentation().getTargetContext();
+        String address = "+12025550148";
+        long thread = Telephony.Threads.getOrCreateThreadId(context, address);
+        MultimediaMessagePdu pdu = outgoing ? new SendReq() : new RetrieveConf();
+        if (outgoing) pdu.addTo(new EncodedStringValue(address));
+        else pdu.setFrom(new EncodedStringValue(address));
+        pdu.setDate(System.currentTimeMillis() / 1000);
+        PduPart part = new PduPart();
+        part.setContentType("audio/amr".getBytes(StandardCharsets.US_ASCII));
+        try (InputStream in = getInstrumentation().getContext().getAssets().open("voice/voice-fixture.amr")) {
+            part.setData(in.readAllBytes());
+        }
+        PduBody body = new PduBody();
+        body.addPart(part);
+        pdu.setBody(body);
+        Uri folder = outgoing ? Telephony.Mms.Sent.CONTENT_URI : Telephony.Mms.Inbox.CONTENT_URI;
+        Uri fixture = PduPersister.getPduPersister(context).persist(pdu, folder, true, false, null);
+        ContentValues prompt = new ContentValues();
+        prompt.put(Telephony.Sms.THREAD_ID, thread);
+        prompt.put(Telephony.Sms.ADDRESS, address);
+        prompt.put(Telephony.Sms.BODY, "Can you send me a voice note?");
+        prompt.put(Telephony.Sms.DATE, System.currentTimeMillis() - 2000);
+        prompt.put(Telephony.Sms.READ, 1);
+        Uri text = context.getContentResolver().insert(
+                outgoing ? Telephony.Sms.Inbox.CONTENT_URI : Telephony.Sms.Sent.CONTENT_URI, prompt);
+        Intent intent = new Intent(context, MessageActivity.class)
+                .putExtra(MessageActivity.EXTRA_THREAD_ID, Long.toString(thread));
+        try (ActivityScenario<MessageActivity> scenario = ActivityScenario.launch(intent)) {
+            capturePlayback(scenario, outgoing);
+        } finally {
+            if (text != null) context.getContentResolver().delete(text, null, null);
+            context.getContentResolver().delete(fixture, null, null);
+        }
+    }
+
+    private void capturePlayback(ActivityScenario<MessageActivity> scenario, boolean outgoing) throws Exception {
+        String side = outgoing ? "sender" : "receiver";
+        awaitPosition(scenario, 0);
+        capture(scenario, side, false, false);
+        click(scenario, R.id.voice_transport);
+        awaitPosition(scenario, 600);
+        click(scenario, R.id.voice_transport);
+        scenario.onActivity(activity -> {
+            VoiceTimeline timeline = activity.findViewById(R.id.voice_timeline);
+            assertTrue(timeline.getProgress() >= 600);
+            assertEquals(activity.getString(R.string.voice_play),
+                    activity.findViewById(R.id.voice_transport).getContentDescription());
+        });
+        click(scenario, R.id.voice_transport);
+        awaitPosition(scenario, 1500);
+        capture(scenario, side + "-playing", false, true);
+        scenario.onActivity(activity -> {
+            VoiceTimeline bar = activity.findViewById(R.id.voice_timeline);
+            Bundle args = new Bundle();
+            args.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,
+                    bar.getMax() - 500);
+            assertTrue(bar.performAccessibilityAction(
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), args));
+        });
+        long deadline = SystemClock.elapsedRealtime() + 3500;
+        AtomicBoolean finished = new AtomicBoolean();
+        do {
+            scenario.onActivity(activity -> {
+                VoiceTimeline bar = activity.findViewById(R.id.voice_timeline);
+                finished.set(bar.getProgress() == 0 && activity.getString(R.string.voice_play).contentEquals(
+                        activity.findViewById(R.id.voice_transport).getContentDescription()));
+            });
+            if (finished.get()) return;
+            SystemClock.sleep(40);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        throw new AssertionError("Seeking to the end did not restore the play control");
+    }
+
+    private void awaitPosition(ActivityScenario<MessageActivity> scenario, int minimum) {
+        long deadline = SystemClock.elapsedRealtime() + 8000;
+        AtomicBoolean ready = new AtomicBoolean();
+        while (SystemClock.elapsedRealtime() < deadline) {
+            scenario.onActivity(a -> {
+                VoiceTimeline bar = a.findViewById(R.id.voice_timeline);
+                ready.set(bar != null && bar.isEnabled() && bar.getMax() > 2000 && bar.getProgress() >= minimum);
+            });
+            if (ready.get()) return;
+            SystemClock.sleep(40);
+        }
+        throw new AssertionError("The voice timeline did not reach " + minimum + " ms");
+    }
+
     private void click(ActivityScenario<MessageActivity> scenario, int id) {
         scenario.onActivity(activity -> activity.findViewById(id).performClick());
         getInstrumentation().waitForIdleSync();
@@ -101,7 +215,7 @@ public class VoiceCaptureScreenshotTest {
                          boolean ready, boolean playing) throws IOException {
         AtomicReference<Bitmap> result = new AtomicReference<>();
         scenario.onActivity(activity -> {
-            boolean composing = !"idle".equals(state);
+            boolean composing = "recording".equals(state) || "ready".equals(state) || "preview".equals(state);
             assertEquals(!composing, activity.findViewById(R.id.edit_text).isShown());
             if (composing) {
                 TextView status = activity.findViewById(R.id.voice_status);
@@ -118,6 +232,26 @@ public class VoiceCaptureScreenshotTest {
                 for (int i = 0; i < 20; i++) peaks[peaks.length - 1 - i] = (float) Math.abs(Math.sin(i * .8) * Math.cos(i * .2));
                 ((VoiceWaveform) activity.findViewById(R.id.voice_wave)).restore(peaks);
             } else {
+                if (state.startsWith("sender") || state.startsWith("receiver")) {
+                    // The provider assigns a new thread ID (and thus a new contact color) on every run.
+                    ImageView profile = activity.findViewById(R.id.profile_image);
+                    int color = ColorUtils.getColor(7);
+                    profile.setImageDrawable(new LayerDrawable(
+                            new Drawable[] {
+                                new ColorDrawable(color),
+                                activity.getDrawable(R.drawable.ic_profile)
+                            }));
+                    if (state.startsWith("sender")) {
+                        View frame = ((View) profile.getParent()).findViewById(R.id.frame);
+                        frame.getBackground().setColorFilter(color, PorterDuff.Mode.MULTIPLY);
+                    }
+                }
+                if (state.endsWith("-playing")) {
+                    assertEquals(activity.getString(R.string.voice_pause),
+                            activity.findViewById(R.id.voice_transport).getContentDescription());
+                    // Freeze only the playhead at a reproducible instant for the golden.
+                    ((VoiceMessageView) activity.findViewById(R.id.voice_playback)).render(1500, 0);
+                }
                 ((EditText) activity.findViewById(R.id.edit_text)).setCursorVisible(false);
             }
             ViewGroup content = activity.findViewById(android.R.id.content);
@@ -141,7 +275,13 @@ public class VoiceCaptureScreenshotTest {
         } else {
             try (InputStream input = getInstrumentation().getContext().getAssets().open("voice/" + name)) {
                 Bitmap expected = BitmapFactory.decodeStream(input);
-                assertTrue(name + " differs from the checked-in screenshot", expected.sameAs(image));
+                if (!expected.sameAs(image)) {
+                    File actual = new File(getInstrumentation().getTargetContext().getExternalFilesDir(null), "actual-" + name);
+                    try (FileOutputStream output = new FileOutputStream(actual)) {
+                        image.compress(Bitmap.CompressFormat.PNG, 100, output);
+                    }
+                    throw new AssertionError(name + " differs from the checked-in screenshot: " + actual);
+                }
                 expected.recycle();
             }
         }

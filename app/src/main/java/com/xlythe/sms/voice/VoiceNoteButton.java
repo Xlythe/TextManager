@@ -24,6 +24,15 @@ public final class VoiceNoteButton extends AppCompatButton {
     private static WeakReference<VoiceNoteButton> active = new WeakReference<>(null);
     private MediaPlayer player;
     private Uri source;
+    VoiceMessageView row;
+    private boolean prepared;
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (row == null || !prepared) return;
+            row.render(player.getCurrentPosition(), player.getDuration());
+            postDelayed(this, 100);
+        }
+    };
     private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
         if (change < 0) stop();
     };
@@ -37,14 +46,16 @@ public final class VoiceNoteButton extends AppCompatButton {
 
     private void updateLabel(boolean playing) {
         int label = playing ? R.string.voice_stop_playing : R.string.voice_play;
+        boolean inThread = getId() == R.id.voice_transport;
+        if (playing && inThread) label = R.string.voice_pause;
         setContentDescription(getContext().getString(label));
         setAllCaps(false);
         setTextColor(0xff164e46);
-        setBackgroundResource(R.drawable.voice_quiet);
+        setBackgroundResource(inThread ? R.drawable.voice_control : R.drawable.voice_quiet);
         Drawable icon = ContextCompat.getDrawable(getContext(),
-                playing ? R.drawable.voice_stop : R.drawable.voice_play).mutate();
-        icon.setTint(0xff00695c);
-        if (getId() == R.id.voice_preview) {
+                playing ? (inThread ? R.drawable.voice_pause : R.drawable.voice_stop) : R.drawable.voice_play).mutate();
+        icon.setTint(inThread ? android.graphics.Color.WHITE : 0xff00695c);
+        if (inThread || getId() == R.id.voice_preview) {
             setText(null);
             setForeground(icon);
             setForegroundGravity(Gravity.CENTER);
@@ -69,7 +80,9 @@ public final class VoiceNoteButton extends AppCompatButton {
 
     private void toggle() {
         if (player != null) {
+            int position = prepared ? player.getCurrentPosition() : (row == null ? 0 : row.position());
             stop();
+            if (row != null) row.render(position, 0);
             return;
         }
         if (source == null) return;
@@ -85,7 +98,13 @@ public final class VoiceNoteButton extends AppCompatButton {
         try {
             player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
-            player.setOnPreparedListener(ready -> { if (ready == player) ready.start(); });
+            player.setOnPreparedListener(ready -> {
+                if (ready != player) return;
+                prepared = true;
+                if (row != null && row.position() > 0) seek(row.position());
+                ready.start();
+                if (row != null) postDelayed(tick, 100);
+            });
             player.setOnCompletionListener(done -> { if (done == player) stop(); });
             player.setOnErrorListener((failed, what, extra) -> {
                 if (failed == player) playbackFailed();
@@ -99,6 +118,12 @@ public final class VoiceNoteButton extends AppCompatButton {
         }
     }
 
+    void seek(int position) {
+        if (!prepared) return;
+        if (android.os.Build.VERSION.SDK_INT >= 26) player.seekTo(position, MediaPlayer.SEEK_CLOSEST);
+        else player.seekTo(position);
+    }
+
     private void playbackFailed() {
         stop();
         Toast.makeText(getContext(), R.string.voice_play_error, Toast.LENGTH_SHORT).show();
@@ -106,11 +131,14 @@ public final class VoiceNoteButton extends AppCompatButton {
 
     private void stop() {
         if (player == null) return;
+        removeCallbacks(tick);
+        prepared = false;
         player.release();
         player = null;
         if (active.get() == this) active.clear();
         getContext().getSystemService(AudioManager.class).abandonAudioFocus(focusListener);
         updateLabel(false);
+        if (row != null) row.render(0, 0);
     }
 
     @Override protected void onDetachedFromWindow() {
