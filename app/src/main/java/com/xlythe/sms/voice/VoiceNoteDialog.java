@@ -39,13 +39,14 @@ public final class VoiceNoteDialog extends DialogFragment {
         if (state != null && state.getString("draft") != null) {
             File saved = new File(requireContext().getCacheDir(), state.getString("draft"));
             if (saved.isFile() && saved.length() > 0) draft = saved;
-            duration = state.getLong("duration");
+            if (draft != null) duration = state.getLong("duration");
         }
         View panel = View.inflate(requireContext(), R.layout.dialog_voice_note, null);
         record = panel.findViewById(R.id.voice_record);
         preview = panel.findViewById(R.id.voice_preview);
         elapsed = panel.findViewById(R.id.voice_elapsed);
         status = panel.findViewById(R.id.voice_status);
+        if (draft != null) status.setText(R.string.voice_ready);
         record.setOnClickListener(v -> {
             if (recorder != null) finishRecording();
             else if (requireContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRecording();

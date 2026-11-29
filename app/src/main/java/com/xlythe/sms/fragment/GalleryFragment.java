@@ -36,27 +36,31 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     public static final String ARG_COLOR = "color";
     public static final String ARG_MESSAGE = "message";
 
-    private static final String[] REQUIRED_PERMISSIONS;
-
-    static {
+    static String[] mediaPermissions() {
         if (Build.VERSION.SDK_INT >= 34) {
-            REQUIRED_PERMISSIONS = new String[] {
+            return new String[] {
                     Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO,
                     Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                    Manifest.permission.ACCESS_MEDIA_LOCATION,
             };
         } else if (Build.VERSION.SDK_INT >= 33) {
-            REQUIRED_PERMISSIONS = new String[] {
+            return new String[] {
                     Manifest.permission.READ_MEDIA_IMAGES,
                     Manifest.permission.READ_MEDIA_VIDEO,
+                    Manifest.permission.ACCESS_MEDIA_LOCATION,
+            };
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            return new String[] {
+                    Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.ACCESS_MEDIA_LOCATION,
             };
         } else {
-            REQUIRED_PERMISSIONS = new String[] {
+            return new String[] {
                     Manifest.permission.READ_EXTERNAL_STORAGE,
             };
         }
     }
 
-    private static final int REQUEST_CODE_REQUIRED_PERMISSIONS = 2;
+    private static final int REQUEST_MEDIA = 2;
 
     public static GalleryFragment newInstance(Text text, int color) {
         GalleryFragment fragment = new GalleryFragment();
@@ -78,7 +82,7 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        if (requestCode == REQUEST_CODE_REQUIRED_PERMISSIONS) {
+        if (requestCode == REQUEST_MEDIA) {
             if (getView() != null) {
                 refreshGallery();
             }
@@ -112,13 +116,13 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         mPermissionPrompt.findViewById(R.id.request_permissions).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                requestPermissions(REQUIRED_PERMISSIONS, REQUEST_CODE_REQUIRED_PERMISSIONS);
+                requestPermissions(mediaPermissions(), REQUEST_MEDIA);
             }
         });
 
         mManageSelection = rootView.findViewById(R.id.manage_selection);
         mManageSelection.setOnClickListener(v ->
-                requestPermissions(REQUIRED_PERMISSIONS, REQUEST_CODE_REQUIRED_PERMISSIONS));
+                requestPermissions(mediaPermissions(), REQUEST_MEDIA));
         return rootView;
     }
 
@@ -198,13 +202,6 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     public void onDestroyView() {
         LoaderManager.getInstance(this).destroyLoader(0);
         super.onDestroyView();
-    }
-
-    @Override public void onLocation(int position) {
-        if (position == RecyclerView.NO_POSITION || mCursor == null || !mCursor.moveToPosition(position)) return;
-        Uri uri = AttachmentAdapter.getMediaUri(mCursor);
-        boolean video = AttachmentAdapter.isVideo(mCursor);
-        CaptureLocationDialog.forMedia(uri, video).show(getChildFragmentManager(), "capture-location");
     }
 
     @Override

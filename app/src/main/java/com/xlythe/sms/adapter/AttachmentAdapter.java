@@ -66,10 +66,6 @@ public class AttachmentAdapter extends SelectableAdapter<Integer, AttachmentAdap
         }
 
         public void setCursor(Cursor cursor, boolean isSelected, boolean selectMode, @ColorInt int color){
-            View location = itemView.findViewById(R.id.capture_location);
-            location.setVisibility(isSelected ? View.VISIBLE : View.GONE);
-            location.setOnClickListener(v -> mListener.onLocation(getBindingAdapterPosition()));
-
             Log.d(TAG, "Color: " + color);
             Glide.with(mContext)
                     .load(getMediaUri(cursor))
@@ -132,7 +128,6 @@ public class AttachmentAdapter extends SelectableAdapter<Integer, AttachmentAdap
     }
 
     public interface OnItemClickListener {
-        default void onLocation(int position) {}
         void onItemClick(int position, ImageView button);
     }
 }

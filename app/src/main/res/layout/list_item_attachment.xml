@@ -76,8 +76,4 @@
         android:layout_width="132dp"
         android:layout_height="88dp" />
 
-    <ImageButton android:id="@+id/capture_location" android:layout_width="48dp"
-        android:layout_height="48dp" android:layout_alignParentEnd="true" android:layout_gravity="top|end"
-        android:visibility="gone" android:contentDescription="@string/capture_location"
-        android:src="@android:drawable/ic_menu_mylocation" />
 </RelativeLayout>
