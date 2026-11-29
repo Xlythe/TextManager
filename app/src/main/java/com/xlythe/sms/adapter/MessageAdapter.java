@@ -1,5 +1,6 @@
 package com.xlythe.sms.adapter;
 
+import com.xlythe.sms.voice.VoiceMessageView;
 import android.content.Context;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -237,12 +238,15 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     public static class AttachmentViewHolder extends MessageViewHolder {
         private final RoundedImageView mImageView;
+        private final VoiceMessageView voice;
         private final ImageButton mShare;
         private final ImageView mVideoLabel;
 
         public AttachmentViewHolder(View v, MessageAdapter.OnClickListener listener) {
             super(v, listener);
             mImageView = v.findViewById(R.id.image);
+            voice = v.findViewById(R.id.voice_playback);
+            voice.setOnLongClickListener(this);
             mShare = v.findViewById(R.id.share);
             mVideoLabel = v.findViewById(R.id.video_label);
 
@@ -286,7 +290,18 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
 
         public void setImage() {
-            if (getMessage().getAttachment().getType() == Attachment.Type.VIDEO){
+            Attachment attachment = getMessage().getAttachment();
+            boolean isVoice = attachment.getType() == Attachment.Type.VOICE;
+            voice.bind(isVoice ? attachment.getUri() : null);
+            voice.setVisibility(isVoice ? View.VISIBLE : View.GONE);
+            mShare.setVisibility(isVoice ? View.GONE : View.VISIBLE);
+            mImageView.setVisibility(isVoice ? View.GONE : View.VISIBLE);
+            if (isVoice) {
+                mVideoLabel.setVisibility(View.GONE);
+                Glide.with(getContext()).clear(mImageView);
+                return;
+            }
+            if (attachment.getType() == Attachment.Type.VIDEO){
                 mVideoLabel.setVisibility(View.VISIBLE);
             } else {
                 mVideoLabel.setVisibility(View.GONE);

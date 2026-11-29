@@ -354,24 +354,34 @@ public final class Text implements Message, Parcelable, Comparable<Text> {
     }
 
     SendReq getSendRequest(Context context, String subject, boolean deliveryReport, boolean readReport) {
-        final PduBody pduBody = new PduBody();
+        return getSendRequest(context, subject, deliveryReport, readReport, MmsMedia.forSubscription(mSubscriptionId));
+    }
 
+    SendReq getSendRequest(Context context, String subject, boolean deliveryReport, boolean readReport, MmsMedia limits) {
+        mBytesToSend = null;
+        final PduBody pduBody = new PduBody();
+        List<MmsMedia.Item> media = new ArrayList<>();
         long messageSize = 0;
         Charset utf8 = Charset.forName("UTF-8");
         for (Attachment attachment : mAttachments) {
             PduPart part = new PduPart();
             byte[] data;
-            if (attachment instanceof ImageAttachment) {
-                data = ((ImageAttachment) attachment).getBytes(context);
+            if (MmsMedia.adaptable(attachment)) {
+                // Compose the actual recipients, SMIL and text before dividing the remaining bytes.
+                data = new byte[1];
+                media.add(new MmsMedia.Item(context, attachment, part));
             } else {
                 try (InputStream input = attachment.asStream(context)) {
-                    data = MmsPduStore.readBounded(input, (int) (MmsPduStore.MAX_PDU_BYTES - messageSize));
+                    data = MmsPduStore.readBounded(input, (int) (limits.maxBytes - messageSize));
                 } catch (IOException e) {
                     throw new IllegalArgumentException("Unable to read MMS attachment", e);
                 }
             }
             if (data == null || data.length == 0) throw new IllegalArgumentException("Empty MMS attachment");
-            byte[] mime = attachment.getMimeType(context).getBytes(utf8);
+            String type;
+            if (attachment instanceof VideoAttachment) type = "video/mp4";
+            else type = attachment.getMimeType(context);
+            byte[] mime = type.getBytes(utf8);
             byte[] name = ("part" + pduBody.getPartsNum()).getBytes(utf8);
             part.setName(name);
             part.setContentLocation(name);
@@ -379,7 +389,7 @@ public final class Text implements Message, Parcelable, Comparable<Text> {
             part.setData(data);
             pduBody.addPart(part);
             messageSize += (long) name.length + mime.length + data.length;
-            if (messageSize > MmsPduStore.MAX_PDU_BYTES) throw new IllegalArgumentException("Oversized MMS attachments");
+            if (messageSize > limits.maxBytes) throw new IllegalArgumentException("Oversized MMS attachments");
         }
 
         if (!TextUtils.isEmpty(mBody)) {
@@ -433,12 +443,28 @@ public final class Text implements Message, Parcelable, Comparable<Text> {
 
         // Add content to the send request
         sendRequest.setBody(pduBody);
+        if (!media.isEmpty()) {
+            sendRequest.setMessageSize(limits.maxBytes);
+            byte[] envelope = new PduComposer(context, sendRequest).make();
+            if (envelope == null) throw new IllegalArgumentException("Invalid MMS envelope");
+            // Each placeholder already contributes one byte. Reserve space for its encoded
+            // length field and for a change of image/video MIME type.
+            int budget = limits.maxBytes - envelope.length - 8 * media.size();
+            try {
+                limits.prepare(context, media, budget);
+            } catch (IOException e) {
+                throw new IllegalArgumentException("Unable to fit media to the carrier MMS limits", e);
+            }
+        }
+        messageSize = 0;
+        for (int i = 0; i < pduBody.getPartsNum(); i++) messageSize += pduBody.getPart(i).getDataLength();
         sendRequest.setMessageSize(messageSize);
+        byte[] encoded = new PduComposer(context, sendRequest).make();
+        if (encoded == null || encoded.length > limits.maxBytes) {
+            throw new IllegalArgumentException("Encoded MMS exceeds the carrier limit of " + limits.maxBytes + " bytes");
+        }
 
-        // Populate byte for convenience
-        final PduComposer composer = new PduComposer(context, sendRequest);
-        mBytesToSend = composer.make();
-
+        mBytesToSend = encoded;
         return sendRequest;
     }
     byte[] getByteData() {

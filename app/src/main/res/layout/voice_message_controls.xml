@@ -1,0 +1,28 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="244dp" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="@drawable/voice_pill"
+    android:paddingStart="8dp" android:paddingEnd="14dp"
+    android:paddingTop="6dp" android:paddingBottom="6dp">
+
+    <com.xlythe.sms.voice.VoiceNoteButton
+        android:id="@+id/voice_transport"
+        android:layout_width="48dp" android:layout_height="48dp" />
+
+    <LinearLayout
+        android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="10dp" android:orientation="vertical">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="@string/voice_note" android:textSize="13sp" android:textColor="#164E46"
+                android:fontFamily="sans-serif-medium" />
+            <TextView android:id="@+id/voice_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="12sp" android:textColor="#164E46" android:fontFeatureSettings="tnum" />
+        </LinearLayout>
+
+        <com.xlythe.sms.voice.VoiceTimeline android:id="@+id/voice_timeline" android:layout_width="match_parent"
+            android:layout_height="36dp" android:contentDescription="@string/voice_seek" />
+    </LinearLayout>
+</LinearLayout>

@@ -47,4 +47,6 @@
     <string name="notification_label_file">File</string>
     <string name="notification_label_voice">Voice</string>
     <string name="notification_label_new_messages">%s new messages</string>
+    <string name="manage_selected_media">Choose photos and videos</string>
+    <string name="mms_preparation_failed">MMS couldn’t be sent. Check the attachments or try a shorter video.</string>
 </resources>

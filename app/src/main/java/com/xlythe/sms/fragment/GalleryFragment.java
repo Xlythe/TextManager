@@ -1,8 +1,7 @@
 package com.xlythe.sms.fragment;
 
 import android.Manifest;
-import android.annotation.SuppressLint;
-import android.content.CursorLoader;
+import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -25,33 +24,43 @@ import com.xlythe.textmanager.text.VideoAttachment;
 import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
+import androidx.loader.app.LoaderManager;
+import androidx.loader.content.CursorLoader;
+import androidx.loader.content.Loader;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
 
-public class GalleryFragment extends Fragment implements AttachmentAdapter.OnItemClickListener {
+public class GalleryFragment extends Fragment implements AttachmentAdapter.OnItemClickListener, LoaderManager.LoaderCallbacks<Cursor> {
     public static final String ARG_COLOR = "color";
     public static final String ARG_MESSAGE = "message";
 
-    private static final String[] REQUIRED_PERMISSIONS;
-
-    static {
-        if (Build.VERSION.SDK_INT >= 33) {
-            REQUIRED_PERMISSIONS = new String[] {
+    static String[] mediaPermissions() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            return new String[] {
+                    Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO,
+                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                    Manifest.permission.ACCESS_MEDIA_LOCATION,
+            };
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            return new String[] {
                     Manifest.permission.READ_MEDIA_IMAGES,
                     Manifest.permission.READ_MEDIA_VIDEO,
+                    Manifest.permission.ACCESS_MEDIA_LOCATION,
             };
-        } else if (Build.VERSION.SDK_INT >= 16) {
-            REQUIRED_PERMISSIONS = new String[] {
-                    Manifest.permission.READ_EXTERNAL_STORAGE,
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            return new String[] {
+                    Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.ACCESS_MEDIA_LOCATION,
             };
         } else {
-            REQUIRED_PERMISSIONS = new String[0];
+            return new String[] {
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+            };
         }
     }
 
-    private static final int REQUEST_CODE_REQUIRED_PERMISSIONS = 2;
+    private static final int REQUEST_MEDIA = 2;
 
     public static GalleryFragment newInstance(Text text, int color) {
         GalleryFragment fragment = new GalleryFragment();
@@ -69,15 +78,16 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     private ViewGroup mContainer;
     private RecyclerView mAttachments;
     private View mPermissionPrompt;
+    private View mManageSelection;
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        if (requestCode == REQUEST_CODE_REQUIRED_PERMISSIONS) {
-            if (hasPermissions(getContext(), REQUIRED_PERMISSIONS)) {
-                showGallery();
-            } else {
-                showPermissionPrompt();
+        if (requestCode == REQUEST_MEDIA) {
+            if (getView() != null) {
+                refreshGallery();
             }
+        } else {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         }
     }
 
@@ -95,7 +105,7 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         mAttachments.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
-                if (newState > 0) {
+                if (newState > 0 && mAdapter != null) {
                     mAdapter.clearSelection();
                     mAdapter.notifyDataSetChanged();
                 }
@@ -106,41 +116,52 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         mPermissionPrompt.findViewById(R.id.request_permissions).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                requestPermissions(REQUIRED_PERMISSIONS, REQUEST_CODE_REQUIRED_PERMISSIONS);
+                requestPermissions(mediaPermissions(), REQUEST_MEDIA);
             }
         });
 
+        mManageSelection = rootView.findViewById(R.id.manage_selection);
+        mManageSelection.setOnClickListener(v ->
+                requestPermissions(mediaPermissions(), REQUEST_MEDIA));
         return rootView;
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        if (hasPermissions(getContext(), REQUIRED_PERMISSIONS)) {
-            showGallery();
-        } else {
-            showPermissionPrompt();
+        refreshGallery();
+    }
+
+    static boolean hasGalleryAccess(Context context) {
+        if (Build.VERSION.SDK_INT < 33) {
+            return hasPermissions(context, Manifest.permission.READ_EXTERNAL_STORAGE);
+        }
+        return hasPermissions(context, Manifest.permission.READ_MEDIA_IMAGES)
+                || hasPermissions(context, Manifest.permission.READ_MEDIA_VIDEO)
+                || (Build.VERSION.SDK_INT >= 34
+                    && hasPermissions(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED));
+    }
+
+    private void refreshGallery() {
+        boolean granted = hasGalleryAccess(requireContext());
+        boolean canReselect = Build.VERSION.SDK_INT >= 34 && granted && !hasPermissions(requireContext(),
+                Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO);
+        mManageSelection.setVisibility(canReselect ? View.VISIBLE : View.GONE);
+        mAttachments.setVisibility(granted ? View.VISIBLE : View.GONE);
+        mPermissionPrompt.setVisibility(granted ? View.GONE : View.VISIBLE);
+        LoaderManager loaders = LoaderManager.getInstance(this);
+        // Drop rows from the previous grant before querying the current selection.
+        loaders.destroyLoader(0);
+        if (granted) {
+            loaders.initLoader(0, null, this);
         }
     }
 
-    private void showGallery() {
-        mAttachments.setVisibility(View.VISIBLE);
-        mPermissionPrompt.setVisibility(View.GONE);
-
-        mCursor = createCursor();
-        mAdapter = new AttachmentAdapter(getContext(), mCursor, mColor, this);
-        mAttachments.setAdapter(mAdapter);
-    }
-
-    private void showPermissionPrompt() {
-        mAttachments.setVisibility(View.GONE);
-        mPermissionPrompt.setVisibility(View.VISIBLE);
-    }
-
-    private Cursor createCursor() {
+    @NonNull
+    @Override
+    public Loader<Cursor> onCreateLoader(int id, Bundle args) {
         String[] projection = {
                 MediaStore.Files.FileColumns._ID,
-                MediaStore.Files.FileColumns.DATA,
                 MediaStore.Files.FileColumns.MEDIA_TYPE,
         };
 
@@ -153,7 +174,7 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
 
         Uri queryUri = MediaStore.Files.getContentUri("external");
 
-        CursorLoader cursorLoader = new CursorLoader(
+        return new CursorLoader(
                 getContext(),
                 queryUri,
                 projection,
@@ -161,12 +182,36 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
                 null,
                 MediaStore.Files.FileColumns.DATE_ADDED + " DESC"
         );
+    }
 
-        return cursorLoader.loadInBackground();
+    @Override
+    public void onLoadFinished(@NonNull Loader<Cursor> loader, Cursor cursor) {
+        mCursor = cursor;
+        mAdapter = cursor == null ? null : new AttachmentAdapter(requireContext(), cursor, mColor, this);
+        mAttachments.setAdapter(mAdapter);
+    }
+
+    @Override
+    public void onLoaderReset(@NonNull Loader<Cursor> loader) {
+        mCursor = null;
+        mAdapter = null;
+        mAttachments.setAdapter(null);
+    }
+
+    @Override
+    public void onDestroyView() {
+        LoaderManager.getInstance(this).destroyLoader(0);
+        super.onDestroyView();
     }
 
     @Override
     public void onItemClick(final int position, ImageView button) {
+        if (position == RecyclerView.NO_POSITION || mCursor == null || !mCursor.moveToPosition(position)) {
+            return;
+        }
+        Uri uri = AttachmentAdapter.getMediaUri(mCursor);
+        boolean isVideo = AttachmentAdapter.isVideo(mCursor);
+        Attachment attachment = isVideo ? new VideoAttachment(uri) : new ImageAttachment(uri);
         if (mAdapter.isSelected(position)) {
             mAdapter.toggleSelection(position);
         } else {
@@ -174,27 +219,8 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
             mAdapter.toggleSelection(position);
         }
         button.setOnClickListener(v -> {
-            TextManager.getInstance(getContext()).send(buildAttachment(position)).to(mText);
+            TextManager.getInstance(getContext()).send(attachment).to(mText);
             mContainer.setVisibility(View.GONE);
         });
-    }
-
-    @SuppressLint("Range")
-    private Attachment buildAttachment(int position) {
-        mCursor.moveToPosition(position);
-        String mediaId = mCursor.getString(mCursor.getColumnIndex(MediaStore.Files.FileColumns._ID));
-        String data = mCursor.getString(mCursor.getColumnIndex(MediaStore.Files.FileColumns.DATA));
-        int type = mCursor.getInt(mCursor.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE));
-        Uri content = MediaStore.Files.getContentUri("external");
-        Attachment attachment;
-        Uri uri;
-        if (type == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE) {
-            uri = Uri.withAppendedPath(content, mediaId);
-            attachment = new ImageAttachment(uri);
-        } else {
-            uri = Uri.parse(data);
-            attachment = new VideoAttachment(uri);
-        }
-        return attachment;
     }
 }

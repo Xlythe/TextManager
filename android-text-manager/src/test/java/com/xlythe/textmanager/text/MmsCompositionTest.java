@@ -1,7 +1,9 @@
 package com.xlythe.textmanager.text;
 
 import android.content.Context;
+import android.media.MediaFormat;
 import android.net.Uri;
+import android.os.Bundle;
 
 import com.xlythe.textmanager.text.pdu.PduBody;
 import com.xlythe.textmanager.text.pdu.PduHeaders;
@@ -14,6 +16,8 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowContentResolver;
+import org.robolectric.shadows.ShadowMediaExtractor;
+import org.robolectric.shadows.util.DataSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -23,6 +27,9 @@ import java.nio.file.Files;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, manifest = Config.NONE)
@@ -32,7 +39,10 @@ public class MmsCompositionTest {
     @Test public void providerVideoAndCaptionRemainSeparateWithoutALineNumber() {
         Uri uri = Uri.parse("content://documents/document/video-42");
         ShadowContentResolver resolver = Shadow.extract(context.getContentResolver());
-        byte[] video = {1, 2, 3};
+        byte[] video = {0, 0, 0, 12, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'};
+        ShadowMediaExtractor.addTrack(
+                DataSource.toDataSource(context, uri, null),
+                MediaFormat.createVideoFormat("video/avc", 320, 240), video);
         boolean[] closed = {false};
         resolver.registerInputStream(uri, new ByteArrayInputStream(video) {
             @Override public void close() { closed[0] = true; }
@@ -46,6 +56,26 @@ public class MmsCompositionTest {
         assertArrayEquals("caption".getBytes(StandardCharsets.UTF_8), parts.getPart(2).getData());
         assertTrue(closed[0]);
         assertEquals(PduHeaders.FROM_INSERT_ADDRESS_TOKEN_STR, request.getFrom().getString());
+    }
+
+    @Test public void smallerCarrierLimitRejectsTheEntireMessageAndClearsPreparedBytes() throws Exception {
+        File attachment = File.createTempFile("contact", ".vcf", context.getCacheDir());
+        try {
+            Files.write(attachment.toPath(), new byte[512]);
+            Text text = new Text.Builder().addRecipient(new Contact("+15555550100"))
+                    .attach(new FileAttachment(Uri.fromFile(attachment), "text/vcard"))
+                    .message("Contact details").build();
+            text.getSendRequest(context);
+            assertNotNull(text.getByteData());
+            Bundle config = new Bundle();
+            // The file fits by itself, but its caption, address and multipart envelope do not.
+            config.putInt("maxMessageSize", 560);
+            assertThrows(IllegalArgumentException.class,
+                    () -> text.getSendRequest(context, null, false, false, new MmsMedia(config)));
+            assertNull(text.getByteData());
+        } finally {
+            attachment.delete();
+        }
     }
 
     @Test public void fileAndSchemalessAttachmentsStillReadTheSameBytes() throws Exception {

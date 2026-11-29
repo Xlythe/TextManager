@@ -1,6 +1,7 @@
 package com.xlythe.sms.adapter;
 
-import android.annotation.SuppressLint;
+import android.content.ContentUris;
+import android.net.Uri;
 import android.content.Context;
 import android.database.Cursor;
 import android.graphics.PorterDuff;
@@ -16,8 +17,6 @@ import android.widget.ImageView;
 
 import com.bumptech.glide.Glide;
 import com.xlythe.sms.R;
-
-import java.io.File;
 
 import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
@@ -38,6 +37,17 @@ public class AttachmentAdapter extends SelectableAdapter<Integer, AttachmentAdap
         mClickListener = listener;
     }
 
+    public static boolean isVideo(Cursor cursor) {
+        return cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE))
+                == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO;
+    }
+
+    public static Uri getMediaUri(Cursor cursor) {
+        long id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID));
+        return ContentUris.withAppendedId(isVideo(cursor) ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+    }
+
     public static class ViewHolder extends RecyclerView.ViewHolder implements View.OnClickListener {
         private final OnItemClickListener mListener;
         private final ImageView mImage;
@@ -56,10 +66,9 @@ public class AttachmentAdapter extends SelectableAdapter<Integer, AttachmentAdap
         }
 
         public void setCursor(Cursor cursor, boolean isSelected, boolean selectMode, @ColorInt int color){
-            @SuppressLint("Range") String path = cursor.getString(cursor.getColumnIndex(MediaStore.Images.Thumbnails.DATA));
             Log.d(TAG, "Color: " + color);
             Glide.with(mContext)
-                    .load(new File(path))
+                    .load(getMediaUri(cursor))
                     .into(mImage);
 
             mButton.setScaleX(0);
