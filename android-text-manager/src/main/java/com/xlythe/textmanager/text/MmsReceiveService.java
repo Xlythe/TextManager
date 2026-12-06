@@ -38,6 +38,7 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.work.Data;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
@@ -101,14 +102,20 @@ public class MmsReceiveService extends Worker {
     }
   }
 
-  private static void enqueuePush(Context context, Data.Builder input, byte[] bytes) {
+  private static void enqueuePush(Context context, Data.Builder input, @Nullable byte[] bytes) {
+    // A retried download has no notification PDU, and Data.Builder rejects a null byte array.
+    Data base = input.build();
+    if (bytes == null) {
+      enqueue(context, base);
+      return;
+    }
     Data data;
     try {
-      data = input.putByteArray(INPUT_NOTIFICATION_PDU, bytes).build();
+      data = new Data.Builder().putAll(base).putByteArray(INPUT_NOTIFICATION_PDU, bytes).build();
     } catch (IllegalStateException oversized) {
       try {
         Uri file = MmsPduStore.write(context, bytes);
-        data = input.putByteArray(INPUT_NOTIFICATION_PDU, null).putString(INPUT_PUSH_URI, file.toString()).build();
+        data = new Data.Builder().putAll(base).putString(INPUT_PUSH_URI, file.toString()).build();
       } catch (IOException e) {
         Log.e(TAG, "Unable to queue the MMS push", e);
         return;

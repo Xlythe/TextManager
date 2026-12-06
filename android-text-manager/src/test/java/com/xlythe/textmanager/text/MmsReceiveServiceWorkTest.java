@@ -7,13 +7,19 @@ import static org.junit.Assert.assertTrue;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
 
 import com.xlythe.textmanager.text.mms.MmsPduStore;
 
+import androidx.work.Configuration;
 import androidx.work.Data;
 import androidx.work.ListenableWorker;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
+import androidx.work.testing.SynchronousExecutor;
 import androidx.work.testing.TestListenableWorkerBuilder;
+import androidx.work.testing.WorkManagerTestInitHelper;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -25,14 +31,42 @@ import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowApplication;
 import org.robolectric.shadows.ShadowContentResolver;
 
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, manifest = Config.NONE)
 public class MmsReceiveServiceWorkTest {
     private final Context context = RuntimeEnvironment.getApplication();
 
     @Before
-    public void grantReceivePermission() {
+    public void setUp() {
         ((ShadowApplication) Shadow.extract(RuntimeEnvironment.getApplication())).grantPermissions(Manifest.permission.RECEIVE_MMS);
+        Configuration configuration = new Configuration.Builder()
+                .setExecutor(new SynchronousExecutor())
+                .build();
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, configuration);
+    }
+
+    @Test
+    public void retriedDownloadCallbackWithoutNotificationPduQueuesWork() throws Exception {
+        // A tap-to-retry download carries the message row, not the original WAP push.
+        Intent callback = new Intent(context, MmsReceiveService.MmsDownloadedReceiver.class)
+                .setData(MmsPduStore.create(context))
+                .putExtra("message_uri", "content://mms/inbox/42");
+
+        new MmsReceiveService.MmsDownloadedReceiver().onReceive(context, callback);
+
+        assertEquals(1, queuedDownloads().size());
+    }
+
+    @Test
+    public void oversizedPushIsQueuedThroughAFile() throws Exception {
+        Intent push = new Intent().putExtra("data", new byte[Data.MAX_DATA_BYTES + 1]);
+
+        MmsReceiveService.schedule(context, push);
+
+        assertEquals(1, queuedDownloads().size());
     }
 
     @Test
@@ -96,6 +130,10 @@ public class MmsReceiveServiceWorkTest {
         assertEquals(Integer.valueOf(Mock.Telephony.Sms.Sent.STATUS_COMPLETE),
                 completed.getContentValues().getAsInteger(Mock.Telephony.Mms.STATUS));
         assertFalse(MmsPduStore.delete(context, pdu));
+    }
+
+    private List<WorkInfo> queuedDownloads() throws Exception {
+        return WorkManager.getInstance(context).getWorkInfosByTag(MmsReceiveService.WORK_TAG).get(5, TimeUnit.SECONDS);
     }
 
     private ListenableWorker.Result complete(Uri pdu, Uri row, int result) {
