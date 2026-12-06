@@ -535,7 +535,8 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                                 memberAddresses.add(senderAddress);
 
                                 body = smsSamsung.getString(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.BODY));
-                                status = smsSamsung.getInt(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.STATUS));
+                                status = Text.smsStatus(smsSamsung.getInt(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.TYPE)),
+                                        smsSamsung.getInt(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.STATUS)));
                             }
                         }
                     }
@@ -558,7 +559,8 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                     memberAddresses.add(senderAddress);
 
                     body = threads.getString(threads.getColumnIndexOrThrow(Telephony.Sms.BODY));
-                    status = threads.getInt(threads.getColumnIndexOrThrow(Telephony.Sms.STATUS));
+                    status = Text.smsStatus(threads.getInt(threads.getColumnIndexOrThrow(Telephony.Sms.TYPE)),
+                            threads.getInt(threads.getColumnIndexOrThrow(Telephony.Sms.STATUS)));
                 }
             }
 
