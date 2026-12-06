@@ -1,5 +1,6 @@
 package com.xlythe.sms;
 
+import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,14 +16,19 @@ import com.davemorrissey.labs.subscaleview.ImageSource;
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.VideoAttachment;
-import com.xlythe.view.camera.Exif;
+import com.xlythe.view.camera.MediaTags;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.Formatter;
 import java.util.Locale;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.WorkerThread;
 import androidx.appcompat.app.AppCompatActivity;
 
 public class MediaActivity extends AppCompatActivity {
@@ -30,6 +36,9 @@ public class MediaActivity extends AppCompatActivity {
 
     public static final String EXTRA_ATTACHMENT = "attachment";
     private static final int PROGRESS = 0;
+
+    /** Reads a picture's orientation off the main thread. */
+    private static final Executor ORIENTATION_EXECUTOR = Executors.newSingleThreadExecutor();
 
     private Attachment mAttachment;
     private final Handler mHandler = new MessageHandler(this);
@@ -66,35 +75,49 @@ public class MediaActivity extends AppCompatActivity {
                 show();
             });
         } else {
-            // Due to a bug in SubsamplingScaleImageView, it does not always read Exif rotation
-            // appropriately. We'll read it manually and adjust ourselves.
-            try {
-                Exif exif = new Exif(mAttachment.asStream(this));
-                switch (exif.getRotation()) {
-                    case 0:
-                        image.setOrientation(SubsamplingScaleImageView.ORIENTATION_0);
-                        break;
-                    case 90:
-                        image.setOrientation(SubsamplingScaleImageView.ORIENTATION_90);
-                        break;
-                    case 180:
-                        image.setOrientation(SubsamplingScaleImageView.ORIENTATION_180);
-                        break;
-                    case 270:
-                        image.setOrientation(SubsamplingScaleImageView.ORIENTATION_270);
-                        break;
-                }
-            } catch (IOException e) {
-                Log.e(TAG, "Failed to decode attachment's exif metadata", e);
-                image.setOrientation(SubsamplingScaleImageView.ORIENTATION_USE_EXIF);
-            }
-
             mPlayer.setVisibility(View.GONE);
             mPauseButton.setVisibility(View.GONE);
             mCurrentTime.setVisibility(View.GONE);
             mProgress.setVisibility(View.GONE);
             image.setVisibility(View.VISIBLE);
-            image.setImage(ImageSource.uri(mAttachment.getUri()));
+
+            // Due to a bug in SubsamplingScaleImageView, it does not always read Exif rotation
+            // appropriately. We'll read it ourselves, off the main thread, before showing it.
+            Uri imageUri = mAttachment.getUri();
+            File imageFile = imageUri.getScheme() == null ? new File(imageUri.getPath()) : null;
+            Context context = getApplicationContext();
+            ORIENTATION_EXECUTOR.execute(() -> {
+                int orientation = readOrientation(context, imageUri, imageFile);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) {
+                        return;
+                    }
+                    image.setOrientation(orientation);
+                    image.setImage(ImageSource.uri(imageUri));
+                });
+            });
+        }
+    }
+
+    /** The SubsamplingScaleImageView orientation that stands a picture upright. */
+    @WorkerThread
+    private static int readOrientation(@NonNull Context context, @NonNull Uri uri,
+            @Nullable File file) {
+        try {
+            MediaTags tags = file != null ? MediaTags.open(file) : MediaTags.open(context, uri);
+            switch (tags.getRotation()) {
+                case 90:
+                    return SubsamplingScaleImageView.ORIENTATION_90;
+                case 180:
+                    return SubsamplingScaleImageView.ORIENTATION_180;
+                case 270:
+                    return SubsamplingScaleImageView.ORIENTATION_270;
+                default:
+                    return SubsamplingScaleImageView.ORIENTATION_0;
+            }
+        } catch (IOException e) {
+            Log.e(TAG, "Failed to read the attachment's orientation", e);
+            return SubsamplingScaleImageView.ORIENTATION_USE_EXIF;
         }
     }
 
