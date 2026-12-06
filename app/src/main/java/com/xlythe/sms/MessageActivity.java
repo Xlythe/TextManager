@@ -208,7 +208,7 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         });
 
         mGalleryAttachments = findViewById(R.id.gallery);
-        mCameraAttachments = findViewById(R.id.camera);
+        mCameraAttachments = findViewById(R.id.camera_button);
         mStickerAttachments = findViewById(R.id.sticker);
         mMicAttachments = findViewById(R.id.mic);
 
@@ -273,7 +273,7 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         int viewId = view.getId();
         if (viewId == R.id.gallery) {
             mEditText.showFragment(GalleryFragment.newInstance(text, color));
-        } else if (viewId == R.id.camera) {
+        } else if (viewId == R.id.camera_button) {
             mEditText.showFragment(CameraFragment.newInstance(text));
         } else if (viewId == R.id.sticker) {
             mEditText.showFragment(StickerFragment.newInstance(text));
