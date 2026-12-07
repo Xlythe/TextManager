@@ -111,9 +111,6 @@ public class MessageReceiver extends TextReceiver {
                 .build();
 
         // State specific to the conversation
-        // On Android 10 the notification library builds the bubble icon from a plain bitmap, which the
-        // platform rejects on the library's posting thread, crashing the app. From Android 11 the
-        // library builds bubbles from the conversation shortcut instead.
         NotificationThread notificationThread = new NotificationThread.Builder(notificationChannel)
                 .id(text.getThreadId())
                 .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, textManager.getMembersExceptMe(text).get())))
@@ -121,7 +118,6 @@ public class MessageReceiver extends TextReceiver {
                 .setOnDismissIntent(createOnDismissIntent(context, text))
                 .setOnQuickReplyIntent(createQuickReplyIntent(context, text))
                 .setShortcutIntent(createShortcutIntent(context, text.getThreadId()))
-                .setBubblesEnabled(Build.VERSION.SDK_INT != 29)
                 .build();
 
         // State specific to the single text
