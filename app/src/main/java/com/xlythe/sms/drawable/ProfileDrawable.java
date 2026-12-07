@@ -222,14 +222,4 @@ public class ProfileDrawable extends Drawable {
     public Set<Contact> getContacts() {
         return mContacts;
     }
-
-    /** The colour drawn behind the contact's initial. */
-    int getBackgroundColor(Contact contact) {
-        // Drawing the background onto the single pixel at its centre reads back exactly its colour.
-        Bitmap pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(pixel);
-        canvas.translate(-mDrawableSizeInPx / 2, -mDrawableSizeInPx / 2);
-        drawBackground(canvas, contact);
-        return pixel.getPixel(0, 0);
-    }
 }

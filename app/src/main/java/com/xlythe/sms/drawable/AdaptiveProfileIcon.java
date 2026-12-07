@@ -7,6 +7,7 @@ import android.util.TypedValue;
 
 import androidx.annotation.NonNull;
 
+import com.xlythe.sms.util.ContactColors;
 import com.xlythe.textmanager.text.Contact;
 
 import java.util.Set;
@@ -35,9 +36,9 @@ public final class AdaptiveProfileIcon {
     private AdaptiveProfileIcon() {}
 
     /**
-     * Returns a full-bleed square for {@code IconCompat.createWithAdaptiveBitmap}. One person's colour
-     * reaches the edges, with their initial or photo in the visible middle. A group's avatars sit
-     * together on a grey square.
+     * Returns a full-bleed square for {@code IconCompat.createWithAdaptiveBitmap}. One person's photo,
+     * or their colour with their initial in the visible middle, reaches the edges. A group's avatars
+     * sit together on a grey square.
      */
     @NonNull
     public static Bitmap create(Context context, Set<Contact> contacts) {
@@ -47,15 +48,18 @@ public final class AdaptiveProfileIcon {
 
         ProfileDrawable avatar;
         if (contacts.size() == 1) {
-            avatar = new ProfileDrawable(context, contacts, dp(context, VISIBLE_SIZE_DP)) {
+            Contact person = contacts.iterator().next();
+            // A photo fills the whole icon. An initial stays in the visible middle.
+            float avatarSize = person.getPhotoUri() != null ? size : dp(context, VISIBLE_SIZE_DP);
+            avatar = new ProfileDrawable(context, contacts, avatarSize) {
                 @Override
                 protected Bitmap clip(Bitmap photo) {
-                    // The mask gives a photo its shape, so it fills the whole visible square.
+                    // The mask gives a photo its shape.
                     return photo;
                 }
             };
             // Filling the icon with the avatar's own colour makes the round avatar's edge disappear.
-            canvas.drawColor(avatar.getBackgroundColor(contacts.iterator().next()));
+            canvas.drawColor(ContactColors.get(context, person.getNumber()));
         } else {
             avatar = new ProfileDrawable(context, contacts, dp(context, GROUP_SIZE_DP));
             canvas.drawColor(GROUP_BACKGROUND);
