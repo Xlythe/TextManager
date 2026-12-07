@@ -3,6 +3,7 @@ package com.xlythe.sms.drawable;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.util.TypedValue;
 
 import androidx.annotation.NonNull;
@@ -30,15 +31,15 @@ public final class AdaptiveProfileIcon {
      */
     private static final int GROUP_SIZE_DP = 54;
 
-    /** Behind a group's avatars: the grey avatars fall back to, dark enough not to read as a plate. */
-    private static final int GROUP_BACKGROUND = 0xff757575;
+    /** Behind a group's avatars, which have no one colour to fill the icon with. */
+    private static final int GROUP_BACKGROUND = Color.WHITE;
 
     private AdaptiveProfileIcon() {}
 
     /**
      * Returns a full-bleed square for {@code IconCompat.createWithAdaptiveBitmap}. One person's photo,
      * or their colour with their initial in the visible middle, reaches the edges. A group's avatars
-     * sit together on a grey square.
+     * sit together on a white square.
      */
     @NonNull
     public static Bitmap create(Context context, Set<Contact> contacts) {

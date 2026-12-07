@@ -91,7 +91,7 @@ public class AdaptiveProfileIconTest {
     }
 
     @Test
-    public void aGroupSitsOnAnOpaqueSquare() {
+    public void aGroupSitsOnAWhiteSquare() {
         Set<Contact> group = new HashSet<>(Arrays.asList(
                 ShadowContact.getInstance("+1 555-010-0173", "Ben"),
                 ShadowContact.getInstance("+1 555-010-0174", "Cleo"),
@@ -100,7 +100,7 @@ public class AdaptiveProfileIconTest {
         Bitmap icon = AdaptiveProfileIcon.create(context, group);
 
         for (int[] corner : corners(icon)) {
-            assertEquals(0xff757575, icon.getPixel(corner[0], corner[1]));
+            assertEquals(Color.WHITE, icon.getPixel(corner[0], corner[1]));
         }
     }
 
