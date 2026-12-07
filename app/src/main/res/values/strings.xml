@@ -25,7 +25,7 @@
     <string name="compose_msg_hint_long">Type a message</string>
 
     <string name="message_pending">Sending</string>
-    <string name="message_failed_to_send">Failed to send</string>
+    <string name="message_failed_to_send">Not sent. Tap to retry</string>
     <string name="message_failed_to_receive">Failed to download</string>
     <string name="message_tap_to_retry">Tap to retry</string>
 
