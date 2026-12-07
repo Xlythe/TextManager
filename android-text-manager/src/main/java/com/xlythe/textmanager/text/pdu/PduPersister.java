@@ -1269,6 +1269,9 @@ public class PduPersister {
             if (existingUri) {
                 res = uri;
                 mContentResolver.update(res, values, null, null);
+                // The PDU replaces the stored message, so its old parts must not survive next to
+                // the new ones. A resent message would otherwise show its text twice.
+                mContentResolver.delete(Uri.parse("content://mms/" + msgId + "/part"), null, null);
             } else {
                 res = mContentResolver.insert(uri, values);
                 if (res == null) {
@@ -1298,7 +1301,12 @@ public class PduPersister {
         if (!existingUri) {
             res = Uri.parse(uri + "/" + msgId);
         }
-        // Save address information.
+        // Save address information, replacing the stored message's addresses when there are new ones.
+        boolean hasAddresses = false;
+        for (EncodedStringValue[] array : addressMap.values()) hasAddresses |= array != null;
+        if (existingUri && hasAddresses) {
+            mContentResolver.delete(Uri.parse("content://mms/" + msgId + "/addr"), null, null);
+        }
         for (int addrType : ADDRESS_FIELDS) {
             EncodedStringValue[] array = addressMap.get(addrType);
             if (array != null) {
