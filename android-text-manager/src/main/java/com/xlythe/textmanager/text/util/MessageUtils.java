@@ -1,7 +1,9 @@
 package com.xlythe.textmanager.text.util;
 
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ProviderInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -11,9 +13,6 @@ import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.VideoAttachment;
-
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.RemoteInput;
@@ -31,7 +30,7 @@ public class MessageUtils {
 
         String[] recipients = getRecipients(intent);
         String message = getBody(intent);
-        Attachment attachment = getAttachment(intent);
+        Attachment attachment = getAttachment(context, intent);
 
         if (recipients == null) {
             Log.w(TAG, "Parsing intent, but found no recipients");
@@ -127,17 +126,15 @@ public class MessageUtils {
         if (uri == null) {
             return null;
         }
-        String urlStr = uri.getSchemeSpecificPart();
-        if (urlStr.contains("?")) {
+        // The body is split from the other parameters while still escaped, so an escaped '&' stays
+        // in it, then unescaped once. An sms: URI escapes with '%' alone, so a '+' is a plus sign.
+        String urlStr = uri.getEncodedSchemeSpecificPart();
+        if (urlStr != null && urlStr.contains("?")) {
             urlStr = urlStr.substring(urlStr.indexOf('?') + 1);
             final String[] params = urlStr.split("&");
             for (final String p : params) {
                 if (p.startsWith("body=")) {
-                    try {
-                        message = URLDecoder.decode(p.substring(5), "UTF-8");
-                    } catch (final UnsupportedEncodingException e) {
-                        // Invalid URL, ignore
-                    }
+                    message = Uri.decode(p.substring(5));
                 }
             }
         }
@@ -155,6 +152,36 @@ public class MessageUtils {
         return null;
     }
 
+    /**
+     * Reads the photo or video another app shares. An attachment is read with this app's own
+     * identity, so only content URIs from other apps' providers are accepted: a file URI, or a
+     * content URI served by one of this app's own providers, could name this app's private files.
+     * Sharers have sent content URIs, which carry their own read grant, since Android 7 stopped
+     * apps from passing file URIs.
+     */
+    @Nullable
+    public static Attachment getAttachment(Context context, Intent intent) {
+        Attachment attachment = getAttachment(intent);
+        if (attachment == null) {
+            return null;
+        }
+        ProviderInfo provider = context.getPackageManager()
+                .resolveContentProvider(attachment.getUri().getAuthority(), 0);
+        if (provider != null && context.getPackageName().equals(provider.packageName)) {
+            Log.w(TAG, "Ignoring a shared attachment from this app's own provider");
+            return null;
+        }
+        return attachment;
+    }
+
+    /**
+     * Reads the photo or video another app shares, refusing file URIs.
+     *
+     * @deprecated Use {@link #getAttachment(Context, Intent)}, which also refuses content URIs
+     * served by this app's own providers.
+     */
+    @Deprecated
+    @Nullable
     public static Attachment getAttachment(Intent intent) {
         Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
         String type = intent.getType();
@@ -164,6 +191,11 @@ public class MessageUtils {
         }
 
         if (uri == null || type == null) {
+            return null;
+        }
+
+        if (!ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) || uri.getAuthority() == null) {
+            Log.w(TAG, "Ignoring a shared attachment that isn't a content URI");
             return null;
         }
 

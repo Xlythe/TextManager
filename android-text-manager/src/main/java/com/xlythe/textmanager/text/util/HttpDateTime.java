@@ -8,7 +8,11 @@ import java.util.regex.Pattern;
 
 /**
  * Helper for parsing an HTTP date.
+ *
+ * @deprecated Nothing in this library uses it. It stays for apps that call it and will go in the
+ * next major release. Use {@link java.text.SimpleDateFormat} with the RFC 1123 pattern instead.
  */
+@Deprecated
 public final class HttpDateTime {
     /*
      * Regular expression for parsing HTTP-date.

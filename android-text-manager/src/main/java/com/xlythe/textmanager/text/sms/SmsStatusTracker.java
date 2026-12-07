@@ -50,16 +50,19 @@ public final class SmsStatusTracker {
             } else {
                 state.failed = true;
             }
-            store.write(messageId, state);
-
             if (state.failed) {
+                // Failure stays recorded so a late success for another part cannot revive the message.
+                store.write(messageId, state);
                 return Status.FAILED;
             }
-            if (state.sentParts.size() == partCount
-                    && (!deliveryReports || state.deliveredParts.size() == partCount)) {
+            boolean sent = state.sentParts.size() == partCount;
+            if (sent && (!deliveryReports || state.deliveredParts.size() == partCount)) {
+                // Nothing further can change a completed message, so its state is not kept.
+                store.remove(messageId);
                 return Status.COMPLETE;
             }
-            return Status.PENDING;
+            store.write(messageId, state);
+            return sent ? Status.AWAITING_DELIVERY : Status.PENDING;
         }
     }
 
@@ -85,7 +88,10 @@ public final class SmsStatusTracker {
     }
 
     public enum Status {
+        /** Some parts are still waiting for their sent callback. */
         PENDING,
+        /** Every part is sent and at least one delivery report is outstanding. */
+        AWAITING_DELIVERY,
         COMPLETE,
         FAILED
     }
@@ -94,6 +100,9 @@ public final class SmsStatusTracker {
         State read(String messageId);
 
         void write(String messageId, State state);
+
+        /** Forgets a message whose outcome is final. A store that keeps every state may ignore it. */
+        default void remove(String messageId) {}
     }
 
     /** Persistable callback state. Collections are defensively copied. */

@@ -21,6 +21,7 @@ import android.os.Looper;
 import android.provider.BaseColumns;
 import android.provider.BlockedNumberContract;
 import android.provider.ContactsContract;
+import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
@@ -65,6 +66,9 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     private static final String UNKNOWN = "Unknown";
     private static final String TEXT_EXTRA = "text";
     private static final String[] PROJECTION = messageProjection();
+
+    /** The one column unread counts read, so counting doesn't load every unread message. */
+    private static final String[] UNREAD_PROJECTION = {Telephony.Sms.THREAD_ID};
 
     private static String[] messageProjection() {
         List<String> columns = new ArrayList<>(Arrays.asList(
@@ -118,6 +122,17 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     private final Context mContext;
     private final MessageObserverRegistry mObservers = new MessageObserverRegistry();
+
+    /** The user's own contact as last looked up, or null until it is looked up again. */
+    @Nullable
+    private volatile Contact mSelf;
+
+    /** Counts contact changes, so a lookup that overlapped one isn't kept. */
+    private volatile int mSelfGeneration;
+
+    /** Forgets the user's contact when the contacts change. Registered when it is first kept. */
+    @Nullable
+    private ContentObserver mSelfObserver;
 
     private TextManager(Context context) {
         mContext = context;
@@ -535,7 +550,8 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                                 memberAddresses.add(senderAddress);
 
                                 body = smsSamsung.getString(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.BODY));
-                                status = smsSamsung.getInt(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.STATUS));
+                                status = Text.smsStatus(smsSamsung.getInt(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.TYPE)),
+                                        smsSamsung.getInt(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.STATUS)));
                             }
                         }
                     }
@@ -558,7 +574,8 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                     memberAddresses.add(senderAddress);
 
                     body = threads.getString(threads.getColumnIndexOrThrow(Telephony.Sms.BODY));
-                    status = threads.getInt(threads.getColumnIndexOrThrow(Telephony.Sms.STATUS));
+                    status = Text.smsStatus(threads.getInt(threads.getColumnIndexOrThrow(Telephony.Sms.TYPE)),
+                            threads.getInt(threads.getColumnIndexOrThrow(Telephony.Sms.STATUS)));
                 }
             }
 
@@ -608,7 +625,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         String unreadMessagesClause = String.format("%s=%s", Telephony.Sms.READ, 0);
         Uri inboxUri = Telephony.Sms.Inbox.CONTENT_URI;
         return new Thread.ThreadCursor(threads,
-                contentResolver.query(inboxUri, null, unreadMessagesClause, null, null),
+                contentResolver.query(inboxUri, UNREAD_PROJECTION, unreadMessagesClause, null, null),
                 recentTexts);
     }
 
@@ -699,7 +716,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                     order = "normalized_date DESC";
                 }
 
-                String unreadMessagesClause = String.format("%s=%s", Telephony.Sms.READ, 0);
+                String unreadMessagesClause = Telephony.Sms.READ + "=0 AND " + Telephony.Sms.THREAD_ID + "=?";
                 Uri inboxUri = Telephony.Sms.Inbox.CONTENT_URI;
 
                 List<Text> messages = new ArrayList<>();
@@ -713,7 +730,8 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
                 try (Thread.ThreadCursor cursor = new Thread.ThreadCursor(
                         contentResolver.query(uri, null, clause, null, order),
-                        contentResolver.query(inboxUri, null, unreadMessagesClause, null, null),
+                        contentResolver.query(inboxUri, UNREAD_PROJECTION, unreadMessagesClause,
+                                new String[] {threadId}, null),
                         messages)) {
                     if (cursor.moveToFirst()) {
                         return cursor.getThread();
@@ -937,9 +955,41 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         }
     }
 
+    /**
+     * The user's own contact. A conversation draws it beside every message the user sent, so it is
+     * kept until the contacts change, once both the number and the contacts could be read.
+     */
     public Contact getSelf() {
+        Contact self = mSelf;
+        if (self != null) return self;
+        int generation = mSelfGeneration;
         String phoneNumber = getPhoneNumber();
-        return phoneNumber != null ? lookupContact(phoneNumber) : Contact.UNKNOWN;
+        if (phoneNumber == null) return Contact.UNKNOWN;
+        self = lookupContact(phoneNumber);
+        if (TelephonyPermissions.has(mContext, Manifest.permission.READ_CONTACTS)) keepSelf(self, generation);
+        return self;
+    }
+
+    /** Keeps the user's contact, unless the contacts changed while it was looked up. */
+    private synchronized void keepSelf(Contact self, int generation) {
+        if (mSelfObserver == null) {
+            ContentObserver observer = new ContentObserver(null) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    synchronized (TextManager.this) {
+                        mSelf = null;
+                        mSelfGeneration++;
+                    }
+                }
+            };
+            try {
+                mContext.getContentResolver().registerContentObserver(ContactsContract.AUTHORITY_URI, true, observer);
+            } catch (SecurityException unavailable) {
+                return;
+            }
+            mSelfObserver = observer;
+        }
+        if (generation == mSelfGeneration) mSelf = self;
     }
 
     private void buildSender(Text text) {
@@ -1020,18 +1070,50 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                     // It's possible to text yourself. To account for that, don't remove yourself if there's only one member.
                     return members;
                 }
+                String region = dialingRegion(text.getSubscriptionId());
                 String self = getPhoneNumber(text.getSubscriptionId());
                 if (!TextUtils.isEmpty(self)) {
-                    String region = dialingRegion(text.getSubscriptionId());
                     String key = PhoneNumbers.normalize(self, region);
                     Iterator<Contact> iterator = members.iterator();
                     while (iterator.hasNext()) {
                         if (key.equals(PhoneNumbers.normalize(iterator.next().getNumber(), region))) iterator.remove();
                     }
                 }
+                // A message names no SIM, or one other than the SIM it arrived on, when another app
+                // stored it, so the user's other numbers are left out too. Someone texting between
+                // their own SIMs still replies to the other one.
+                Set<String> others = new HashSet<>();
+                for (String number : getOwnNumbers()) others.add(PhoneNumbers.normalize(number, region));
+                Iterator<Contact> iterator = members.iterator();
+                while (iterator.hasNext() && members.size() > 1) {
+                    if (others.contains(PhoneNumbers.normalize(iterator.next().getNumber(), region))) iterator.remove();
+                }
                 return members;
             }
         };
+    }
+
+    /** The numbers of every active SIM, as far as the SIMs and carriers report them. */
+    // READ_PHONE_STATE is checked through TelephonyPermissions, which lint can't follow.
+    @SuppressLint("MissingPermission")
+    private Set<String> getOwnNumbers() {
+        Set<String> numbers = new HashSet<>();
+        if (Build.VERSION.SDK_INT < 22 || !TelephonyPermissions.has(mContext, Manifest.permission.READ_PHONE_STATE)) {
+            return numbers;
+        }
+        SubscriptionManager subscriptions =
+                (SubscriptionManager) mContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+        try {
+            List<SubscriptionInfo> active = subscriptions == null ? null : subscriptions.getActiveSubscriptionInfoList();
+            if (active == null) return numbers;
+            for (SubscriptionInfo info : active) {
+                String number = getPhoneNumber(info.getSubscriptionId());
+                if (!TextUtils.isEmpty(number)) numbers.add(number);
+            }
+        } catch (SecurityException | UnsupportedOperationException e) {
+            Log.w(TAG, "SIM numbers are unavailable", e);
+        }
+        return numbers;
     }
 
     @Override
@@ -1075,27 +1157,49 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         return mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY);
     }
 
+    /**
+     * Blocks the contact's number. Only the system, the default dialer and the default SMS app may
+     * change the blocked numbers, so for any other app this does nothing.
+     */
     @TargetApi(24)
     public void block(Contact contact) {
-        if (BlockedNumberContract.canCurrentUserBlockNumbers(mContext)) {
-            ContentValues values = new ContentValues();
-            values.put(BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, contact.getMobileNumber(mContext).get());
-            mContext.getContentResolver().insert(BlockedNumberContract.BlockedNumbers.CONTENT_URI, values);
+        String number = contact.getMobileNumber(mContext).get();
+        if (number == null) return;
+        try {
+            if (BlockedNumberContract.canCurrentUserBlockNumbers(mContext)) {
+                ContentValues values = new ContentValues();
+                values.put(BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, number);
+                mContext.getContentResolver().insert(BlockedNumberContract.BlockedNumbers.CONTENT_URI, values);
+            }
+        } catch (SecurityException e) {
+            Log.w(TAG, "Only the default SMS app can block numbers", e);
         }
     }
 
+    /** Unblocks the contact's number. Like {@link #block(Contact)}, only the default SMS app may. */
     @TargetApi(24)
     public void unblock(Contact contact) {
-        if (BlockedNumberContract.canCurrentUserBlockNumbers(mContext)) {
-            BlockedNumberContract.unblock(mContext, contact.getMobileNumber(mContext).get());
+        String number = contact.getMobileNumber(mContext).get();
+        if (number == null) return;
+        try {
+            if (BlockedNumberContract.canCurrentUserBlockNumbers(mContext)) {
+                BlockedNumberContract.unblock(mContext, number);
+            }
+        } catch (SecurityException e) {
+            Log.w(TAG, "Only the default SMS app can unblock numbers", e);
         }
     }
 
+    /** Whether the contact's number is blocked. An app that may not read the list sees none blocked. */
     @TargetApi(24)
     public boolean isBlocked(Contact contact) {
-        if (BlockedNumberContract.canCurrentUserBlockNumbers(mContext)) {
-            return BlockedNumberContract.isBlocked(mContext, contact.getMobileNumber(mContext).get());
-        } else {
+        String number = contact.getMobileNumber(mContext).get();
+        if (number == null) return false;
+        try {
+            return BlockedNumberContract.canCurrentUserBlockNumbers(mContext)
+                    && BlockedNumberContract.isBlocked(mContext, number);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Only the default SMS app can read the blocked numbers", e);
             return false;
         }
     }

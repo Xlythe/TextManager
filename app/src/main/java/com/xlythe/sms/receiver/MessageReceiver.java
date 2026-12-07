@@ -30,15 +30,20 @@ import com.xlythe.textmanager.text.TextReceiver;
 
 import java.util.Collections;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 import androidx.core.app.TaskStackBuilder;
-import androidx.core.content.pm.ShortcutManagerCompat;
 
 public class MessageReceiver extends TextReceiver {
     private static final String TAG = "Fetch";
     private static final String MESSAGE_CHANNEL_ID = "messages";
+
+    // Notification work loads contacts, images and threads, so it runs off the main thread, in order.
+    private static final Executor BACKGROUND = Executors.newSingleThreadExecutor();
 
     @Override
     public void onMessageReceived(Context context, Text text) {
@@ -48,7 +53,7 @@ public class MessageReceiver extends TextReceiver {
         }
         if (Build.VERSION.SDK_INT >= 33
                 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "Notification permission is unavailable");
             return;
         }
@@ -57,8 +62,17 @@ public class MessageReceiver extends TextReceiver {
             return;
         }
 
-        new Thread(() -> notify(context, text)).start();
+        // The broadcast stays open until the notification is posted, so the process is not reclaimed first.
+        PendingResult pending = goAsync();
+        BACKGROUND.execute(() -> {
+            try {
+                notify(context, text);
+            } finally {
+                if (pending != null) pending.finish();
+            }
+        });
     }
+
     @WorkerThread
     private void notify(Context context, Text text) {
         if (Build.VERSION.SDK_INT >= 33
@@ -74,13 +88,13 @@ public class MessageReceiver extends TextReceiver {
 
         // Contact state.
         NotificationContact notificationContact = new NotificationContact.Builder()
-                .id(sender.getId())
+                .id(personId(sender, "sender"))
                 .phoneNumber(sender.getNumber())
                 .name(sender.getDisplayName())
                 .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, sender)))
                 .build();
         NotificationContact selfContact = new NotificationContact.Builder()
-                .id(self.getId())
+                .id(personId(self, "self"))
                 .phoneNumber(self.getNumber())
                 .name(self.getDisplayName())
                 .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, self)))
@@ -97,6 +111,9 @@ public class MessageReceiver extends TextReceiver {
                 .build();
 
         // State specific to the conversation
+        // On Android 10 the notification library builds the bubble icon from a plain bitmap, which the
+        // platform rejects on the library's posting thread, crashing the app. From Android 11 the
+        // library builds bubbles from the conversation shortcut instead.
         NotificationThread notificationThread = new NotificationThread.Builder(notificationChannel)
                 .id(text.getThreadId())
                 .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, textManager.getMembersExceptMe(text).get())))
@@ -104,6 +121,7 @@ public class MessageReceiver extends TextReceiver {
                 .setOnDismissIntent(createOnDismissIntent(context, text))
                 .setOnQuickReplyIntent(createQuickReplyIntent(context, text))
                 .setShortcutIntent(createShortcutIntent(context, text.getThreadId()))
+                .setBubblesEnabled(Build.VERSION.SDK_INT != 29)
                 .build();
 
         // State specific to the single text
@@ -120,9 +138,19 @@ public class MessageReceiver extends TextReceiver {
 
         // Make sure we have a shortcut for this thread.
         if (Build.VERSION.SDK_INT >= 25) {
-            ShortcutManagerCompat.addDynamicShortcuts(context,
-                    Collections.singletonList(ShortcutUtils.createShortcutInfo(context, text)));
+            ShortcutUtils.publish(context, Collections.singletonList(ShortcutUtils.createShortcutInfo(context, text)));
         }
+    }
+
+    /**
+     * Identifies a person in a notification. Everyone without a contacts entry shares id -1, and the
+     * notification library treats matching ids as the same person, so they are told apart by number.
+     */
+    private static String personId(Contact contact, String fallback) {
+        if (contact.getIdAsLong() >= 0) {
+            return contact.getId();
+        }
+        return contact.getNumber() != null ? "tel:" + contact.getNumber() : fallback;
     }
 
     static PendingIntent createOnClickIntent(Context context, String threadId) {
@@ -136,14 +164,16 @@ public class MessageReceiver extends TextReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static PendingIntent createOnDismissIntent(Context context, Text text) {
+    @VisibleForTesting
+    static PendingIntent createOnDismissIntent(Context context, Text text) {
         Intent intent = new Intent(context, OnDismissReceiver.class);
 
         // Note: The extras get lost when sending the broadcast, but the data is preserved.
         // Not sure why, but we avoid the problem if we just stick to using the data uri. Meh.
         intent.setData(Uri.parse("sms://threads/" + text.getThreadId()));
 
-        return PendingIntent.getBroadcast(context, text.getThreadId().hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        // Nothing fills in a dismissal, so no other app may rewrite where it goes.
+        return PendingIntent.getBroadcast(context, text.getThreadId().hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private PendingIntent createQuickReplyIntent(Context context, Text text) {
@@ -227,43 +257,79 @@ public class MessageReceiver extends TextReceiver {
         return "<i>" + string + "</i>";
     }
 
+    /** Reads the thread id from a notification action's {@code sms://threads/<id>} data. */
+    @Nullable
+    private static Long threadId(Intent intent) {
+        Uri data = intent.getData();
+        if (data == null) {
+            return null;
+        }
+        try {
+            return Long.parseLong(data.getLastPathSegment());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     public static final class OnDismissReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (intent.getData() == null) {
+            Long threadId = threadId(intent);
+            if (threadId == null) {
                 Log.w(TAG, "Attempted to mark thread as read, but the original text was forgotten");
                 setResultCode(Activity.RESULT_CANCELED);
                 return;
             }
 
-            TextManager textManager = TextManager.getInstance(context);
-            String threadId = intent.getData().getLastPathSegment();
-
-            textManager.markAsRead(textManager.getThread(threadId).get());
-            Log.d(TAG, "Notification dismissed. Marked thread as read.");
+            // Marking read needs only the id. Loading the thread would fail once it is deleted.
+            PendingResult pending = goAsync();
+            BACKGROUND.execute(() -> {
+                try {
+                    TextManager.getInstance(context).markThreadAsRead(threadId);
+                    Log.d(TAG, "Notification dismissed. Marked thread as read.");
+                } finally {
+                    if (pending != null) pending.finish();
+                }
+            });
         }
     }
 
     public static final class OnQuickReplyReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (intent.getData() == null) {
-                Log.w(TAG, "Attempted to send a reply, but the original text was forgotten");
+            Long threadId = threadId(intent);
+            String reply = intent.getStringExtra(MessageBasedNotificationManager.EXTRA_REPLY);
+            if (threadId == null || reply == null || reply.trim().isEmpty()) {
+                Log.w(TAG, "Attempted to send a reply, but the conversation or the reply is missing");
                 setResultCode(Activity.RESULT_CANCELED);
                 return;
             }
 
-            TextManager textManager = TextManager.getInstance(context);
-            String threadId = intent.getData().getLastPathSegment();
+            PendingResult pending = goAsync();
+            BACKGROUND.execute(() -> {
+                try {
+                    reply(context, threadId, reply, pending);
+                } finally {
+                    if (pending != null) pending.finish();
+                }
+            });
+        }
 
-            String reply = intent.getStringExtra(MessageBasedNotificationManager.EXTRA_REPLY);
+        @WorkerThread
+        private static void reply(Context context, long threadId, String reply, @Nullable PendingResult pending) {
+            TextManager textManager = TextManager.getInstance(context);
             com.xlythe.textmanager.text.Thread thread = textManager.getThread(threadId).get();
+            if (thread == null) {
+                Log.w(TAG, "Attempted to reply to a conversation that no longer exists");
+                if (pending != null) pending.setResultCode(Activity.RESULT_CANCELED);
+                return;
+            }
             textManager.markAsRead(thread);
             textManager.send(reply).to(thread);
             Log.d(TAG, "Reply successfully sent");
 
             // We don't know the message ID of the reply yet, so just make one up.
-            setResultData(Long.toString(System.currentTimeMillis()));
+            if (pending != null) pending.setResultData(Long.toString(System.currentTimeMillis()));
         }
     }
 }

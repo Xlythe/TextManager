@@ -55,6 +55,19 @@ final class SharedPreferencesSmsStatusStore implements SmsStatusTracker.Store {
         }
     }
 
+    @Override
+    public void remove(String messageId) {
+        String prefix = keyPrefix(messageId);
+        // Losing this write only leaves a stale entry behind, so it does not block the callback.
+        preferences
+                .edit()
+                .remove(prefix + PART_COUNT)
+                .remove(prefix + FAILED)
+                .remove(prefix + SENT_PARTS)
+                .remove(prefix + DELIVERED_PARTS)
+                .apply();
+    }
+
     private static String keyPrefix(String messageId) {
         return "message." + messageId;
     }

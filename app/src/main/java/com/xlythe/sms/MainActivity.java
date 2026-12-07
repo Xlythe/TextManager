@@ -21,7 +21,6 @@ import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
-import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -104,6 +103,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
         public void notifyDataChanged() {
             mThreads = mManager.getThreadCursor();
             mAdapter.swapCursor(mThreads);
+            updateEmptyState();
             updateShortcuts();
         }
     };
@@ -183,29 +183,35 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
 
     @SuppressLint("InlinedApi")
     private void loadThreads() {
-        mManager.registerObserver(mMessageObserver);
-        mThreads = mManager.getThreadCursor();
-        mAdapter = new ThreadAdapter(this, mThreads);
-        mAdapter.setHasStableIds(true);
-        mRecyclerView.addItemDecoration(new HeadersDecoration(mAdapter));
-        mRecyclerView.addItemDecoration(new ThreadsItemDecoration(this, R.drawable.divider));
-        mRecyclerView.setAdapter(mAdapter);
+        // The default SMS role or the permissions may have been granted outside the app.
+        findViewById(R.id.layout_default_sms).setVisibility(View.GONE);
+        findViewById(R.id.layout_permissions).setVisibility(View.GONE);
+
+        // The list is built once. The observer keeps it current, so returning from a conversation
+        // keeps its scroll position instead of stacking another adapter and set of decorations.
+        if (mAdapter == null) {
+            mManager.registerObserver(mMessageObserver);
+            mThreads = mManager.getThreadCursor();
+            mAdapter = new ThreadAdapter(this, mThreads);
+            mAdapter.setHasStableIds(true);
+            mRecyclerView.addItemDecoration(new HeadersDecoration(mAdapter));
+            mRecyclerView.addItemDecoration(new ThreadsItemDecoration(this, R.drawable.divider));
+            mRecyclerView.setAdapter(mAdapter);
+            updateShortcuts();
+        }
 
         AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
         params.setScrollFlags(TOOLBAR_SCROLL_FLAGS);
         mToolbar.setLayoutParams(params);
 
         mFab.setEnabled(true);
-        mRecyclerView.setVisibility(View.VISIBLE);
+        updateEmptyState();
+    }
 
-        if (mThreads.getCount() == 0) {
-            mEmptyState.setVisibility(View.VISIBLE);
-            mRecyclerView.setVisibility(View.GONE);
-        } else {
-            mEmptyState.setVisibility(View.GONE);
-            mRecyclerView.setVisibility(View.VISIBLE);
-        }
-        updateShortcuts();
+    private void updateEmptyState() {
+        boolean empty = mThreads.getCount() == 0;
+        mEmptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
+        mRecyclerView.setVisibility(empty ? View.GONE : View.VISIBLE);
     }
 
     private void defaultSmsNotGranted() {
@@ -224,6 +230,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
 
         mFab.setEnabled(false);
         mRecyclerView.setVisibility(View.GONE);
+        mEmptyState.setVisibility(View.GONE);
     }
 
     private void requiredPermissionsNotGranted() {
@@ -242,6 +249,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
 
         mFab.setEnabled(false);
         mRecyclerView.setVisibility(View.GONE);
+        mEmptyState.setVisibility(View.GONE);
     }
 
     @Override
@@ -422,7 +430,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
                 shortcutInfo.add(ShortcutUtils.createShortcutInfo(this, thread.getLatestMessage()));
             }
         }
-        ShortcutManagerCompat.addDynamicShortcuts(this, shortcutInfo);
+        ShortcutUtils.publish(this, shortcutInfo);
     }
 
     @SuppressLint("InlinedApi")
@@ -430,10 +438,13 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
         List<Thread> recentThreads = new ArrayList<>(FetchChooserTargetService.SIZE);
         if (mThreads.moveToFirst()) {
             do {
-                if (mManager.getMembersExceptMe(mThreads.getThread().getLatestMessage()).get().size() == 0) {
+                Thread thread = mThreads.getThread();
+                // A conversation whose newest message can't be read has no one to share with.
+                if (thread.getLatestMessage() == null
+                        || mManager.getMembersExceptMe(thread.getLatestMessage()).get().isEmpty()) {
                     continue;
                 }
-                recentThreads.add(mThreads.getThread());
+                recentThreads.add(thread);
             } while (mThreads.moveToNext() && recentThreads.size() < FetchChooserTargetService.SIZE);
         }
         return recentThreads;

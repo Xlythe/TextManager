@@ -208,14 +208,19 @@ public class SendService extends Worker {
 
     private Uri storeSMS(Text text, String address) {
         ContentValues values = new ContentValues();
-        Uri uri = Mock.Telephony.Sms.Sent.CONTENT_URI;
+        // The message waits in the outbox until its parts are sent; the status column only
+        // tracks the delivery report, as the platform's own messaging app does.
+        Uri uri = Mock.Telephony.Sms.Outbox.CONTENT_URI;
         if (Build.VERSION.SDK_INT >= 22 && text.getSubscriptionId() >= 0) {
             values.put(Mock.Telephony.Sms.SUBSCRIPTION_ID, text.getSubscriptionId());
         }
         values.put(Mock.Telephony.Sms.ADDRESS, address);
         values.put(Mock.Telephony.Sms.BODY, text.getBody());
         values.put(Mock.Telephony.Sms.DATE, text.getTimestamp());
-        values.put(Mock.Telephony.Sms.Sent.STATUS, Mock.Telephony.Sms.Sent.STATUS_PENDING);
+        // A resend updates its failed row in place, and box URIs do not change the type on update.
+        values.put(Mock.Telephony.Sms.TYPE, Mock.Telephony.TextBasedSmsColumns.MESSAGE_TYPE_OUTBOX);
+        values.put(Mock.Telephony.Sms.STATUS, getInputData().getBoolean(DELIVERY_REPORTS, true)
+                ? Mock.Telephony.Sms.STATUS_PENDING : Mock.Telephony.Sms.STATUS_NONE);
         String clause = Mock.Telephony.Sms._ID + " = ?";
         String[] selectionArgs = new String[] {text.getId()};
 
@@ -319,6 +324,7 @@ public class SendService extends Worker {
 
     private void markSmsFailed(Uri uri) {
         ContentValues values = new ContentValues();
+        values.put(Mock.Telephony.Sms.TYPE, Mock.Telephony.TextBasedSmsColumns.MESSAGE_TYPE_FAILED);
         values.put(Mock.Telephony.Sms.Sent.STATUS, Mock.Telephony.Sms.Sent.STATUS_FAILED);
         try {
             getApplicationContext().getContentResolver().update(uri, values, null, null);
@@ -485,16 +491,28 @@ public class SendService extends Worker {
             Log.e(TAG, "Invalid SMS callback metadata", e);
             return;
         }
-        if (status == SmsStatusTracker.Status.PENDING) {
-            return;
-        }
-
         ContentValues values = new ContentValues();
-        int providerStatus = Mock.Telephony.Sms.Sent.STATUS_FAILED;
-        if (status == SmsStatusTracker.Status.COMPLETE) {
-            providerStatus = deliveryReports ? Mock.Telephony.Sms.Sent.STATUS_COMPLETE : Mock.Telephony.Sms.Sent.STATUS_NONE;
+        switch (status) {
+            case AWAITING_DELIVERY:
+                // Delivery callbacks cannot finish sending, so only the last sent part moves the row.
+                if (phase != SmsStatusTracker.Phase.SENT) return;
+                values.put(Mock.Telephony.Sms.TYPE, Mock.Telephony.TextBasedSmsColumns.MESSAGE_TYPE_SENT);
+                break;
+            case COMPLETE:
+                values.put(Mock.Telephony.Sms.TYPE, Mock.Telephony.TextBasedSmsColumns.MESSAGE_TYPE_SENT);
+                values.put(Mock.Telephony.Sms.STATUS, deliveryReports
+                        ? Mock.Telephony.Sms.STATUS_COMPLETE : Mock.Telephony.Sms.STATUS_NONE);
+                break;
+            case FAILED:
+                // A failed delivery report leaves the message in the sent box; a failed send does not.
+                if (phase == SmsStatusTracker.Phase.SENT) {
+                    values.put(Mock.Telephony.Sms.TYPE, Mock.Telephony.TextBasedSmsColumns.MESSAGE_TYPE_FAILED);
+                }
+                values.put(Mock.Telephony.Sms.STATUS, Mock.Telephony.Sms.STATUS_FAILED);
+                break;
+            default:
+                return;
         }
-        values.put(Mock.Telephony.Sms.Sent.STATUS, providerStatus);
         try {
             context.getApplicationContext().getContentResolver().update(uri, values, null, null);
         } catch (RuntimeException e) {

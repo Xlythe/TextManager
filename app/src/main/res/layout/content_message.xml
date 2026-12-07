@@ -57,8 +57,9 @@
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 app:tint="#bdbdbd" />
+            <!-- Not @id/camera, which the camera panel's CameraView goes by. -->
             <ImageView
-                android:id="@+id/camera"
+                android:id="@+id/camera_button"
                 android:src="@drawable/camera"
                 android:onClick="onAttachmentClicked"
                 android:layout_width="wrap_content"

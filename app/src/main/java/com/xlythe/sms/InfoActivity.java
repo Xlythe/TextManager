@@ -50,7 +50,8 @@ public class InfoActivity extends AppCompatActivity {
         final ImageView icon = findViewById(R.id.icon);
         mBlock = findViewById(R.id.block);
 
-        if (Build.VERSION.SDK_INT < 24) {
+        // Only the default SMS app may read or change the blocked numbers.
+        if (Build.VERSION.SDK_INT < 24 || !manager.isDefaultSmsPackage()) {
             mBlock.setVisibility(View.GONE);
         } else {
             final CompoundButton btn = mBlock.findViewById(R.id.is_blocked);

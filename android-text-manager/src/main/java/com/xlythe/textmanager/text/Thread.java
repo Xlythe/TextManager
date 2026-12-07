@@ -51,7 +51,8 @@ public final class Thread implements MessageThread<Text>, Parcelable {
         int unreadCount = 0;
         if (unreadCursor != null && unreadCursor.moveToFirst()) {
             do {
-                if (unreadCursor.getLong(unreadCursor.getColumnIndex(THREAD_ID)) == mThreadId) {
+                // Unread rows are messages, which name their conversation in thread_id on every release.
+                if (unreadCursor.getLong(unreadCursor.getColumnIndex(Mock.Telephony.Sms.THREAD_ID)) == mThreadId) {
                     unreadCount++;
                 }
             } while (unreadCursor.moveToNext());
@@ -142,13 +143,25 @@ public final class Thread implements MessageThread<Text>, Parcelable {
     };
 
     public static class ThreadCursor extends CursorWrapper {
+        // Every unread inbox message, which each thread counts its own from. It belongs to this
+        // cursor and closes with it.
         private final Cursor mUnreadCursor;
+
+        // Messages of these threads; each thread keeps the last one listed for it as its latest.
         private final List<Text> mTexts;
 
         public ThreadCursor(Cursor cursor, Cursor unreadCursor, List<Text> texts) {
             super(cursor);
             mUnreadCursor = unreadCursor;
             mTexts = texts;
+        }
+
+        @Override
+        public void close() {
+            super.close();
+            if (mUnreadCursor != null) {
+                mUnreadCursor.close();
+            }
         }
 
         private Cursor getUnreadCursor() {
