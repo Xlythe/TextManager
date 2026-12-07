@@ -66,6 +66,9 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     private static final String TEXT_EXTRA = "text";
     private static final String[] PROJECTION = messageProjection();
 
+    /** The one column unread counts read, so counting doesn't load every unread message. */
+    private static final String[] UNREAD_PROJECTION = {Telephony.Sms.THREAD_ID};
+
     private static String[] messageProjection() {
         List<String> columns = new ArrayList<>(Arrays.asList(
             // Determine if message is SMS or MMS
@@ -608,7 +611,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         String unreadMessagesClause = String.format("%s=%s", Telephony.Sms.READ, 0);
         Uri inboxUri = Telephony.Sms.Inbox.CONTENT_URI;
         return new Thread.ThreadCursor(threads,
-                contentResolver.query(inboxUri, null, unreadMessagesClause, null, null),
+                contentResolver.query(inboxUri, UNREAD_PROJECTION, unreadMessagesClause, null, null),
                 recentTexts);
     }
 
@@ -699,7 +702,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                     order = "normalized_date DESC";
                 }
 
-                String unreadMessagesClause = String.format("%s=%s", Telephony.Sms.READ, 0);
+                String unreadMessagesClause = Telephony.Sms.READ + "=0 AND " + Telephony.Sms.THREAD_ID + "=?";
                 Uri inboxUri = Telephony.Sms.Inbox.CONTENT_URI;
 
                 List<Text> messages = new ArrayList<>();
@@ -713,7 +716,8 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
                 try (Thread.ThreadCursor cursor = new Thread.ThreadCursor(
                         contentResolver.query(uri, null, clause, null, order),
-                        contentResolver.query(inboxUri, null, unreadMessagesClause, null, null),
+                        contentResolver.query(inboxUri, UNREAD_PROJECTION, unreadMessagesClause,
+                                new String[] {threadId}, null),
                         messages)) {
                     if (cursor.moveToFirst()) {
                         return cursor.getThread();

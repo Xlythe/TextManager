@@ -51,7 +51,8 @@ public final class Thread implements MessageThread<Text>, Parcelable {
         int unreadCount = 0;
         if (unreadCursor != null && unreadCursor.moveToFirst()) {
             do {
-                if (unreadCursor.getLong(unreadCursor.getColumnIndex(THREAD_ID)) == mThreadId) {
+                // Unread rows are messages, which name their conversation in thread_id on every release.
+                if (unreadCursor.getLong(unreadCursor.getColumnIndex(Mock.Telephony.Sms.THREAD_ID)) == mThreadId) {
                     unreadCount++;
                 }
             } while (unreadCursor.moveToNext());
