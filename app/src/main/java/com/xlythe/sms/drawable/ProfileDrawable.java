@@ -45,14 +45,23 @@ public class ProfileDrawable extends Drawable {
     }
 
     public ProfileDrawable(Context context, Set<Contact> contacts) {
+        this(context, contacts, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, DRAWABLE_SIZE_DP, context.getResources().getDisplayMetrics()));
+    }
+
+    /**
+     * Draws the avatar {@code sizeInPx} pixels wide, for icons larger than the app's own avatars.
+     * The initial keeps its proportion to the avatar.
+     */
+    ProfileDrawable(Context context, Set<Contact> contacts, float sizeInPx) {
         mContext = context;
         mContacts = contacts;
 
         mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         mPaint.setStyle(Paint.Style.FILL);
 
-        mDrawableSizeInPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, DRAWABLE_SIZE_DP, mContext.getResources().getDisplayMetrics());
-        mFontSizeInSp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, FONT_SIZE_SP, mContext.getResources().getDisplayMetrics());
+        mDrawableSizeInPx = sizeInPx;
+        mFontSizeInSp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, FONT_SIZE_SP, mContext.getResources().getDisplayMetrics())
+                * sizeInPx / TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, DRAWABLE_SIZE_DP, mContext.getResources().getDisplayMetrics());
 
         // Create an array of bitmaps (min 1, max 4) that hold the profile picture of a contact
         mBitmaps = new Bitmap[Math.min(4, contacts.size())];
@@ -169,7 +178,8 @@ public class ProfileDrawable extends Drawable {
     private void drawNumber(Canvas canvas) {
         mPaint.setColor(mContext.getResources().getColor(R.color.text));
         Bitmap bmp1 = BitmapFactory.decodeResource(mContext.getResources(), R.drawable.ic_profile);
-        canvas.drawBitmap(bmp1, 0, 0, mPaint);
+        // The glyph is drawn for the default avatar size, so it's scaled to fill this one.
+        canvas.drawBitmap(bmp1, null, new Rect(0, 0, (int) mDrawableSizeInPx, (int) mDrawableSizeInPx), mPaint);
     }
 
     private void drawBackground(Canvas canvas, Contact contact) {
@@ -211,5 +221,15 @@ public class ProfileDrawable extends Drawable {
 
     public Set<Contact> getContacts() {
         return mContacts;
+    }
+
+    /** The colour drawn behind the contact's initial. */
+    int getBackgroundColor(Contact contact) {
+        // Drawing the background onto the single pixel at its centre reads back exactly its colour.
+        Bitmap pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(pixel);
+        canvas.translate(-mDrawableSizeInPx / 2, -mDrawableSizeInPx / 2);
+        drawBackground(canvas, contact);
+        return pixel.getPixel(0, 0);
     }
 }
