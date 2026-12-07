@@ -15,13 +15,11 @@ import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.provider.MediaStore;
 import android.util.Log;
-import android.util.LruCache;
 import android.util.TypedValue;
 
 import com.xlythe.sms.R;
-import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.sms.util.ContactColors;
 import com.xlythe.textmanager.text.Contact;
-import com.xlythe.textmanager.text.Receive;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -32,8 +30,6 @@ public class ProfileDrawable extends Drawable {
     private static final String TAG = ProfileDrawable.class.getSimpleName();
     private static final int DRAWABLE_SIZE_DP = 40;
     private static final int FONT_SIZE_SP = 24;
-
-    private static final LruCache<Contact, Integer> COLOR_CACHE = new LruCache<>(50);
 
     private final Paint mPaint;
     private final Context mContext;
@@ -177,13 +173,7 @@ public class ProfileDrawable extends Drawable {
     }
 
     private void drawBackground(Canvas canvas, Contact contact) {
-        Integer color = COLOR_CACHE.get(contact);
-        if (color == null) {
-            // Hasn't been queried yet
-            color = ColorUtils.getColor(Receive.getOrCreateThreadId(mContext, contact.getNumber()));
-            COLOR_CACHE.put(contact, color);
-        }
-        mPaint.setColor(color);
+        mPaint.setColor(ContactColors.get(mContext, contact.getNumber()));
         canvas.drawCircle(mDrawableSizeInPx / 2, mDrawableSizeInPx / 2, mDrawableSizeInPx / 2, mPaint);
     }
 
