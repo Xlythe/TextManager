@@ -83,6 +83,8 @@ public class MmsCompositionTest {
         byte[] bytes = {5, 6};
         Files.write(file.toPath(), bytes);
         assertArrayEquals(bytes, new VideoAttachment(Uri.fromFile(file)).getBytes(context).get());
-        assertArrayEquals(bytes, new VideoAttachment(Uri.parse(file.getPath())).getBytes(context).get());
+        // A schemeless path is how older callers stored attachments; build it so a Windows drive letter is not read as a scheme.
+        Uri schemeless = new Uri.Builder().path(file.getAbsolutePath()).build();
+        assertArrayEquals(bytes, new VideoAttachment(schemeless).getBytes(context).get());
     }
 }
