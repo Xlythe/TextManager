@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'jacoco'
 
 repositories {
     maven {
@@ -24,7 +25,13 @@ android {
     }
     testOptions {
         unitTests.includeAndroidResources = true
-        unitTests.all { maxHeapSize = "3g" }
+        unitTests.all {
+            maxHeapSize = "3g"
+            jacoco {
+                includeNoLocationClasses = true
+                excludes = ['jdk.internal.*']
+            }
+        }
     }
     lint {
         abortOnError false
@@ -70,4 +77,58 @@ dependencies {
 configurations.all {
     exclude group: 'com.android.support'
     exclude group: 'com.google.guava', module: 'listenablefuture'
+}
+
+jacoco {
+    toolVersion = '0.8.15'
+}
+
+def appClassesDir = layout.buildDirectory.dir('intermediates/javac/debug/compileDebugJavaWithJavac/classes').get().asFile
+def appExecutionData = layout.buildDirectory.file('jacoco/testDebugUnitTest.exec').get().asFile
+def generatedClasses = ['**/R.class', '**/R$*.class', '**/BuildConfig.class', '**/Manifest*.class']
+// Screens (activities, fragments, adapters, views, drawables and decorations) are proven on devices.
+// Everything else is the app's logic, and unit tests must cover it.
+def appLogicClasses = fileTree(appClassesDir) {
+    include 'com/xlythe/sms/MmsVideoTranscoder*.class',
+            'com/xlythe/sms/fragment/ShutterGesture*.class',
+            'com/xlythe/sms/pojo/**',
+            'com/xlythe/sms/receiver/**',
+            'com/xlythe/sms/service/**',
+            'com/xlythe/sms/util/**',
+            'com/xlythe/sms/voice/ClipShape*.class'
+    exclude generatedClasses
+}
+
+tasks.register('jacocoTestReport', JacocoReport) {
+    dependsOn 'testDebugUnitTest'
+    classDirectories.setFrom(fileTree(appClassesDir) { exclude generatedClasses })
+    sourceDirectories.setFrom(files('src/main/java'))
+    executionData.setFrom(appExecutionData)
+    onlyIf { appExecutionData.exists() }
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+}
+
+tasks.register('appLogicCoverageVerification', JacocoCoverageVerification) {
+    dependsOn 'jacocoTestReport'
+    classDirectories.setFrom(appLogicClasses)
+    sourceDirectories.setFrom(files('src/main/java'))
+    executionData.setFrom(appExecutionData)
+    onlyIf { appExecutionData.exists() }
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.60
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'appLogicCoverageVerification'
 }
