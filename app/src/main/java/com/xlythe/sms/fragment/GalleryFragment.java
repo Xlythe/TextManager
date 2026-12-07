@@ -79,6 +79,8 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     private RecyclerView mAttachments;
     private View mPermissionPrompt;
     private View mManageSelection;
+    /** Whether this screen has asked for where photos were taken, so a refusal isn't asked again in a loop. */
+    private boolean mAskedForLocation;
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
@@ -116,14 +118,19 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         mPermissionPrompt.findViewById(R.id.request_permissions).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                requestPermissions(mediaPermissions(), REQUEST_MEDIA);
+                requestMedia();
             }
         });
 
         mManageSelection = rootView.findViewById(R.id.manage_selection);
-        mManageSelection.setOnClickListener(v ->
-                requestPermissions(mediaPermissions(), REQUEST_MEDIA));
+        mManageSelection.setOnClickListener(v -> requestMedia());
         return rootView;
+    }
+
+    private void requestMedia() {
+        // The media request includes the location, so a refusal there counts as asking for it.
+        mAskedForLocation = true;
+        requestPermissions(mediaPermissions(), REQUEST_MEDIA);
     }
 
     @Override
@@ -154,7 +161,22 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         loaders.destroyLoader(0);
         if (granted) {
             loaders.initLoader(0, null, this);
+            askForLocation();
         }
+    }
+
+    /**
+     * Asks for where gallery photos were taken. The default SMS role grants the media permissions
+     * by itself, so the gallery opens without asking for anything, and without this permission the
+     * media provider strips the location from every photo Fetch reads.
+     */
+    private void askForLocation() {
+        if (Build.VERSION.SDK_INT < 29 || mAskedForLocation
+                || hasPermissions(requireContext(), Manifest.permission.ACCESS_MEDIA_LOCATION)) {
+            return;
+        }
+        mAskedForLocation = true;
+        requestPermissions(new String[] {Manifest.permission.ACCESS_MEDIA_LOCATION}, REQUEST_MEDIA);
     }
 
     @NonNull
