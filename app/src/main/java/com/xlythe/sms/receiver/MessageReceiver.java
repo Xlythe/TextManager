@@ -36,7 +36,6 @@ import java.util.concurrent.Executors;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 import androidx.core.app.TaskStackBuilder;
-import androidx.core.content.pm.ShortcutManagerCompat;
 
 public class MessageReceiver extends TextReceiver {
     private static final String TAG = "Fetch";
@@ -138,8 +137,7 @@ public class MessageReceiver extends TextReceiver {
 
         // Make sure we have a shortcut for this thread.
         if (Build.VERSION.SDK_INT >= 25) {
-            ShortcutManagerCompat.addDynamicShortcuts(context,
-                    Collections.singletonList(ShortcutUtils.createShortcutInfo(context, text)));
+            ShortcutUtils.publish(context, Collections.singletonList(ShortcutUtils.createShortcutInfo(context, text)));
         }
     }
 
