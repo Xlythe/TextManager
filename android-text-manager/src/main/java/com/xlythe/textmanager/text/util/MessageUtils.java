@@ -1,7 +1,9 @@
 package com.xlythe.textmanager.text.util;
 
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ProviderInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -31,7 +33,7 @@ public class MessageUtils {
 
         String[] recipients = getRecipients(intent);
         String message = getBody(intent);
-        Attachment attachment = getAttachment(intent);
+        Attachment attachment = getAttachment(context, intent);
 
         if (recipients == null) {
             Log.w(TAG, "Parsing intent, but found no recipients");
@@ -155,6 +157,36 @@ public class MessageUtils {
         return null;
     }
 
+    /**
+     * Reads the photo or video another app shares. An attachment is read with this app's own
+     * identity, so only content URIs from other apps' providers are accepted: a file URI, or a
+     * content URI served by one of this app's own providers, could name this app's private files.
+     * Sharers have sent content URIs, which carry their own read grant, since Android 7 stopped
+     * apps from passing file URIs.
+     */
+    @Nullable
+    public static Attachment getAttachment(Context context, Intent intent) {
+        Attachment attachment = getAttachment(intent);
+        if (attachment == null) {
+            return null;
+        }
+        ProviderInfo provider = context.getPackageManager()
+                .resolveContentProvider(attachment.getUri().getAuthority(), 0);
+        if (provider != null && context.getPackageName().equals(provider.packageName)) {
+            Log.w(TAG, "Ignoring a shared attachment from this app's own provider");
+            return null;
+        }
+        return attachment;
+    }
+
+    /**
+     * Reads the photo or video another app shares, refusing file URIs.
+     *
+     * @deprecated Use {@link #getAttachment(Context, Intent)}, which also refuses content URIs
+     * served by this app's own providers.
+     */
+    @Deprecated
+    @Nullable
     public static Attachment getAttachment(Intent intent) {
         Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
         String type = intent.getType();
@@ -164,6 +196,11 @@ public class MessageUtils {
         }
 
         if (uri == null || type == null) {
+            return null;
+        }
+
+        if (!ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) || uri.getAuthority() == null) {
+            Log.w(TAG, "Ignoring a shared attachment that isn't a content URI");
             return null;
         }
 
