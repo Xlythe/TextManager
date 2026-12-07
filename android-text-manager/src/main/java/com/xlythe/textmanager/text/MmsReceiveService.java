@@ -233,16 +233,24 @@ public class MmsReceiveService extends Worker {
         return Result.failure();
       }
 
-      Uri destination = messageUri == null ? Telephony.Mms.Inbox.CONTENT_URI : messageUri;
-      Uri persisted = PduPersister.getPduPersister(context)
-          .persist((RetrieveConf) parsed, destination, true, true, null);
-      ContentValues values = new ContentValues();
-      values.put(Telephony.Mms.DATE, System.currentTimeMillis() / 1000L);
-      values.put(Telephony.Mms.STATUS, Telephony.Sms.Sent.STATUS_COMPLETE);
-      if (Build.VERSION.SDK_INT >= 22 && subscriptionId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
-        values.put(Telephony.Mms.SUBSCRIPTION_ID, subscriptionId);
+      // A carrier that never got the response to an earlier push sends it again. The message is
+      // already in the inbox, so it is only acknowledged again.
+      boolean repeated = messageUri == null && isAlreadyReceived(context, (RetrieveConf) parsed);
+      Uri persisted = null;
+      if (repeated) {
+        Log.i(TAG, "Ignoring a repeated MMS");
+      } else {
+        Uri destination = messageUri == null ? Telephony.Mms.Inbox.CONTENT_URI : messageUri;
+        persisted = PduPersister.getPduPersister(context)
+            .persist((RetrieveConf) parsed, destination, true, true, null);
+        ContentValues values = new ContentValues();
+        values.put(Telephony.Mms.DATE, System.currentTimeMillis() / 1000L);
+        values.put(Telephony.Mms.STATUS, Telephony.Sms.Sent.STATUS_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 22 && subscriptionId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+          values.put(Telephony.Mms.SUBSCRIPTION_ID, subscriptionId);
+        }
+        context.getContentResolver().update(persisted, values, null, null);
       }
-      context.getContentResolver().update(persisted, values, null, null);
 
       NotificationInd notice = parseNotification(notificationPdu);
       GenericPdu response = null;
@@ -252,7 +260,7 @@ public class MmsReceiveService extends Worker {
         response = new AcknowledgeInd(parsed.getMmsVersion(), ((RetrieveConf) parsed).getTransactionId());
       }
       if (response != null) sendResponse(context, new PduComposer(context, response).make(), subscriptionId);
-      Text text = loadText(context, persisted);
+      Text text = persisted == null ? null : loadText(context, persisted);
       if (text != null) {
         Intent received = new Intent(TextReceiver.ACTION_TEXT_RECEIVED)
             .setPackage(context.getPackageName())
@@ -268,6 +276,18 @@ public class MmsReceiveService extends Worker {
       if (rawPduUri != null) {
         MmsPduStore.delete(context, rawPduUri);
       }
+    }
+  }
+
+  /** Whether the inbox already holds the message, which its sender's message ID names. */
+  private static boolean isAlreadyReceived(Context context, RetrieveConf message) {
+    byte[] messageId = message.getMessageId();
+    if (messageId == null || messageId.length == 0) return false;
+    String selection = Telephony.Mms.MESSAGE_ID + "=? AND " + Telephony.Mms.MESSAGE_TYPE + "=?";
+    String[] args = {PduPersister.toIsoString(messageId), Integer.toString(PduHeaders.MESSAGE_TYPE_RETRIEVE_CONF)};
+    try (Cursor rows = context.getContentResolver().query(Telephony.Mms.CONTENT_URI,
+        new String[]{BaseColumns._ID}, selection, args, null)) {
+      return rows != null && rows.moveToFirst();
     }
   }
 
