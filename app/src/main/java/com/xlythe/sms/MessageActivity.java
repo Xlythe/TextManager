@@ -16,6 +16,7 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Log;
+import android.view.Display;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -43,8 +44,10 @@ import com.xlythe.textmanager.text.util.Utils;
 import java.util.Set;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
@@ -455,9 +458,35 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
     @Override
     protected void onResume() {
         super.onResume();
-        MessageBasedNotificationManager.from(this).cancelThread(mThread.getId());
+        // A bubble lasts only as long as its notification, so a conversation open in a bubble leaves
+        // the notification posted. Android keeps it out of the shade while the bubble is open.
+        if (!isInBubble()) {
+            MessageBasedNotificationManager.from(this).cancelThread(mThread.getId());
+        }
         mManager.markAsRead(mThread);
         sActiveThread = mThread;
+    }
+
+    /** Whether this conversation is open in a notification bubble rather than in a window of its own. */
+    @MainThread
+    private boolean isInBubble() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return isLaunchedFromBubble();
+        }
+        // The activity's window manager reports the display its window is on. Context#getDisplay()
+        // on Android 11 throws for a context it doesn't consider visual.
+        return Build.VERSION.SDK_INT >= 29 && isBubbleDisplay(getWindowManager().getDefaultDisplay());
+    }
+
+    /**
+     * Whether the display is one Android 10 and 11 make for a bubble: a private virtual display that
+     * shows only the bubble's activity. Those versions have no other way to tell.
+     */
+    @VisibleForTesting
+    static boolean isBubbleDisplay(@Nullable Display display) {
+        return display != null
+                && display.getDisplayId() != Display.DEFAULT_DISPLAY
+                && (display.getFlags() & Display.FLAG_PRIVATE) != 0;
     }
 
     @Override
