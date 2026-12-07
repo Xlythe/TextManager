@@ -84,11 +84,14 @@ public class FetchChooserTargetService extends ChooserTargetService {
         try (Thread.ThreadCursor cursor = mManager.getThreadCursor()) {
             if (cursor.moveToFirst()) {
                 do {
-                    if (mManager.getMembersExceptMe(cursor.getThread().getLatestMessage()).get().size() == 0) {
+                    Thread thread = cursor.getThread();
+                    // A conversation whose newest message can't be read has no one to share with.
+                    if (thread.getLatestMessage() == null
+                            || mManager.getMembersExceptMe(thread.getLatestMessage()).get().isEmpty()) {
                         Log.w(TAG, "Ignoring corrupted thread");
                         continue;
                     }
-                    recentThreads.add(cursor.getThread());
+                    recentThreads.add(thread);
                 } while (cursor.moveToNext() && recentThreads.size() < SIZE);
             }
         }

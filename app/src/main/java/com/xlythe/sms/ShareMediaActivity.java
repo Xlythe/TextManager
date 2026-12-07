@@ -125,9 +125,9 @@ public class ShareMediaActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent intent) {
         if (requestCode == REQUEST_CODE_CONTACT) {
-            if (resultCode == RESULT_OK) {
+            ArrayList<Contact> contacts = intent == null ? null : intent.getParcelableArrayListExtra(EXTRA_CONTACTS);
+            if (resultCode == RESULT_OK && contacts != null) {
                 // Yay! We got contacts back! Lets add them to our EditText
-                ArrayList<Contact> contacts = intent.getParcelableArrayListExtra(EXTRA_CONTACTS);
                 for (Contact contact : contacts) {
                     Set<Contact> set = new HashSet<>();
                     set.add(contact);

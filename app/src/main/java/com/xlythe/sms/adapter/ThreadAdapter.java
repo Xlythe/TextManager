@@ -173,7 +173,7 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
                     profile.setBackgroundResource(android.R.color.transparent);
                 }
             });
-            mainHandler.post(myRunnable);
+            if (latest != null) mainHandler.post(myRunnable);
 
             if (latest != null) {
                 body = latest.getBody();
@@ -323,9 +323,15 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
         }
     }
 
+    /** When the conversation last changed. One whose newest message can't be read sorts with the oldest. */
+    private static long getTimestamp(Thread thread) {
+        Text latest = thread.getLatestMessage();
+        return latest == null ? 0 : latest.getTimestamp();
+    }
+
     public long getHeaderId(int position) {
         Thread thread = getThread(position);
-        long date = thread.getLatestMessage().getTimestamp();
+        long date = getTimestamp(thread);
         long time = System.currentTimeMillis() - date;
         if (time < ONE_DAY) {
             return 1;
@@ -351,7 +357,7 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
         String title = "";
 
         Thread thread = getThread(position);
-        long date = thread.getLatestMessage().getTimestamp();
+        long date = getTimestamp(thread);
         long time = System.currentTimeMillis() - date;
         if (time < ONE_DAY) {
             title = mContext.getString(R.string.thread_title_today);
