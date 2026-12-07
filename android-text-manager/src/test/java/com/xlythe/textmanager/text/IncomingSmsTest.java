@@ -42,10 +42,15 @@ public class IncomingSmsTest {
     }
 
     private byte[] gsm(int coding, String payload) {
+        return gsm(coding, payload, "62117230000000");
+    }
+
+    /** A 3GPP SMS-DELIVER from the same sender, stamped by the service centre with the given time. */
+    private byte[] gsm(int coding, String payload, String timestamp) {
         return Utils.hexToBytes(
                 "00000B916105550521F300"
                         + String.format("%02x", coding)
-                        + "62117230000000"
+                        + timestamp
                         + String.format("%02x", payload.length() / 2)
                         + payload);
     }
@@ -92,6 +97,38 @@ public class IncomingSmsTest {
     }
 
     @Test
+    public void aRedeliveredMessageIsStoredAndShownOnce() {
+        deliver(gsm(8, "0041"));
+        deliver(gsm(8, "0041"));
+        assertEquals(1, inbox.inserts);
+        assertEquals(1, receivedBroadcasts());
+    }
+
+    @Test
+    public void theSameTextSentAgainLaterIsStoredAgain() {
+        deliver(gsm(8, "0041"));
+        deliver(gsm(8, "0041", "62117230001000"));
+        assertEquals(2, inbox.inserts);
+        assertEquals(2, receivedBroadcasts());
+    }
+
+    @Test
+    public void aDifferentTextSentAtTheSameTimeIsStored() {
+        deliver(gsm(8, "0041"));
+        deliver(gsm(8, "0042"));
+        assertEquals(2, inbox.inserts);
+    }
+
+    private int receivedBroadcasts() {
+        ShadowApplication app = Shadow.extract(RuntimeEnvironment.getApplication());
+        int received = 0;
+        for (Intent intent : app.getBroadcastIntents()) {
+            if (TextReceiver.ACTION_TEXT_RECEIVED.equals(intent.getAction())) received++;
+        }
+        return received;
+    }
+
+    @Test
     public void emailThreadRequestsUseTheAddressInsideAngleBrackets() {
         assertEquals(42, Receive.getOrCreateThreadId(context, "Ada <ada@example.com>"));
         assertEquals("ada@example.com", Inbox.recipient);
@@ -101,6 +138,9 @@ public class IncomingSmsTest {
         static String recipient;
         ContentValues saved;
         boolean disappear;
+
+        /** How many messages were stored. */
+        int inserts;
 
         public boolean onCreate() {
             return true;
@@ -112,6 +152,12 @@ public class IncomingSmsTest {
             if ("mms-sms".equals(uri.getAuthority())) {
                 recipient = uri.getQueryParameter("recipient");
                 rows.addRow(new Object[] {42L});
+            } else if (clause != null) {
+                // Looks for a stored message by sender, sent time and body.
+                if (saved != null && args[0].equals(saved.getAsString("address"))
+                        && args[1].equals(saved.getAsString("date_sent")) && args[2].equals(saved.getAsString("body"))) {
+                    rows.addRow(new Object[] {12L});
+                }
             } else if (!disappear) {
                 ContentValues data = new ContentValues(saved);
                 data.put("_id", 12);
@@ -125,6 +171,7 @@ public class IncomingSmsTest {
         }
 
         public Uri insert(Uri uri, ContentValues values) {
+            inserts++;
             saved = new ContentValues(values);
             return ContentUris.withAppendedId(uri, 12);
         }

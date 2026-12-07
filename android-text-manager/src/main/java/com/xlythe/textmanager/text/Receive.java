@@ -89,6 +89,10 @@ public class Receive {
         // Add the message body
         values.put(Mock.Telephony.Sms.Inbox.BODY, messageBody(msgs));
 
+        // The phone delivers a message again if the app stopped after storing it but before
+        // finishing its broadcast, so a message already in the inbox isn't stored or shown twice.
+        if (isAlreadyStored(context, values)) return null;
+
         // Make sure there is a thread id.
         Long threadId = values.getAsLong(Mock.Telephony.Sms.THREAD_ID);
         String address = values.getAsString(Mock.Telephony.Sms.ADDRESS);
@@ -113,6 +117,20 @@ public class Receive {
         }
         try (Cursor c = context.getContentResolver().query(msg, projection, null, null, null)) {
             return c != null && c.moveToFirst() ? new Text(c, null) : null;
+        }
+    }
+
+    /** Whether the inbox holds a message from the same sender, sent at the same time, saying the same. */
+    private static boolean isAlreadyStored(Context context, ContentValues values) {
+        String address = values.getAsString(Mock.Telephony.Sms.ADDRESS);
+        Long sent = values.getAsLong(Mock.Telephony.Sms.DATE_SENT);
+        if (address == null || sent == null || sent <= 0) return false;
+        String selection = Mock.Telephony.Sms.ADDRESS + "=? AND " + Mock.Telephony.Sms.DATE_SENT + "=? AND "
+                + Mock.Telephony.Sms.BODY + "=?";
+        String[] args = {address, Long.toString(sent), values.getAsString(Mock.Telephony.Sms.BODY)};
+        try (Cursor rows = context.getContentResolver().query(Mock.Telephony.Sms.Inbox.CONTENT_URI,
+                new String[] {BaseColumns._ID}, selection, args, null)) {
+            return rows != null && rows.moveToFirst();
         }
     }
 
