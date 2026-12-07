@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import androidx.annotation.RequiresApi;
 import androidx.core.app.Person;
 import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.graphics.drawable.IconCompat;
 
 import com.xlythe.sms.MessageActivity;
@@ -69,6 +70,17 @@ public class ShortcutUtils {
     drawable.draw(canvas);
 
     return IconCompat.createWithBitmap(bitmap);
+  }
+
+  /**
+   * Publishes conversation shortcuts, pushing the most recent one last. Each push evicts the least
+   * important shortcut once the launcher's limit is reached, where adding them would throw.
+   */
+  @RequiresApi(25)
+  public static void publish(Context context, List<ShortcutInfoCompat> mostRecentFirst) {
+    for (int i = mostRecentFirst.size() - 1; i >= 0; i--) {
+      ShortcutManagerCompat.pushDynamicShortcut(context, mostRecentFirst.get(i));
+    }
   }
 
   private static Intent createShortcutIntent(Context context, String threadId) {

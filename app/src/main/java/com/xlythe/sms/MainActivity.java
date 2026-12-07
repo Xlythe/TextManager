@@ -21,7 +21,6 @@ import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
-import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -422,7 +421,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
                 shortcutInfo.add(ShortcutUtils.createShortcutInfo(this, thread.getLatestMessage()));
             }
         }
-        ShortcutManagerCompat.addDynamicShortcuts(this, shortcutInfo);
+        ShortcutUtils.publish(this, shortcutInfo);
     }
 
     @SuppressLint("InlinedApi")
