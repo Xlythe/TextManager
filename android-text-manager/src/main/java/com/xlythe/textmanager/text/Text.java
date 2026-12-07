@@ -207,8 +207,30 @@ public final class Text implements Message, Parcelable, Comparable<Text> {
         mMemberAddresses.add(data.getString(data.getColumnIndexOrThrow(Mock.Telephony.Sms.ADDRESS)));
         mSenderAddress = data.getString(data.getColumnIndexOrThrow(Mock.Telephony.Sms.ADDRESS));
         mBody = data.getString(data.getColumnIndexOrThrow(Mock.Telephony.Sms.BODY));
-        mStatus = data.getInt(data.getColumnIndexOrThrow(Mock.Telephony.Sms.STATUS));
+        mStatus = smsStatus(data.getInt(data.getColumnIndexOrThrow(Mock.Telephony.Sms.TYPE)),
+                data.getInt(data.getColumnIndexOrThrow(Mock.Telephony.Sms.STATUS)));
         parseSubscriptionId(data);
+    }
+
+    /**
+     * Folds the SMS box into the status. The provider's status column only tracks delivery
+     * reports, so a sent message awaiting its report is sent, not pending, while a message
+     * still in the outbox is pending whatever its status says.
+     */
+    static int smsStatus(int type, int status) {
+        if (status == Mock.Telephony.Sms.STATUS_FAILED
+                || type == Mock.Telephony.TextBasedSmsColumns.MESSAGE_TYPE_FAILED) {
+            return Mock.Telephony.Sms.STATUS_FAILED;
+        }
+        if (type == Mock.Telephony.TextBasedSmsColumns.MESSAGE_TYPE_OUTBOX
+                || type == Mock.Telephony.TextBasedSmsColumns.MESSAGE_TYPE_QUEUED) {
+            return Mock.Telephony.Sms.STATUS_PENDING;
+        }
+        if (type == Mock.Telephony.TextBasedSmsColumns.MESSAGE_TYPE_SENT
+                && status == Mock.Telephony.Sms.STATUS_PENDING) {
+            return Mock.Telephony.Sms.STATUS_NONE;
+        }
+        return status;
     }
 
     private void parseSubscriptionId(Cursor data) {
