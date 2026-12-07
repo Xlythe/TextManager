@@ -4,6 +4,8 @@ import com.xlythe.textmanager.text.Text;
 
 import java.text.SimpleDateFormat;
 
+import androidx.annotation.VisibleForTesting;
+
 public class DateFormatter {
     private static final long ONE_MINUTE = 60 * 1000;
     private static final long ONE_HOUR = 60 * ONE_MINUTE;
@@ -12,8 +14,12 @@ public class DateFormatter {
     private static final long ONE_MONTH = 4 * ONE_WEEK;
 
     public static String getFormattedDate(Text text) {
-        long date = text.getTimestamp();
-        long time = System.currentTimeMillis() - date;
+        return getFormattedDate(text.getTimestamp(), System.currentTimeMillis());
+    }
+
+    @VisibleForTesting
+    static String getFormattedDate(long date, long now) {
+        long time = now - date;
         SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd");
 
         if (time < ONE_MINUTE) {
@@ -33,7 +39,7 @@ public class DateFormatter {
                 return hours + " hour";
             else
                 return hours + " hours";
-        } else if (f.format(date).equals(f.format(System.currentTimeMillis()))) {
+        } else if (f.format(date).equals(f.format(now))) {
             // 3:09 PM
             SimpleDateFormat formatter = new SimpleDateFormat("h:mm a");
             return formatter.format(date);
