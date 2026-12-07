@@ -20,16 +20,38 @@ import com.xlythe.textmanager.text.pdu.PduPart;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Prepare outgoing media against the limits of the SIM that will actually send the PDU. */
 final class MmsMedia {
     private static final Charset ASCII = Charset.forName("US-ASCII");
+
+    /**
+     * The GPS tags a resized photo keeps. GPSVersionID and the undefined-format tags are left out
+     * because ExifInterface can't write back the text it reads for them.
+     */
+    private static final String[] LOCATION_TAGS = {
+            ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF,
+            ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF,
+            ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF,
+            ExifInterface.TAG_GPS_TIMESTAMP, ExifInterface.TAG_GPS_DATESTAMP,
+            ExifInterface.TAG_GPS_IMG_DIRECTION, ExifInterface.TAG_GPS_IMG_DIRECTION_REF,
+            ExifInterface.TAG_GPS_DEST_BEARING, ExifInterface.TAG_GPS_DEST_BEARING_REF,
+            ExifInterface.TAG_GPS_SPEED, ExifInterface.TAG_GPS_SPEED_REF,
+            ExifInterface.TAG_GPS_TRACK, ExifInterface.TAG_GPS_TRACK_REF,
+            ExifInterface.TAG_GPS_MAP_DATUM, ExifInterface.TAG_GPS_DOP,
+            ExifInterface.TAG_GPS_MEASURE_MODE, ExifInterface.TAG_GPS_SATELLITES,
+            ExifInterface.TAG_GPS_STATUS, ExifInterface.TAG_GPS_H_POSITIONING_ERROR,
+    };
+
     final int maxBytes;
     final int width;
     final int height;
@@ -124,10 +146,12 @@ final class MmsMedia {
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IOException("Unsupported MMS image");
         int degrees = 0;
         boolean flip = false;
+        Map<String, String> location = Collections.emptyMap();
         try (InputStream in = item.attachment.asStream(context)) {
             ExifInterface exif = new ExifInterface(in);
             degrees = exif.getRotationDegrees();
             flip = exif.isFlipped();
+            location = location(exif);
         } catch (IOException ignored) { /* Some image formats have no EXIF. */ }
         boolean sideways = degrees % 180 != 0;
         int w = sideways ? bounds.outHeight : bounds.outWidth;
@@ -164,7 +188,9 @@ final class MmsMedia {
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     if (!bitmap.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, quality, out))
                         throw new IOException("Image encoding failed");
-                    if (out.size() <= limit) { set(item.part, png ? "image/png" : "image/jpeg", out.toByteArray()); return; }
+                    // Bitmap encoders write no EXIF, so the photo's location is copied across.
+                    byte[] encoded = withLocation(context, out.toByteArray(), location, png);
+                    if (encoded.length <= limit) { set(item.part, png ? "image/png" : "image/jpeg", encoded); return; }
                     if (png) break;
                 }
                 if (bitmap.getWidth() == 1 && bitmap.getHeight() == 1) throw new IOException("No room for MMS image");
@@ -174,6 +200,38 @@ final class MmsMedia {
                 bitmap = resized;
             }
         } finally { bitmap.recycle(); }
+    }
+
+    /** The photo's GPS tags, in the order they are written back. */
+    static Map<String, String> location(ExifInterface exif) {
+        Map<String, String> location = new LinkedHashMap<>();
+        for (String tag : LOCATION_TAGS) {
+            String value = exif.getAttribute(tag);
+            if (value != null) location.put(tag, value);
+        }
+        return location;
+    }
+
+    /**
+     * Writes the GPS tags into an encoded JPEG or PNG. ExifInterface saves only to a file, so the
+     * image takes a turn through the cache. A photo whose tags can't be written goes without them.
+     */
+    static byte[] withLocation(Context context, byte[] encoded, Map<String, String> location, boolean png) {
+        if (location.isEmpty()) return encoded;
+        File file = null;
+        try {
+            file = File.createTempFile("mms-location-", png ? ".png" : ".jpg", context.getCacheDir());
+            try (FileOutputStream out = new FileOutputStream(file)) { out.write(encoded); }
+            ExifInterface exif = new ExifInterface(file.getAbsolutePath());
+            for (Map.Entry<String, String> tag : location.entrySet()) exif.setAttribute(tag.getKey(), tag.getValue());
+            exif.saveAttributes();
+            try (InputStream in = new FileInputStream(file)) { return MmsPduStore.readBounded(in, Integer.MAX_VALUE); }
+        } catch (IOException | RuntimeException e) {
+            Log.w("TextManager", "Sending the resized photo without its location", e);
+            return encoded;
+        } finally {
+            if (file != null) file.delete();
+        }
     }
 
     private void video(Context context, Item item, int limit) throws IOException {

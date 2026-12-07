@@ -1,9 +1,13 @@
 package com.xlythe.textmanager.text;
 
+import android.Manifest;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Parcel;
 import android.os.Parcelable;
+import android.provider.MediaStore;
 import android.util.Log;
 import android.webkit.MimeTypeMap;
 
@@ -100,9 +104,31 @@ public abstract class Attachment implements com.xlythe.textmanager.Attachment, P
         }
 
         if (uri.getScheme() == null) return new FileInputStream(uri.getPath());
-        InputStream stream = context.getContentResolver().openInputStream(uri);
+        InputStream stream = openOriginal(context, uri);
+        if (stream == null) stream = context.getContentResolver().openInputStream(uri);
         if (stream == null) throw new IOException("Attachment provider is unavailable");
         return stream;
+    }
+
+    /**
+     * Opens gallery media with where it was taken. From Android 10 the media provider documents
+     * that it removes the location unless the reader holds ACCESS_MEDIA_LOCATION and asks for the
+     * original. Current releases need only the permission, but asking is the documented contract.
+     */
+    @Nullable
+    private static InputStream openOriginal(Context context, Uri uri) {
+        if (Build.VERSION.SDK_INT < 29) return null;
+        if (!MediaStore.AUTHORITY.equals(uri.getAuthority())) return null;
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            return null;
+        }
+        try {
+            return context.getContentResolver().openInputStream(MediaStore.setRequireOriginal(uri));
+        } catch (IOException | SecurityException | UnsupportedOperationException e) {
+            // A provider that refuses the original still serves the copy without the location.
+            Log.w(TAG, "Reading the media without its original metadata", e);
+            return null;
+        }
     }
 
     static Attachment fromPart(String mime, Uri uri) {
