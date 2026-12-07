@@ -2,6 +2,8 @@ package com.xlythe.sms.fragment;
 
 import android.Manifest;
 import android.app.Application;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.database.MatrixCursor;
 import android.os.Build;
 import android.provider.MediaStore;
@@ -25,12 +27,19 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 public class GalleryAccessTest {
     @Test
-    public void requestsLocationWithReadAccessOnSupportedVersions() {
+    public void requestsReadAccessWithoutMediaLocation() {
         List<String> request = Arrays.asList(GalleryFragment.mediaPermissions());
-        assertEquals(Build.VERSION.SDK_INT >= 29, request.contains(Manifest.permission.ACCESS_MEDIA_LOCATION));
+        assertFalse(request.contains(Manifest.permission.ACCESS_MEDIA_LOCATION));
         assertEquals(Build.VERSION.SDK_INT >= 33, request.contains(Manifest.permission.READ_MEDIA_IMAGES));
         assertEquals(Build.VERSION.SDK_INT >= 34, request.contains(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED));
         assertEquals(Build.VERSION.SDK_INT < 33, request.contains(Manifest.permission.READ_EXTERNAL_STORAGE));
+    }
+
+    @Test
+    public void manifestLeavesOutMediaLocation() throws PackageManager.NameNotFoundException {
+        Application app = RuntimeEnvironment.getApplication();
+        PackageInfo info = app.getPackageManager().getPackageInfo(app.getPackageName(), PackageManager.GET_PERMISSIONS);
+        assertFalse(Arrays.asList(info.requestedPermissions).contains(Manifest.permission.ACCESS_MEDIA_LOCATION));
     }
 
     @Test

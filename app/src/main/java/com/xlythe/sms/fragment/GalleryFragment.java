@@ -36,22 +36,21 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     public static final String ARG_COLOR = "color";
     public static final String ARG_MESSAGE = "message";
 
+    /**
+     * Leaves out ACCESS_MEDIA_LOCATION. Without it the media provider strips the location from the
+     * bytes Fetch reads, so a photo or video small enough to send unchanged doesn't reveal where it
+     * was taken.
+     */
     static String[] mediaPermissions() {
         if (Build.VERSION.SDK_INT >= 34) {
             return new String[] {
                     Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO,
                     Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-                    Manifest.permission.ACCESS_MEDIA_LOCATION,
             };
         } else if (Build.VERSION.SDK_INT >= 33) {
             return new String[] {
                     Manifest.permission.READ_MEDIA_IMAGES,
                     Manifest.permission.READ_MEDIA_VIDEO,
-                    Manifest.permission.ACCESS_MEDIA_LOCATION,
-            };
-        } else if (Build.VERSION.SDK_INT >= 29) {
-            return new String[] {
-                    Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.ACCESS_MEDIA_LOCATION,
             };
         } else {
             return new String[] {
