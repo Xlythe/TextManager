@@ -12,9 +12,6 @@ import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.VideoAttachment;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
-
 import androidx.annotation.Nullable;
 import androidx.core.app.RemoteInput;
 
@@ -127,17 +124,15 @@ public class MessageUtils {
         if (uri == null) {
             return null;
         }
-        String urlStr = uri.getSchemeSpecificPart();
-        if (urlStr.contains("?")) {
+        // The body is split from the other parameters while still escaped, so an escaped '&' stays
+        // in it, then unescaped once. An sms: URI escapes with '%' alone, so a '+' is a plus sign.
+        String urlStr = uri.getEncodedSchemeSpecificPart();
+        if (urlStr != null && urlStr.contains("?")) {
             urlStr = urlStr.substring(urlStr.indexOf('?') + 1);
             final String[] params = urlStr.split("&");
             for (final String p : params) {
                 if (p.startsWith("body=")) {
-                    try {
-                        message = URLDecoder.decode(p.substring(5), "UTF-8");
-                    } catch (final UnsupportedEncodingException e) {
-                        // Invalid URL, ignore
-                    }
+                    message = Uri.decode(p.substring(5));
                 }
             }
         }
