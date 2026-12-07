@@ -84,7 +84,7 @@ public class ShareMediaActivity extends AppCompatActivity {
         });
         mIconRecyclerView.setAdapter(mContactAdapter);
 
-        final Attachment attachment = MessageUtils.getAttachment(getIntent());
+        final Attachment attachment = MessageUtils.getAttachment(this, getIntent());
         final String incoming = MessageUtils.getBody(getIntent());
 
         if (incoming != null) {
