@@ -1077,27 +1077,49 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         return mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY);
     }
 
+    /**
+     * Blocks the contact's number. Only the system, the default dialer and the default SMS app may
+     * change the blocked numbers, so for any other app this does nothing.
+     */
     @TargetApi(24)
     public void block(Contact contact) {
-        if (BlockedNumberContract.canCurrentUserBlockNumbers(mContext)) {
-            ContentValues values = new ContentValues();
-            values.put(BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, contact.getMobileNumber(mContext).get());
-            mContext.getContentResolver().insert(BlockedNumberContract.BlockedNumbers.CONTENT_URI, values);
+        String number = contact.getMobileNumber(mContext).get();
+        if (number == null) return;
+        try {
+            if (BlockedNumberContract.canCurrentUserBlockNumbers(mContext)) {
+                ContentValues values = new ContentValues();
+                values.put(BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, number);
+                mContext.getContentResolver().insert(BlockedNumberContract.BlockedNumbers.CONTENT_URI, values);
+            }
+        } catch (SecurityException e) {
+            Log.w(TAG, "Only the default SMS app can block numbers", e);
         }
     }
 
+    /** Unblocks the contact's number. Like {@link #block(Contact)}, only the default SMS app may. */
     @TargetApi(24)
     public void unblock(Contact contact) {
-        if (BlockedNumberContract.canCurrentUserBlockNumbers(mContext)) {
-            BlockedNumberContract.unblock(mContext, contact.getMobileNumber(mContext).get());
+        String number = contact.getMobileNumber(mContext).get();
+        if (number == null) return;
+        try {
+            if (BlockedNumberContract.canCurrentUserBlockNumbers(mContext)) {
+                BlockedNumberContract.unblock(mContext, number);
+            }
+        } catch (SecurityException e) {
+            Log.w(TAG, "Only the default SMS app can unblock numbers", e);
         }
     }
 
+    /** Whether the contact's number is blocked. An app that may not read the list sees none blocked. */
     @TargetApi(24)
     public boolean isBlocked(Contact contact) {
-        if (BlockedNumberContract.canCurrentUserBlockNumbers(mContext)) {
-            return BlockedNumberContract.isBlocked(mContext, contact.getMobileNumber(mContext).get());
-        } else {
+        String number = contact.getMobileNumber(mContext).get();
+        if (number == null) return false;
+        try {
+            return BlockedNumberContract.canCurrentUserBlockNumbers(mContext)
+                    && BlockedNumberContract.isBlocked(mContext, number);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Only the default SMS app can read the blocked numbers", e);
             return false;
         }
     }

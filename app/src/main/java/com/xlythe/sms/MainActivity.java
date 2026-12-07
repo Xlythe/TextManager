@@ -438,10 +438,13 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
         List<Thread> recentThreads = new ArrayList<>(FetchChooserTargetService.SIZE);
         if (mThreads.moveToFirst()) {
             do {
-                if (mManager.getMembersExceptMe(mThreads.getThread().getLatestMessage()).get().size() == 0) {
+                Thread thread = mThreads.getThread();
+                // A conversation whose newest message can't be read has no one to share with.
+                if (thread.getLatestMessage() == null
+                        || mManager.getMembersExceptMe(thread.getLatestMessage()).get().isEmpty()) {
                     continue;
                 }
-                recentThreads.add(mThreads.getThread());
+                recentThreads.add(thread);
             } while (mThreads.moveToNext() && recentThreads.size() < FetchChooserTargetService.SIZE);
         }
         return recentThreads;
