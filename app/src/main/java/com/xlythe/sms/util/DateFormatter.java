@@ -1,8 +1,15 @@
 package com.xlythe.sms.util;
 
+import android.content.Context;
+import android.content.res.Resources;
+import android.icu.text.DateTimePatternGenerator;
+import android.text.format.DateFormat;
+
+import com.xlythe.sms.R;
 import com.xlythe.textmanager.text.Text;
 
 import java.text.SimpleDateFormat;
+import java.util.Locale;
 
 import androidx.annotation.VisibleForTesting;
 
@@ -13,48 +20,48 @@ public class DateFormatter {
     private static final long ONE_WEEK = 7 * ONE_DAY;
     private static final long ONE_MONTH = 4 * ONE_WEEK;
 
-    public static String getFormattedDate(Text text) {
-        return getFormattedDate(text.getTimestamp(), System.currentTimeMillis());
+    public static String getFormattedDate(Context context, Text text) {
+        return getFormattedDate(context, text.getTimestamp(), System.currentTimeMillis());
     }
 
     @VisibleForTesting
-    static String getFormattedDate(long date, long now) {
+    static String getFormattedDate(Context context, long date, long now) {
+        Resources resources = context.getResources();
+        Locale locale = resources.getConfiguration().getLocales().get(0);
+        // The clock follows the person's 12 or 24 hour setting rather than their language's habit.
+        String clock = DateFormat.is24HourFormat(context) ? "Hmm" : "hmm";
         long time = now - date;
-        SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd");
+        SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd", locale);
 
         if (time < ONE_MINUTE) {
             // Now
-            return "Now";
+            return resources.getString(R.string.date_now);
         } else if (time < ONE_HOUR) {
             // 1 min, 2 mins
-            long minutes = time / ONE_MINUTE;
-            if (minutes == 1)
-                return minutes + " min";
-            else
-                return minutes + " mins";
+            int minutes = (int) (time / ONE_MINUTE);
+            return resources.getQuantityString(R.plurals.date_minutes, minutes, minutes);
         } else if (time < ONE_DAY) {
             // 1 hour
-            long hours = time / ONE_HOUR;
-            if (hours == 1)
-                return hours + " hour";
-            else
-                return hours + " hours";
+            int hours = (int) (time / ONE_HOUR);
+            return resources.getQuantityString(R.plurals.date_hours, hours, hours);
         } else if (f.format(date).equals(f.format(now))) {
             // 3:09 PM
-            SimpleDateFormat formatter = new SimpleDateFormat("h:mm a");
-            return formatter.format(date);
+            return format(locale, clock, date);
         } else if (time < ONE_WEEK) {
-            //Mon 3:09PM
-            SimpleDateFormat formatter = new SimpleDateFormat("EEE h:mma");
-            return formatter.format(date);
+            // Mon 3:09 PM
+            return format(locale, "EEE" + clock, date);
         } else if (time < ONE_MONTH) {
-            // Apr 15, 3:09PM
-            SimpleDateFormat formatter = new SimpleDateFormat("MMM d, h:mma");
-            return formatter.format(date);
+            // Apr 15, 3:09 PM
+            return format(locale, "MMMd" + clock, date);
         } else {
-            // 4/15/14 3:09PM
-            SimpleDateFormat formatter = new SimpleDateFormat("MM/dd/yy h:mma");
-            return formatter.format(date);
+            // 4/15/14, 3:09 PM
+            return format(locale, "yyMMdd" + clock, date);
         }
+    }
+
+    /** Formats the date with the fields of the skeleton, in the order and punctuation of the locale. */
+    private static String format(Locale locale, String skeleton, long date) {
+        String pattern = DateTimePatternGenerator.getInstance(locale).getBestPattern(skeleton);
+        return new SimpleDateFormat(pattern, locale).format(date);
     }
 }

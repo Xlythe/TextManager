@@ -177,7 +177,7 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
 
             if (latest != null) {
                 body = latest.getBody();
-                time = DateFormatter.getFormattedDate(latest);
+                time = DateFormatter.getFormattedDate(getContext(), latest);
                 unreadCount = manager.getUnreadCount(getThread());
                 color = ColorUtils.getColor(getThread().getIdAsLong());
             }
