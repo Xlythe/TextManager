@@ -1,10 +1,14 @@
 package com.xlythe.sms.receiver;
 
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
 import android.app.Application;
+import android.app.Notification;
 import android.app.NotificationManager;
+
+import androidx.core.app.NotificationCompat;
 
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.Text;
@@ -50,13 +54,30 @@ public class IncomingNotificationTest {
         assertTrue(awaitNotification());
     }
 
+    @Test
+    public void messagesFromPeopleOutsideContactsAreNotShownAsYours() {
+        Text text = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+
+        new MessageReceiver().onMessageReceived(context, text);
+
+        assertTrue(awaitNotification());
+        NotificationCompat.MessagingStyle.Message message = null;
+        for (Notification notification : notifications().getAllNotifications()) {
+            NotificationCompat.MessagingStyle style =
+                    NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification);
+            if (style != null && !style.getMessages().isEmpty()) message = style.getMessages().get(0);
+        }
+        assertNotNull(message);
+        // A message without a person is drawn as the user's own.
+        assertNotNull(message.getPerson());
+    }
+
     /**
      * The notification library posts on its own thread, so this waits up to ten seconds for it.
      * Robolectric's clock stands still while the main looper idles, so the time is counted in pauses.
      */
     private boolean awaitNotification() {
-        ShadowNotificationManager notifications =
-                Shadow.extract(context.getSystemService(NotificationManager.class));
+        ShadowNotificationManager notifications = notifications();
         for (long waited = 0; ; waited += PAUSE_MILLIS) {
             ShadowLooper.idleMainLooper();
             if (!notifications.getAllNotifications().isEmpty()) return true;
@@ -68,5 +89,9 @@ public class IncomingNotificationTest {
                 return false;
             }
         }
+    }
+
+    private ShadowNotificationManager notifications() {
+        return Shadow.extract(context.getSystemService(NotificationManager.class));
     }
 }

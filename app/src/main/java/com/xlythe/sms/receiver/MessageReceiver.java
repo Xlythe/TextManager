@@ -88,13 +88,13 @@ public class MessageReceiver extends TextReceiver {
 
         // Contact state.
         NotificationContact notificationContact = new NotificationContact.Builder()
-                .id(sender.getId())
+                .id(personId(sender, "sender"))
                 .phoneNumber(sender.getNumber())
                 .name(sender.getDisplayName())
                 .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, sender)))
                 .build();
         NotificationContact selfContact = new NotificationContact.Builder()
-                .id(self.getId())
+                .id(personId(self, "self"))
                 .phoneNumber(self.getNumber())
                 .name(self.getDisplayName())
                 .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, self)))
@@ -141,6 +141,17 @@ public class MessageReceiver extends TextReceiver {
             ShortcutManagerCompat.addDynamicShortcuts(context,
                     Collections.singletonList(ShortcutUtils.createShortcutInfo(context, text)));
         }
+    }
+
+    /**
+     * Identifies a person in a notification. Everyone without a contacts entry shares id -1, and the
+     * notification library treats matching ids as the same person, so they are told apart by number.
+     */
+    private static String personId(Contact contact, String fallback) {
+        if (contact.getIdAsLong() >= 0) {
+            return contact.getId();
+        }
+        return contact.getNumber() != null ? "tel:" + contact.getNumber() : fallback;
     }
 
     static PendingIntent createOnClickIntent(Context context, String threadId) {
