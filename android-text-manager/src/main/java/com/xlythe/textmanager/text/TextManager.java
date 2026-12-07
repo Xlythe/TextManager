@@ -66,6 +66,9 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     private static final String TEXT_EXTRA = "text";
     private static final String[] PROJECTION = messageProjection();
 
+    /** The one column unread counts read, so counting doesn't load every unread message. */
+    private static final String[] UNREAD_PROJECTION = {Telephony.Sms.THREAD_ID};
+
     private static String[] messageProjection() {
         List<String> columns = new ArrayList<>(Arrays.asList(
             // Determine if message is SMS or MMS
@@ -118,6 +121,17 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     private final Context mContext;
     private final MessageObserverRegistry mObservers = new MessageObserverRegistry();
+
+    /** The user's own contact as last looked up, or null until it is looked up again. */
+    @Nullable
+    private volatile Contact mSelf;
+
+    /** Counts contact changes, so a lookup that overlapped one isn't kept. */
+    private volatile int mSelfGeneration;
+
+    /** Forgets the user's contact when the contacts change. Registered when it is first kept. */
+    @Nullable
+    private ContentObserver mSelfObserver;
 
     private TextManager(Context context) {
         mContext = context;
@@ -610,7 +624,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         String unreadMessagesClause = String.format("%s=%s", Telephony.Sms.READ, 0);
         Uri inboxUri = Telephony.Sms.Inbox.CONTENT_URI;
         return new Thread.ThreadCursor(threads,
-                contentResolver.query(inboxUri, null, unreadMessagesClause, null, null),
+                contentResolver.query(inboxUri, UNREAD_PROJECTION, unreadMessagesClause, null, null),
                 recentTexts);
     }
 
@@ -701,7 +715,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                     order = "normalized_date DESC";
                 }
 
-                String unreadMessagesClause = String.format("%s=%s", Telephony.Sms.READ, 0);
+                String unreadMessagesClause = Telephony.Sms.READ + "=0 AND " + Telephony.Sms.THREAD_ID + "=?";
                 Uri inboxUri = Telephony.Sms.Inbox.CONTENT_URI;
 
                 List<Text> messages = new ArrayList<>();
@@ -715,7 +729,8 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
                 try (Thread.ThreadCursor cursor = new Thread.ThreadCursor(
                         contentResolver.query(uri, null, clause, null, order),
-                        contentResolver.query(inboxUri, null, unreadMessagesClause, null, null),
+                        contentResolver.query(inboxUri, UNREAD_PROJECTION, unreadMessagesClause,
+                                new String[] {threadId}, null),
                         messages)) {
                     if (cursor.moveToFirst()) {
                         return cursor.getThread();
@@ -939,9 +954,41 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         }
     }
 
+    /**
+     * The user's own contact. A conversation draws it beside every message the user sent, so it is
+     * kept until the contacts change, once both the number and the contacts could be read.
+     */
     public Contact getSelf() {
+        Contact self = mSelf;
+        if (self != null) return self;
+        int generation = mSelfGeneration;
         String phoneNumber = getPhoneNumber();
-        return phoneNumber != null ? lookupContact(phoneNumber) : Contact.UNKNOWN;
+        if (phoneNumber == null) return Contact.UNKNOWN;
+        self = lookupContact(phoneNumber);
+        if (TelephonyPermissions.has(mContext, Manifest.permission.READ_CONTACTS)) keepSelf(self, generation);
+        return self;
+    }
+
+    /** Keeps the user's contact, unless the contacts changed while it was looked up. */
+    private synchronized void keepSelf(Contact self, int generation) {
+        if (mSelfObserver == null) {
+            ContentObserver observer = new ContentObserver(null) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    synchronized (TextManager.this) {
+                        mSelf = null;
+                        mSelfGeneration++;
+                    }
+                }
+            };
+            try {
+                mContext.getContentResolver().registerContentObserver(ContactsContract.AUTHORITY_URI, true, observer);
+            } catch (SecurityException unavailable) {
+                return;
+            }
+            mSelfObserver = observer;
+        }
+        if (generation == mSelfGeneration) mSelf = self;
     }
 
     private void buildSender(Text text) {
