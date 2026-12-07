@@ -21,6 +21,7 @@ import android.os.Looper;
 import android.provider.BaseColumns;
 import android.provider.BlockedNumberContract;
 import android.provider.ContactsContract;
+import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
@@ -1020,18 +1021,50 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                     // It's possible to text yourself. To account for that, don't remove yourself if there's only one member.
                     return members;
                 }
+                String region = dialingRegion(text.getSubscriptionId());
                 String self = getPhoneNumber(text.getSubscriptionId());
                 if (!TextUtils.isEmpty(self)) {
-                    String region = dialingRegion(text.getSubscriptionId());
                     String key = PhoneNumbers.normalize(self, region);
                     Iterator<Contact> iterator = members.iterator();
                     while (iterator.hasNext()) {
                         if (key.equals(PhoneNumbers.normalize(iterator.next().getNumber(), region))) iterator.remove();
                     }
                 }
+                // A message names no SIM, or one other than the SIM it arrived on, when another app
+                // stored it, so the user's other numbers are left out too. Someone texting between
+                // their own SIMs still replies to the other one.
+                Set<String> others = new HashSet<>();
+                for (String number : getOwnNumbers()) others.add(PhoneNumbers.normalize(number, region));
+                Iterator<Contact> iterator = members.iterator();
+                while (iterator.hasNext() && members.size() > 1) {
+                    if (others.contains(PhoneNumbers.normalize(iterator.next().getNumber(), region))) iterator.remove();
+                }
                 return members;
             }
         };
+    }
+
+    /** The numbers of every active SIM, as far as the SIMs and carriers report them. */
+    // READ_PHONE_STATE is checked through TelephonyPermissions, which lint can't follow.
+    @SuppressLint("MissingPermission")
+    private Set<String> getOwnNumbers() {
+        Set<String> numbers = new HashSet<>();
+        if (Build.VERSION.SDK_INT < 22 || !TelephonyPermissions.has(mContext, Manifest.permission.READ_PHONE_STATE)) {
+            return numbers;
+        }
+        SubscriptionManager subscriptions =
+                (SubscriptionManager) mContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+        try {
+            List<SubscriptionInfo> active = subscriptions == null ? null : subscriptions.getActiveSubscriptionInfoList();
+            if (active == null) return numbers;
+            for (SubscriptionInfo info : active) {
+                String number = getPhoneNumber(info.getSubscriptionId());
+                if (!TextUtils.isEmpty(number)) numbers.add(number);
+            }
+        } catch (SecurityException | UnsupportedOperationException e) {
+            Log.w(TAG, "SIM numbers are unavailable", e);
+        }
+        return numbers;
     }
 
     @Override
