@@ -39,7 +39,7 @@ public class ColorUtils {
     }
 
     public static int getDarkColor(long threadId) {
-        int num = (int) threadId % 13;
+        int num = (int) (threadId % 13);
         switch (num) {
             case 0:
                 return 0xffaf362c;
