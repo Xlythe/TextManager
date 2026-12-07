@@ -52,10 +52,11 @@ import java.util.concurrent.TimeUnit;
  * revoke access as soon as the keyboard closes, and a message can wait a long time to be sent.
  */
 public final class ComposerImages implements OnReceiveContentListener {
+    /** Tags this class's log lines. */
     private static final String TAG = "ComposerImages";
 
-    /** What the composer accepts besides text. */
-    public static final String[] MIME_TYPES = {"image/*"};
+    /** What the composer accepts besides text. Never changed. */
+    static final String[] MIME_TYPES = {"image/*"};
 
     /** Copies images for every conversation, one at a time; its thread ends when it's idle. */
     private static final Executor COPIER =
@@ -93,6 +94,7 @@ public final class ComposerImages implements OnReceiveContentListener {
         mIo = io;
     }
 
+    @MainThread
     @Nullable
     @Override
     public ContentInfoCompat onReceiveContent(@NonNull View view, @NonNull ContentInfoCompat payload) {
@@ -141,6 +143,7 @@ public final class ComposerImages implements OnReceiveContentListener {
     }
 
     /** Copies the image that came in {@code grant}, then sends or confirms it. */
+    @MainThread
     private void accept(ContentInfoCompat grant, Uri uri, String mimeType, boolean fromKeyboard) {
         Context context = mActivity.getApplicationContext();
         mCopying.add(grant);

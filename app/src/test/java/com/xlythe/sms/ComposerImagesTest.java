@@ -165,6 +165,7 @@ public class ComposerImagesTest {
 
         assertFalse(dialog.isShowing());
         assertTrue(sent.isEmpty());
+        // Closing the dialog this way cancels it, which deletes the copy.
         assertEquals(0, copies());
     }
 
