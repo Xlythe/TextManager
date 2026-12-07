@@ -1,0 +1,127 @@
+package com.xlythe.sms;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import android.Manifest;
+import android.app.Application;
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.ProviderInfo;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.provider.Telephony;
+
+import com.xlythe.textmanager.text.ShadowTextManager;
+import com.xlythe.textmanager.text.TestThreads;
+import com.xlythe.textmanager.text.Text;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowApplication;
+import org.robolectric.shadows.ShadowContentResolver;
+import org.robolectric.shadows.ShadowLooper;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(shadows = {ShadowTextManager.class})
+public class MessageActivityTest {
+    // The application the activity runs in; it holds the permissions and providers set up below.
+    private final Application context = RuntimeEnvironment.getApplication();
+
+    // The URIs the activity updated to mark messages read, shared by the three providers.
+    private final List<Uri> markedRead = new ArrayList<>();
+
+    @Before
+    public void setUp() {
+        ShadowApplication app = Shadow.extract(context);
+        app.grantPermissions(Manifest.permission.READ_SMS, Manifest.permission.READ_CONTACTS);
+        for (String authority : new String[] {"sms", "mms", "mms-sms"}) {
+            NoConversations provider = new NoConversations(markedRead);
+            ProviderInfo info = new ProviderInfo();
+            info.authority = authority;
+            provider.attachInfo(context, info);
+            ShadowContentResolver.registerProviderInternal(authority, provider);
+        }
+    }
+
+    @Test
+    public void aConversationDeletedSinceItsNotificationClosesInsteadOfCrashing() {
+        Intent open = new Intent(context, MessageActivity.class).putExtra(MessageActivity.EXTRA_THREAD_ID, "42");
+
+        MessageActivity activity = Robolectric.buildActivity(MessageActivity.class, open).create().get();
+
+        assertTrue(activity.isFinishing());
+    }
+
+    @Test
+    public void messagesArrivingInTheBackgroundStayUnread() {
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        Intent open = new Intent(context, MessageActivity.class)
+                .putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, open).setup();
+        controller.pause().stop();
+        markedRead.clear();
+
+        // A new message lands in the conversation while it is in the background.
+        context.getContentResolver().notifyChange(Telephony.MmsSms.CONTENT_CONVERSATIONS_URI, null);
+        ShadowLooper.idleMainLooper();
+
+        assertTrue(markedRead.isEmpty());
+        controller.start().resume();
+        assertFalse(markedRead.isEmpty());
+        controller.pause().stop().destroy();
+    }
+
+    /** A telephony provider without conversations that records which rows are marked read. */
+    public static final class NoConversations extends ContentProvider {
+        // Where each update is recorded, owned by the test.
+        private final List<Uri> markedRead;
+
+        NoConversations(List<Uri> markedRead) {
+            this.markedRead = markedRead;
+        }
+
+        @Override
+        public boolean onCreate() {
+            return true;
+        }
+
+        @Override
+        public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
+            return new MatrixCursor(projection == null ? new String[] {"_id"} : projection);
+        }
+
+        @Override
+        public Uri insert(Uri uri, ContentValues values) {
+            return null;
+        }
+
+        @Override
+        public int update(Uri uri, ContentValues values, String selection, String[] args) {
+            if (values.containsKey(Telephony.Sms.READ)) markedRead.add(uri);
+            return 0;
+        }
+
+        @Override
+        public int delete(Uri uri, String selection, String[] args) {
+            return 0;
+        }
+
+        @Override
+        public String getType(Uri uri) {
+            return null;
+        }
+    }
+}

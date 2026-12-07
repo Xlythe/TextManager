@@ -48,12 +48,14 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
+import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 public class MessageActivity extends AppCompatActivity implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener {
     private static final String TAG = TextManager.class.getSimpleName();
-    private static final boolean DEBUG = true;
+    // Debug logs include conversation contents, so they stay off in builds people use.
+    private static final boolean DEBUG = false;
 
     public static final String EXTRA_THREAD = "thread";
     /* ChooserTargetService cannot send Parcelables, so we make do with just the id */
@@ -80,7 +82,10 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         public void notifyDataChanged() {
             boolean scroll = isScrolledToBottom(mRecyclerView);
             mAdapter.swapCursor(mManager.getMessageCursor(mThread));
-            mManager.markAsRead(mThread);
+            // Messages that arrive while the conversation is in the background stay unread.
+            if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+                mManager.markAsRead(mThread);
+            }
             if (scroll) {
                 mRecyclerView.scrollToPosition(mAdapter.getItemCount() - 1);
             }
@@ -154,7 +159,7 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                setSendable(s.length() > 0);
+                setSendable(TextUtils.getTrimmedLength(s) > 0);
             }
 
             @Override
@@ -167,7 +172,13 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         mThread = getIntent().getParcelableExtra(EXTRA_THREAD);
         if (mThread == null) {
             String id = getIntent().getStringExtra(EXTRA_THREAD_ID);
-            mThread = mManager.getThread(id).get();
+            mThread = id == null ? null : mManager.getThread(id).get();
+        }
+        if (mThread == null) {
+            // A notification or shortcut can outlive its conversation.
+            Log.w(TAG, "The conversation to open no longer exists");
+            finish();
+            return;
         }
         if (DEBUG) {
             Log.d(TAG, "Opening Activity for thread " + mThread);
@@ -312,8 +323,10 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
 
     @Override
     protected void onDestroy() {
-        mAdapter.destroy();
-        mManager.unregisterObserver(mMessageObserver);
+        if (mAdapter != null) {
+            mAdapter.destroy();
+            mManager.unregisterObserver(mMessageObserver);
+        }
         super.onDestroy();
     }
 
