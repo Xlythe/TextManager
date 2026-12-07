@@ -34,6 +34,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 import androidx.core.app.TaskStackBuilder;
 
@@ -163,14 +164,16 @@ public class MessageReceiver extends TextReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static PendingIntent createOnDismissIntent(Context context, Text text) {
+    @VisibleForTesting
+    static PendingIntent createOnDismissIntent(Context context, Text text) {
         Intent intent = new Intent(context, OnDismissReceiver.class);
 
         // Note: The extras get lost when sending the broadcast, but the data is preserved.
         // Not sure why, but we avoid the problem if we just stick to using the data uri. Meh.
         intent.setData(Uri.parse("sms://threads/" + text.getThreadId()));
 
-        return PendingIntent.getBroadcast(context, text.getThreadId().hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        // Nothing fills in a dismissal, so no other app may rewrite where it goes.
+        return PendingIntent.getBroadcast(context, text.getThreadId().hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private PendingIntent createQuickReplyIntent(Context context, Text text) {
