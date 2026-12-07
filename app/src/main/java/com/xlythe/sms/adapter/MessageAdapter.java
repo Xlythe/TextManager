@@ -118,7 +118,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             if (mText.getStatus() == Status.PENDING) {
                 setDateText(getContext().getString(R.string.message_pending));
             } else {
-                setDateText(DateFormatter.getFormattedDate(text));
+                setDateText(DateFormatter.getFormattedDate(context, text));
             }
 
             mTextView.setLinksClickable(!hasFailed(text));

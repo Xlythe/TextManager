@@ -49,4 +49,15 @@
     <string name="notification_label_new_messages">%s new messages</string>
     <string name="manage_selected_media">Choose photos and videos</string>
     <string name="mms_preparation_failed">MMS couldn’t be sent. Check the attachments or try a shorter video.</string>
+
+    <!-- How long ago a message arrived, in the conversation list and under a message. -->
+    <string name="date_now">Now</string>
+    <plurals name="date_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d mins</item>
+    </plurals>
+    <plurals name="date_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
 </resources>
