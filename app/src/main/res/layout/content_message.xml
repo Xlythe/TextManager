@@ -41,6 +41,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textAlignment="viewStart"/>
+        <!-- Attachments line up from the start and Send sits alone at the end, so it reads as the
+             way to submit what's written. -->
         <LinearLayout
             android:gravity="bottom"
             android:layout_weight="1"
@@ -53,7 +55,11 @@
                 android:onClick="onAttachmentClicked"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
+                android:scaleType="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 app:tint="#bdbdbd" />
@@ -64,7 +70,11 @@
                 android:onClick="onAttachmentClicked"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
+                android:scaleType="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 app:tint="#bdbdbd" />
@@ -74,7 +84,11 @@
                 android:onClick="onAttachmentClicked"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
+                android:scaleType="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 app:tint="#bdbdbd" />
@@ -84,16 +98,28 @@
                 android:onClick="onAttachmentClicked"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
+                android:scaleType="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 app:tint="#bdbdbd" />
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
             <ImageView
                 android:id="@+id/send"
                 android:src="@drawable/ic_send"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
+                android:scaleType="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 app:tint="#eeeeee" />
