@@ -1,6 +1,7 @@
 package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 
 import android.Manifest;
@@ -14,16 +15,21 @@ import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.snackbar.Snackbar;
+import com.xlythe.textmanager.text.TestThreads;
+import com.xlythe.textmanager.text.Text;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -105,6 +111,25 @@ public class MainActivityTest {
 
         assertEquals(View.GONE, prompt.getVisibility());
         assertEquals(View.VISIBLE, controller.get().findViewById(R.id.empty_state).getVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void selectingAConversationGivesTheStatusBarDarkIconsWhereTheActionBarReachesUnderIt() {
+        // From Android 15 the white selection bar reaches under the transparent status bar.
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        WindowInsetsControllerCompat bars =
+                WindowCompat.getInsetsController(activity.getWindow(), activity.getWindow().getDecorView());
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        com.xlythe.textmanager.text.Thread thread = TestThreads.of(42, latest);
+
+        activity.onItemLongClicked(thread);
+        assertEquals(Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM, bars.isAppearanceLightStatusBars());
+
+        // Deselecting the only conversation closes the selection bar.
+        activity.onItemLongClicked(thread);
+        assertFalse(bars.isAppearanceLightStatusBars());
         controller.pause().stop().destroy();
     }
 

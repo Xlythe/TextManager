@@ -31,6 +31,7 @@ import com.xlythe.sms.fragment.CameraFragment;
 import com.xlythe.sms.fragment.GalleryFragment;
 import com.xlythe.sms.fragment.StickerFragment;
 import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Attachment;
@@ -52,6 +53,7 @@ import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.view.ViewCompat;
 import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -203,9 +205,11 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         getSupportActionBar().setTitle(name);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
 
-        if (Build.VERSION.SDK_INT >= 21) {
-            getWindow().setStatusBarColor(ColorUtils.getDarkColor(mThread.getIdAsLong()));
-        }
+        int statusBarColor = ColorUtils.getDarkColor(mThread.getIdAsLong());
+        getWindow().setStatusBarColor(statusBarColor);
+        // From Android 15 the window reaches under a transparent status bar, so the layout draws the
+        // conversation's colour there itself. Before that it has no status bar to draw.
+        ((CoordinatorLayout) findViewById(R.id.coordinator)).setStatusBarBackgroundColor(statusBarColor);
 
         mRecyclerView = (RecyclerView) findViewById(R.id.list);
         mRecyclerView.setHasFixedSize(false);
@@ -422,6 +426,7 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         public boolean onCreateActionMode(ActionMode mode, Menu menu) {
             mode.getMenuInflater().inflate (R.menu.menu_message, menu);
             menu.findItem(R.id.menu_remove).setVisible(mManager.isDefaultSmsPackage());
+            SystemBars.setActionModeShowing(getWindow(), true);
             return true;
         }
 
@@ -467,6 +472,7 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
             mode.finish();
             mAdapter.clearSelection();
             mActionMode = null;
+            SystemBars.setActionModeShowing(getWindow(), false);
             mRecyclerView.setNestedScrollingEnabled(true);
         }
     }
