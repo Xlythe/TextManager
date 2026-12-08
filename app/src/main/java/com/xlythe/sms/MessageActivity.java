@@ -29,6 +29,7 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.animation.PathInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -70,7 +71,11 @@ import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-public class MessageActivity extends AppCompatActivity implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener {
+public class MessageActivity extends AppCompatActivity
+        implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener, StickerFragment.Host {
+    /** How long the attachment row takes to leave for the sticker manager's pack row, or come back. */
+    private static final long ROW_SWAP_MS = 300;
+
     private static final String TAG = TextManager.class.getSimpleName();
     // Debug logs include conversation contents, so they stay off in builds people use.
     private static final boolean DEBUG = false;
@@ -120,6 +125,11 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
     private final ViewTreeObserver.OnGlobalLayoutListener mCompactChromeUpdater = this::updateCompactChrome;
     private SwapEditText mEditText;
     private ImageView mSendButton;
+    /**
+     * True while the attachment row is hidden for the sticker manager's pack row. Kept here
+     * because the row reports itself visible until its exit finishes.
+     */
+    private boolean mAttachmentRowHidden;
     private Thread mThread;
     private TextManager mManager;
     private RecyclerView mRecyclerView;
@@ -221,10 +231,15 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
             }
         });
 
-        mEditText.setOnFragmentHiddenListener(this::clearAttachmentSelection);
+        mEditText.setOnFragmentHiddenListener(() -> {
+            clearAttachmentSelection();
+            // The keyboard or a tap on the field took over from the panel: the row comes back with
+            // Send, so typed text is never left without a way out.
+            setAttachmentRowHidden(false);
+        });
 
-        mAttachments = findViewById(R.id.attachments);
         mAttachButton = findViewById(R.id.attach);
+        mAttachments = mAttachButton != null ? findViewById(R.id.attachments) : null;
         mNamePill = findViewById(R.id.name_pill);
         if (mAttachButton != null) {
             mAttachButton.setOnClickListener(v -> setAttachmentsShown(!mAttachmentsShown));
@@ -482,6 +497,37 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         if (mNamePill.getVisibility() != pillVisibility) {
             mNamePill.setVisibility(pillVisibility);
         }
+    }
+
+    @MainThread
+    @Override
+    public void setAttachmentRowHidden(boolean hidden) {
+        if (mAttachmentRowHidden == hidden) return;
+        mAttachmentRowHidden = hidden;
+        // In a short window the attachments stand in the field's place beside +, so that whole row
+        // gives way.
+        View row = findViewById(mAttachButton != null ? R.id.composer_row : R.id.attachments);
+        ViewGroup composer = findViewById(R.id.text_composer);
+        // A swap still running, such as a panel that gave up as it opened, would put its own end
+        // state back when it finished.
+        TransitionManager.endTransitions(composer);
+        if (ViewCompat.isLaidOut(row)) {
+            // The row leaves to the start as the pack row arrives from the end, and the field moves
+            // with it.
+            TransitionManager.beginDelayedTransition(composer, new TransitionSet()
+                    .addTransition(new Slide(Gravity.START).addTarget(row))
+                    .addTransition(new Fade().addTarget(row))
+                    .addTransition(new ChangeBounds())
+                    .setDuration(ROW_SWAP_MS)
+                    .setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f)));
+        }
+        row.setVisibility(hidden ? View.GONE : View.VISIBLE);
+    }
+
+    @MainThread
+    @Override
+    public void closeStickers() {
+        mEditText.hideKeyboard();
     }
 
     private void updateComposer() {

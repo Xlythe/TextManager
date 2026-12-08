@@ -221,6 +221,26 @@ public class CompactConversationTest {
     }
 
     @Test
+    public void theStickerManagersPackRowTakesTheWholeRowsPlace() {
+        // Its row leads with a back arrow, so + would only stand beside an empty slot.
+        MessageActivity activity = open();
+        activity.findViewById(R.id.attach).performClick();
+        activity.findViewById(R.id.sticker).performClick();
+        settle();
+
+        activity.setAttachmentRowHidden(true);
+        settle();
+        assertEquals(View.GONE, activity.findViewById(R.id.composer_row).getVisibility());
+
+        activity.closeStickers();
+        settle();
+        assertFalse(composer(activity).getFragmentVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.composer_row).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.edit_text).getVisibility());
+    }
+
+    @Test
     public void theAttachmentsStayInTheFieldsPlaceThroughARecreation() {
         // A dark theme switch or a split screen resize recreates the conversation.
         open().findViewById(R.id.attach).performClick();
