@@ -4,4 +4,8 @@
          below that for something drawn over the view's bottom edge. -->
     <item name="system_bars_padding_bottom" type="id" />
     <item name="system_bars_overlap" type="id" />
+    <!-- Where SystemBars keeps the bars and cutout at a list's sides, and the side padding a row's
+         layout gave it before the list padded it for them. -->
+    <item name="system_bars_sides" type="id" />
+    <item name="system_bars_row_padding" type="id" />
 </resources>

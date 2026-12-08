@@ -23,6 +23,7 @@ import com.timehop.stickyheadersrecyclerview.StickyRecyclerHeadersAdapter;
 import com.xlythe.sms.R;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.util.DateFormatter;
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.Text;
@@ -343,6 +344,10 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
     @Override
     public SectionViewHolder onCreateHeaderViewHolder(ViewGroup parent) {
         final View view = LayoutInflater.from(mContext).inflate(R.layout.section, parent, false);
+        // A header spans the list like the rows do, so its text keeps clear of the same cutout.
+        if (parent instanceof RecyclerView) {
+            SystemBars.padRow(view, (RecyclerView) parent);
+        }
         return new SectionViewHolder(view);
     }
 
