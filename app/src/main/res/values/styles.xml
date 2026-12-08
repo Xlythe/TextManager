@@ -105,4 +105,12 @@
     <style name="PreviewDialog" parent="@android:style/Theme.Dialog" >
         <item name="android:windowBackground">@drawable/preview_bg</item>
     </style>
+
+    <!-- The sticker preview's look, with the app's flat buttons for an image waiting to be sent. -->
+    <style name="SendImageDialog" parent="Theme.AppCompat.Light.Dialog">
+        <item name="android:windowBackground">@drawable/preview_bg</item>
+        <item name="android:windowMinWidthMajor">0dp</item>
+        <item name="android:windowMinWidthMinor">0dp</item>
+        <item name="colorAccent">@color/colorAccent</item>
+    </style>
 </resources>
