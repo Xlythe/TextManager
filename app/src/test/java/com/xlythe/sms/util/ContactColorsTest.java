@@ -11,7 +11,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.annotation.Config;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -38,19 +37,6 @@ public class ContactColorsTest {
 
         assertEquals(ColorUtils.getColor(20), ContactColors.get(context, "(555) 010-0142"));
         assertEquals(Collections.emptyList(), provider.created);
-    }
-
-    @Test
-    @Config(qualifiers = "night")
-    public void anAvatarTakesItsConversationsShadeInTheDarkTheme() {
-        // Thread 4 is indigo, which the dark theme draws a shade lighter, in its messages and here.
-        provider.address(7, "+15550100142").thread(4, 7);
-
-        int color = ContactColors.get(context, "+15550100142");
-        assertEquals(ColorUtils.getColor(context, 4), color);
-        assertNotEquals(ColorUtils.getColor(4), color);
-        // A second look comes from the cache, in the same shade.
-        assertEquals(color, ContactColors.get(context, "+15550100142"));
     }
 
     @Test

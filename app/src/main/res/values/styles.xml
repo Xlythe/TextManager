@@ -37,14 +37,15 @@
         <item name="colorOutline">@color/scheme_outline</item>
         <item name="colorOutlineVariant">@color/scheme_outline_variant</item>
         <!-- AppCompat's names, which the layouts and older widgets still read. -->
-        <item name="colorPrimaryDark">@color/app_bar</item>
+        <item name="colorPrimaryDark">@color/status_bar</item>
         <item name="colorAccent">@color/scheme_primary</item>
         <item name="actionBarTheme">@style/MyActionBar</item>
         <item name="actionModeBackground">@color/scheme_surface_container</item>
         <item name="windowActionModeOverlay">true</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <!-- Before Android 15 the status bar has its own colour: the app bar's, with light icons. -->
-        <item name="android:statusBarColor">@color/app_bar</item>
+        <!-- Before Android 15 the status bar has its own colour: the brand's darker teal, with light
+             icons. -->
+        <item name="android:statusBarColor">@color/status_bar</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowContentTransitions">true</item>
         <item name="android:windowEnterTransition">@transition/window_slide</item>
@@ -70,7 +71,7 @@
     </style>
 
     <style name="AppTheme.Compose.Edit">
-        <item name="android:statusBarColor">@color/app_bar</item>
+        <item name="android:statusBarColor">@color/status_bar</item>
     </style>
 
     <style name="Date">

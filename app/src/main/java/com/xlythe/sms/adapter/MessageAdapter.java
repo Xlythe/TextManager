@@ -202,9 +202,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public void setMessage(Context context, Text text, boolean selected) {
             super.setMessage(context, text, selected);
             if (selected) {
-                setColor(tintColor(ColorUtils.getColor(context, text.getThreadIdAsLong())));
+                setColor(tintColor(ColorUtils.getColor(text.getThreadIdAsLong())));
             } else {
-                setColor(ColorUtils.getColor(context, text.getThreadIdAsLong()));
+                setColor(ColorUtils.getColor(text.getThreadIdAsLong()));
             }
 
             // This is if a message failed to download
@@ -319,9 +319,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public void setMessage(Context context, Text text, boolean selected) {
             super.setMessage(context, text, selected);
             if (selected) {
-                setColorText(tintColor(ColorUtils.getColor(context, text.getThreadIdAsLong())));
+                setColorText(tintColor(ColorUtils.getColor(text.getThreadIdAsLong())));
             } else {
-                setColorText(ColorUtils.getColor(context, text.getThreadIdAsLong()));
+                setColorText(ColorUtils.getColor(text.getThreadIdAsLong()));
             }
 
             if (mProfile != null) {

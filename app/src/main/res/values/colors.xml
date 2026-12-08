@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The brand's Material 3 scheme: the tonal-spot scheme from Fetch's teal, #00897B. The night
-         folder holds the dark one under the same names. No wallpaper colours: the teal is the brand. -->
-    <color name="scheme_primary">#006B5F</color>
+    <!-- The brand's Material 3 scheme. Primary is Fetch's own teal, #009688, as it has always been;
+         the other roles are the tonal-spot scheme from its status bar teal, #00897B. The night folder
+         holds the dark one under the same names. No wallpaper colours: the teal is the brand. -->
+    <color name="scheme_primary">#009688</color>
     <color name="scheme_on_primary">#FFFFFF</color>
     <color name="scheme_primary_container">#9EF2E3</color>
     <color name="scheme_on_primary_container">#005048</color>
@@ -38,6 +39,8 @@
     <!-- The inbox's app bar and the status bar above it: the brand at its strongest. -->
     <color name="app_bar">@color/scheme_primary</color>
     <color name="on_app_bar">@color/scheme_on_primary</color>
+    <!-- The status bar above the app bar: the brand's darker teal. -->
+    <color name="status_bar">#00897B</color>
     <!-- Behind the inbox's rows, the rows themselves, and a selected row. -->
     <color name="list_background">@color/scheme_surface_container</color>
     <color name="list_row">@color/scheme_surface_container_lowest</color>
@@ -50,15 +53,9 @@
          system puts behind three-button navigation. -->
     <color name="navigation_bar_scrim">#E6FFFFFF</color>
 
-    <!-- The three conversation colours that the dark theme draws a shade lighter, so they stand out
-         on its surfaces (see ColorUtils). The light theme keeps them as they are. -->
-    <color name="conversation_purple">#9C27B0</color>
-    <color name="conversation_deep_purple">#673AB7</color>
-    <color name="conversation_indigo">#3F51B5</color>
-
     <!-- The names the layouts and code have always used, now drawn from the scheme. -->
     <color name="colorPrimary">@color/scheme_primary</color>
-    <color name="colorPrimaryDark">@color/app_bar</color>
+    <color name="colorPrimaryDark">@color/status_bar</color>
     <color name="colorAccent">@color/scheme_primary</color>
     <color name="colorBackground">@color/list_background</color>
     <color name="colorCompose">@color/scheme_surface</color>
