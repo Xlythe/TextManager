@@ -196,6 +196,7 @@ public class MainActivityTest {
     }
 
     @Test
+    @Config(minSdk = 30)
     public void rowsScrollingUnderTheGestureHandleAreVeiled() {
         // Under a bare handle, a row's text would read as struck through.
         skipBubblePrompt();
@@ -215,6 +216,7 @@ public class MainActivityTest {
     }
 
     @Test
+    @Config(minSdk = 30)
     public void threeButtonsKeepTheScrimTheSystemDraws() {
         skipBubblePrompt();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
