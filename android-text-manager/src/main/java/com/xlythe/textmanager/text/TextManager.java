@@ -812,7 +812,11 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     }
 
     public Contact.ContactCursor getContactCursor(String partialName, Contact.Sort sortOrder) {
-        Uri uri = ContactsContract.Contacts.CONTENT_FILTER_URI.buildUpon().appendPath(partialName).build();
+        // The provider's filter matches nothing for an empty name, so an empty name lists every
+        // contact with a number.
+        Uri uri = partialName == null || partialName.trim().isEmpty()
+                ? ContactsContract.Contacts.CONTENT_URI
+                : ContactsContract.Contacts.CONTENT_FILTER_URI.buildUpon().appendPath(partialName).build();
         return queryContacts(uri, ContactsContract.Contacts.HAS_PHONE_NUMBER + "=1", sortOrder);
     }
 
