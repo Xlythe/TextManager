@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -21,6 +22,8 @@ import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -34,6 +37,7 @@ import com.xlythe.sms.decoration.ThreadsItemDecoration;
 import com.xlythe.sms.service.FetchChooserTargetService;
 import com.xlythe.sms.util.ArrayUtils;
 import com.xlythe.sms.util.ShortcutUtils;
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Mock.Telephony;
 import com.xlythe.textmanager.text.Text;
@@ -133,6 +137,22 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
 
         mFab = findViewById(R.id.fab);
         mFab.setOnClickListener(v -> startActivity(new Intent(this, ComposeActivity.class)));
+
+        // From Android 15 the window reaches under the system bars. The app bar pads itself for the
+        // status bar; the toolbar's sides, the list and the button keep clear of the rest.
+        SystemBars.pad(mToolbar, false);
+        SystemBars.pad(mRecyclerView, true);
+        ViewGroup.MarginLayoutParams fab = (ViewGroup.MarginLayoutParams) mFab.getLayoutParams();
+        int fabLeft = fab.leftMargin;
+        int fabRight = fab.rightMargin;
+        ViewCompat.setOnApplyWindowInsetsListener(mFab, (v, insets) -> {
+            Insets bars = SystemBars.of(insets);
+            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+            params.setMargins(fabLeft + bars.left, params.topMargin, fabRight + bars.right, params.bottomMargin);
+            v.setLayoutParams(params);
+            return insets;
+        });
+        SystemBars.fill(findViewById(R.id.navigation_bar_space), Gravity.BOTTOM);
     }
 
     @SuppressLint("NewApi")
@@ -312,6 +332,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
         @Override
         public boolean onCreateActionMode(ActionMode mode, Menu menu) {
             mode.getMenuInflater().inflate(R.menu.selected_menu, menu);
+            SystemBars.setActionModeShowing(getWindow(), true);
             return true;
         }
 
@@ -345,6 +366,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
             mode.finish();
             mAdapter.clearSelection();
             mActionMode = null;
+            SystemBars.setActionModeShowing(getWindow(), false);
             AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
             params.setScrollFlags(TOOLBAR_SCROLL_FLAGS);
             mToolbar.setLayoutParams(params);

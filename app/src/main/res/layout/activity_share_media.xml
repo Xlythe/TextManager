@@ -8,7 +8,9 @@
     <com.google.android.material.appbar.AppBarLayout
         android:layout_height="wrap_content"
         android:layout_width="match_parent"
-        android:theme="@style/AppTheme.AppBarOverlay">
+        android:fitsSystemWindows="true"
+        android:theme="@style/AppTheme.AppBarOverlay"
+        app:statusBarForeground="?attr/colorPrimaryDark">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/toolbar"
@@ -20,6 +22,7 @@
     </com.google.android.material.appbar.AppBarLayout>
 
     <LinearLayout
+        android:id="@+id/share_header"
         android:background="@drawable/border"
         android:orientation="horizontal"
         android:layout_width="match_parent"
@@ -62,6 +65,7 @@
         android:layout_height="0dp"/>
 
     <LinearLayout
+        android:id="@+id/send_bar"
         android:background="@drawable/border"
         android:orientation="horizontal"
         android:layout_width="match_parent"
