@@ -15,6 +15,9 @@ import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Build;
@@ -24,6 +27,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -61,6 +65,8 @@ public class MainActivityTest {
     private static final int STATUS_BAR = 63;
     // The navigation bar's height, or its width along a side, in pixels.
     private static final int NAVIGATION_BAR = 126;
+    // The bar's height under gesture navigation, which shows only a handle there.
+    private static final int GESTURE_HANDLE = 48;
 
     // The application the activity runs in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
@@ -186,6 +192,45 @@ public class MainActivityTest {
         assertEquals(NAVIGATION_BAR, activity.findViewById(R.id.list).getPaddingRight());
         assertEquals(0, activity.findViewById(R.id.list).getPaddingBottom());
         assertEquals(fabMargin + NAVIGATION_BAR, margins(activity.findViewById(R.id.fab)).rightMargin);
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30)
+    public void rowsScrollingUnderTheGestureHandleAreVeiled() {
+        // Under a bare handle, a row's text would read as struck through.
+        skipBubblePrompt();
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+
+        layOutUnder(activity, new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, GESTURE_HANDLE))
+                .build());
+
+        View space = activity.findViewById(R.id.navigation_bar_space);
+        assertEquals(GESTURE_HANDLE, space.getLayoutParams().height);
+        assertEquals(ContextCompat.getColor(activity, R.color.navigation_bar_scrim), colorOf(space));
+        assertEquals(GESTURE_HANDLE, activity.findViewById(R.id.list).getPaddingBottom());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30)
+    public void threeButtonsKeepTheScrimTheSystemDraws() {
+        skipBubblePrompt();
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+
+        layOutUnder(activity, new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, NAVIGATION_BAR))
+                .setInsets(WindowInsetsCompat.Type.tappableElement(), Insets.of(0, 0, 0, NAVIGATION_BAR))
+                .build());
+
+        View space = activity.findViewById(R.id.navigation_bar_space);
+        assertEquals(NAVIGATION_BAR, space.getLayoutParams().height);
+        assertEquals(Color.TRANSPARENT, colorOf(space));
         controller.pause().stop().destroy();
     }
 
@@ -347,6 +392,12 @@ public class MainActivityTest {
         ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), insets);
         // Long enough for a snackbar to finish sliding in.
         ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+    }
+
+    /** The view's background colour, or transparent when it has none. */
+    private static int colorOf(View view) {
+        Drawable background = view.getBackground();
+        return background instanceof ColorDrawable ? ((ColorDrawable) background).getColor() : Color.TRANSPARENT;
     }
 
     private static ViewGroup.MarginLayoutParams margins(View view) {

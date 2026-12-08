@@ -18,4 +18,8 @@
     <color name="select_tint">#4d000000</color>
 
     <color name="black_overlay">#66000000</color>
+
+    <!-- Behind the gesture handle, over the inbox's white rows: the light scrim the system puts behind
+         three-button navigation. -->
+    <color name="navigation_bar_scrim">#E6FFFFFF</color>
 </resources>

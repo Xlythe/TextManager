@@ -1,11 +1,13 @@
 package com.xlythe.sms.util;
 
+import android.graphics.Color;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.IntDef;
 import androidx.annotation.MainThread;
 import androidx.core.graphics.Insets;
@@ -78,6 +80,25 @@ public final class SystemBars {
             ViewGroup.LayoutParams params = v.getLayoutParams();
             params.height = edge == Gravity.TOP ? bars.top : bars.bottom;
             v.setLayoutParams(params);
+            return insets;
+        });
+    }
+
+    /**
+     * Makes the view as tall as the bar along the bottom of the window, as {@link #fill} does, and
+     * gives it {@code scrim} while gesture navigation leaves only a handle there. Content scrolling
+     * under the handle is then veiled instead of crossed by it. Three buttons get the system's own
+     * scrim, so the view stays clear behind them.
+     */
+    @MainThread
+    public static void fillBottomWithScrim(View space, @ColorInt int scrim) {
+        ViewCompat.setOnApplyWindowInsetsListener(space, (v, insets) -> {
+            Insets bars = of(insets);
+            ViewGroup.LayoutParams params = v.getLayoutParams();
+            params.height = bars.bottom;
+            v.setLayoutParams(params);
+            boolean handleOnly = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom == 0;
+            v.setBackgroundColor(handleOnly ? scrim : Color.TRANSPARENT);
             return insets;
         });
     }
