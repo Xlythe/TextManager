@@ -167,6 +167,23 @@ public class ContactsIntegrationTest {
     }
 
     @Test
+    public void anEmptyNameListsEveryContactWithANumber() {
+        // The provider's filter returns no rows for an empty name, so the search can't use it.
+        for (String empty : new String[] {"", " "}) {
+            try (Contact.ContactCursor rows = manager.getContactCursor(empty)) {
+                assertEquals(ContactsContract.Contacts.CONTENT_URI, contacts.uri);
+                assertEquals(ContactsContract.Contacts.HAS_PHONE_NUMBER + "=1", contacts.selection);
+                assertEquals(1, rows.getCount());
+            }
+        }
+        try (Contact.ContactCursor rows = manager.getContactCursor("Ad")) {
+            assertEquals(
+                    ContactsContract.Contacts.CONTENT_FILTER_URI.buildUpon().appendPath("Ad").build(),
+                    contacts.uri);
+        }
+    }
+
+    @Test
     @Config(sdk = 28)
     public void oldAndroidCanReadContactsWithoutSimProvider() {
         assertTrue(manager.getSimContacts(7).isEmpty());
@@ -174,7 +191,7 @@ public class ContactsIntegrationTest {
     }
 
     static final class Directory extends ContentProvider {
-        String number = "+441234567890", name = "Ada", order;
+        String number = "+441234567890", name = "Ada", order, selection;
         Uri uri;
 
         public boolean onCreate() {
@@ -185,6 +202,7 @@ public class ContactsIntegrationTest {
                 Uri uri, String[] projection, String selection, String[] args, String order) {
             this.uri = uri;
             this.order = order;
+            this.selection = selection;
             if (SimPhonebookContract.AUTHORITY.equals(uri.getAuthority())) {
                 MatrixCursor rows = new MatrixCursor(projection);
                 if (ElementaryFiles.CONTENT_URI.equals(uri)) {

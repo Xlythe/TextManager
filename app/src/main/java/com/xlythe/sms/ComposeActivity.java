@@ -60,20 +60,13 @@ public class ComposeActivity extends AppCompatActivity {
         mContacts = findViewById(R.id.contacts);
         mMessage = findViewById(R.id.message);
 
+        // A tap on the field opens the search: the first tap focuses it, later ones click it. The
+        // window also focuses the field itself while it is first laid out (before Android 9, or
+        // without touch), and the search waits for the user, who acts only once the window has focus.
         mContacts.setOnClickListener(v -> startContactSearch());
-        mContacts.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            private boolean initialRun;
-
-            @Override
-            public void onFocusChange(View v, boolean hasFocus) {
-                if (!initialRun) {
-                    initialRun = true;
-                    return;
-                }
-
-                if (hasFocus) {
-                    startContactSearch();
-                }
+        mContacts.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus && v.hasWindowFocus()) {
+                startContactSearch();
             }
         });
 

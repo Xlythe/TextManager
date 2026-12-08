@@ -51,6 +51,12 @@ public class InfoActivityTest {
     // The status bar's height, in pixels.
     private static final int STATUS_BAR = 63;
 
+    // How far a display cutout along one side reaches in, in pixels.
+    private static final int CUTOUT = 128;
+
+    // The width of three-button navigation along a side in landscape, or its height below, in pixels.
+    private static final int NAVIGATION_BAR = 126;
+
     // The application the screen runs in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
 
@@ -164,6 +170,77 @@ public class InfoActivityTest {
         assertEquals(STATUS_BAR + toolbar.getHeight(), topOf(activity.findViewById(R.id.info)));
         assertNotNull(((AppBarLayout) activity.findViewById(R.id.appbar)).getStatusBarForeground());
         controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30)
+    public void theBarsAndCutoutAtTheSidesAreKeptClearOf() {
+        // A phone in landscape: the cutout along one side, three-button navigation along the other.
+        ActivityController<InfoActivity> controller = open("+12025550147");
+        InfoActivity activity = controller.get();
+        View row = rowShowing(activity, "202-555-0147");
+        int rowLeft = row.getPaddingLeft();
+        int rowRight = row.getPaddingRight();
+
+        layOutUnder(activity, Insets.of(CUTOUT, 0, 0, 0), Insets.of(0, 0, NAVIGATION_BAR, 0));
+
+        assertSides(activity.findViewById(R.id.toolbar), CUTOUT, NAVIGATION_BAR);
+        assertSides(row, rowLeft + CUTOUT, rowRight + NAVIGATION_BAR);
+        assertSides(activity.findViewById(R.id.attachments_heading), CUTOUT, NAVIGATION_BAR);
+        assertSides(activity.findViewById(R.id.recycler_view), CUTOUT, NAVIGATION_BAR);
+        // The rows still reach both edges of the window, so no band of background shows beside them.
+        assertSides(activity.findViewById(R.id.info), 0, 0);
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30, qualifiers = "iw-ldrtl")
+    public void aRowKeepsItsWiderPaddingAtTheStartInRightToLeft() {
+        ActivityController<InfoActivity> controller = open("+12025550147");
+        InfoActivity activity = controller.get();
+        View row = rowShowing(activity, "202-555-0147");
+        int start = row.getPaddingStart();
+        int end = row.getPaddingEnd();
+        assertTrue("The layout pads the start more than the end", start > end);
+        assertEquals(View.LAYOUT_DIRECTION_RTL, row.getLayoutDirection());
+
+        layOutUnder(activity, Insets.of(CUTOUT, 0, 0, 0), Insets.of(0, 0, NAVIGATION_BAR, 0));
+
+        // The start is on the right, beside the navigation bar.
+        assertSides(row, end + CUTOUT, start + NAVIGATION_BAR);
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30)
+    public void thePageScrollsItsEndAboveTheBarBelow() {
+        ActivityController<InfoActivity> controller = open("+12025550147");
+        InfoActivity activity = controller.get();
+
+        layOutUnder(activity, Insets.NONE, Insets.of(0, 0, 0, NAVIGATION_BAR));
+
+        ViewGroup page = activity.findViewById(R.id.info);
+        assertEquals(NAVIGATION_BAR, page.getPaddingBottom());
+        assertFalse(page.getClipToPadding());
+        controller.pause().stop().destroy();
+    }
+
+    /** Lays the screen out under the status bar, the cutout and the navigation bar. */
+    private static void layOutUnder(InfoActivity activity, Insets cutout, Insets navigationBar) {
+        // From Android 15 the window lays itself out again after it is shown; let that finish first.
+        ShadowLooper.idleMainLooper();
+        ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), cutout)
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), navigationBar)
+                .build());
+        ShadowLooper.idleMainLooper();
+    }
+
+    /** Asserts the view's padding on its left and right. */
+    private static void assertSides(View view, int left, int right) {
+        assertEquals("Left of " + view, left, view.getPaddingLeft());
+        assertEquals("Right of " + view, right, view.getPaddingRight());
     }
 
     /** Where the view's top edge is in the window. */
