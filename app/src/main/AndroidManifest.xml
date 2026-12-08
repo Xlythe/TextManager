@@ -34,6 +34,14 @@
     <!-- The CAMERA permission otherwise makes Play require a back camera. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <queries>
+        <!-- Apps that offer their stickers to the sticker panel (Sticker Pack Manager). -->
+        <intent>
+            <action android:name="com.xlythe.STICKER_PANEL.EXTENSION" />
+        </intent>
+    </queries>
+
     <application
         android:name=".FetchApplication"
         android:allowBackup="true"
