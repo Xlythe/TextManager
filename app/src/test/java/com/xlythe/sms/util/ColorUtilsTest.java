@@ -7,8 +7,8 @@ import org.junit.Test;
 
 public class ColorUtilsTest {
     // The fallback for conversations without a known id, which no real conversation should get.
-    private static final int GREY = 0xff757575;
-    private static final int DARK_GREY = 0xff424242;
+    private static final int GREY = 0xff858585;
+    private static final int DARK_GREY = 0xff7a7a7a;
 
     @Test
     public void everyThreadMapsToOneOfThirteenColorsAndItsDarkShade() {

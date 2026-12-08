@@ -11,7 +11,7 @@
         >
         <clip>
             <shape>
-                <solid android:color="#009688" />
+                <solid android:color="@color/scheme_primary" />
             </shape>
         </clip>
     </item>

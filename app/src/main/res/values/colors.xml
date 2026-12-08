@@ -1,25 +1,76 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#009688</color>
-    <color name="colorPrimaryDark">#00897b</color>
-    <color name="colorAccent">#009688</color>
-    <color name="colorBackground">#ececec</color>
-    <color name="colorCompose">#f5f5f5</color>
-    <color name="text">#99ffffff</color>
-    <color name="headerText">#181818</color>
-    <color name="titleText">#212121</color>
-    <color name="icon_color">#757575</color>
-    <color name="loading">#eeeeee</color>
-    <color name="date_text_color">#9e9e9e</color>
-    <color name="button">#bdbdbd</color>
+    <!-- The brand's Material 3 scheme. Primary is Fetch's own teal, #009688, as it has always been;
+         the other roles are the tonal-spot scheme from its status bar teal, #00897B. The night folder
+         holds the dark one under the same names. No wallpaper colours: the teal is the brand. -->
+    <color name="scheme_primary">#009688</color>
+    <color name="scheme_on_primary">#FFFFFF</color>
+    <color name="scheme_primary_container">#9EF2E3</color>
+    <color name="scheme_on_primary_container">#005048</color>
+    <color name="scheme_secondary">#4A635E</color>
+    <color name="scheme_on_secondary">#FFFFFF</color>
+    <color name="scheme_secondary_container">#CCE8E2</color>
+    <color name="scheme_on_secondary_container">#334B47</color>
+    <color name="scheme_tertiary">#456179</color>
+    <color name="scheme_on_tertiary">#FFFFFF</color>
+    <color name="scheme_tertiary_container">#CBE6FF</color>
+    <color name="scheme_on_tertiary_container">#2D4A60</color>
+    <color name="scheme_error">#BA1A1A</color>
+    <color name="scheme_on_error">#FFFFFF</color>
+    <color name="scheme_error_container">#FFDAD6</color>
+    <color name="scheme_on_error_container">#93000A</color>
+    <color name="scheme_surface">#F4FBF8</color>
+    <color name="scheme_on_surface">#161D1B</color>
+    <color name="scheme_surface_variant">#DAE5E1</color>
+    <color name="scheme_on_surface_variant">#3F4946</color>
+    <color name="scheme_outline">#6F7976</color>
+    <color name="scheme_outline_variant">#BEC9C5</color>
+    <color name="scheme_inverse_surface">#2B3230</color>
+    <color name="scheme_inverse_on_surface">#ECF2EF</color>
+    <color name="scheme_inverse_primary">#82D5C7</color>
+    <color name="scheme_surface_dim">#D5DBD9</color>
+    <color name="scheme_surface_bright">#F4FBF8</color>
+    <color name="scheme_surface_container_lowest">#FFFFFF</color>
+    <color name="scheme_surface_container_low">#EFF5F2</color>
+    <color name="scheme_surface_container">#E9EFEC</color>
+    <color name="scheme_surface_container_high">#E3EAE7</color>
+    <color name="scheme_surface_container_highest">#DDE4E1</color>
 
-    <color name="empty_text">#939393</color>
+    <!-- The inbox's app bar and the status bar above it: the brand at its strongest. -->
+    <color name="app_bar">@color/scheme_primary</color>
+    <color name="on_app_bar">@color/scheme_on_primary</color>
+    <!-- The status bar above the app bar: the brand's darker teal. -->
+    <color name="status_bar">#00897B</color>
+    <!-- Behind the inbox's rows, the rows themselves, and a selected row. -->
+    <color name="list_background">@color/scheme_surface_container</color>
+    <color name="list_row">@color/scheme_surface_container_lowest</color>
+    <color name="list_row_selected">@color/scheme_secondary_container</color>
+    <!-- The row the user writes in, under a conversation. -->
+    <color name="composer">@color/scheme_surface_container</color>
+    <!-- A message the user sent; received messages take the conversation's colour. -->
+    <color name="sent_bubble">@color/scheme_surface_container_high</color>
+    <!-- Behind the gesture handle, over the inbox's rows: the rows' colour at 90%, the veil the
+         system puts behind three-button navigation. -->
+    <color name="navigation_bar_scrim">#E6FFFFFF</color>
+
+    <!-- The names the layouts and code have always used, now drawn from the scheme. -->
+    <color name="colorPrimary">@color/scheme_primary</color>
+    <color name="colorPrimaryDark">@color/status_bar</color>
+    <color name="colorAccent">@color/scheme_primary</color>
+    <color name="colorBackground">@color/list_background</color>
+    <color name="colorCompose">@color/scheme_surface</color>
+    <color name="text">#99ffffff</color>
+    <color name="headerText">@color/scheme_on_surface</color>
+    <color name="titleText">@color/scheme_on_surface</color>
+    <color name="secondaryText">@color/scheme_on_surface_variant</color>
+    <color name="icon_color">@color/scheme_on_surface_variant</color>
+    <color name="loading">@color/scheme_surface_container_high</color>
+    <color name="date_text_color">@color/scheme_on_surface_variant</color>
+    <color name="button">@color/scheme_outline_variant</color>
+
+    <color name="empty_text">@color/scheme_on_surface_variant</color>
 
     <color name="select_tint">#4d000000</color>
 
     <color name="black_overlay">#66000000</color>
-
-    <!-- Behind the gesture handle, over the inbox's white rows: the light scrim the system puts behind
-         three-button navigation. -->
-    <color name="navigation_bar_scrim">#E6FFFFFF</color>
 </resources>

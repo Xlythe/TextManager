@@ -9,19 +9,23 @@ import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.util.TypedValue;
 
+import androidx.core.content.ContextCompat;
+
+import com.xlythe.sms.R;
 import com.xlythe.textmanager.text.Contact;
 
 public class ExtendedProfileDrawable extends Drawable {
     private static final int DRAWABLE_MARGIN_SIZE_DP = 2;
     private static final int FONT_SIZE_SP = 14;
-    private static final int BG_COLOR = 0xfff2f2f2;
-    private static final int FONT_COLOR = 0xff939393;
 
     private final Context mContext;
     private final Contact mContact;
     private final ProfileDrawable mProfileDrawable;
 
     private final Paint mPaint;
+    /** The chip behind the name, and the name. */
+    private final int mBackgroundColor;
+    private final int mTextColor;
 
     private final Rect mDimens = new Rect();
     private final Rect mTextBounds = new Rect();
@@ -32,6 +36,8 @@ public class ExtendedProfileDrawable extends Drawable {
         mContext = context;
         mContact = contact;
         mProfileDrawable = new ProfileDrawable(context, contact);
+        mBackgroundColor = ContextCompat.getColor(context, R.color.scheme_surface_container_high);
+        mTextColor = ContextCompat.getColor(context, R.color.secondaryText);
 
         int drawableMargins = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, DRAWABLE_MARGIN_SIZE_DP, mContext.getResources().getDisplayMetrics());
         float fontSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, FONT_SIZE_SP, mContext.getResources().getDisplayMetrics());
@@ -91,7 +97,7 @@ public class ExtendedProfileDrawable extends Drawable {
         canvas.translate(mMargins.left, mMargins.top);
 
         // Draw a grey oval in the background, by using 2 circles and a rectangle
-        mPaint.setColor(BG_COLOR);
+        mPaint.setColor(mBackgroundColor);
         int radius = mProfileDrawable.getIntrinsicWidth() / 2;
         canvas.drawCircle(getWidth() - radius, radius, radius, mPaint);
         canvas.drawRect(radius, 0, getWidth() - radius, getHeight(), mPaint);
@@ -101,7 +107,7 @@ public class ExtendedProfileDrawable extends Drawable {
 
         // Draw the user's name on the right
         String text = mContact.getDisplayName();
-        mPaint.setColor(FONT_COLOR);
+        mPaint.setColor(mTextColor);
         int x = mProfileDrawable.getIntrinsicWidth() + mTextMargins.left;
         int y = getHeight() / 2 + mTextBounds.height() / 2;
         canvas.drawText(text, x, y, mPaint);

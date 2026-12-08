@@ -264,7 +264,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
             mAdapter = new ThreadAdapter(this, mThreads);
             mAdapter.setHasStableIds(true);
             mRecyclerView.addItemDecoration(new HeadersDecoration(mAdapter));
-            mRecyclerView.addItemDecoration(new ThreadsItemDecoration(this, R.drawable.divider));
+            mRecyclerView.addItemDecoration(new ThreadsItemDecoration(this, R.drawable.list_divider));
             mRecyclerView.setAdapter(mAdapter);
             updateShortcuts();
         }

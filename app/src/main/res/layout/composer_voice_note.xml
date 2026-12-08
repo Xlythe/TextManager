@@ -1,19 +1,19 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:background="#FFFFFF" android:gravity="center_vertical" android:padding="10dp">
+    android:background="@color/composer" android:gravity="center_vertical" android:padding="10dp">
     <ImageButton android:id="@+id/voice_discard" android:layout_width="48dp" android:layout_height="48dp"
-        android:background="?attr/selectableItemBackgroundBorderless" android:tint="#49645F"
+        android:background="?attr/selectableItemBackgroundBorderless" android:tint="@color/icon_color"
         android:src="@drawable/voice_trash" android:contentDescription="@string/voice_discard" />
     <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
         android:minHeight="64dp" android:background="@drawable/voice_pill" android:paddingStart="14dp"
         android:paddingEnd="6dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:gravity="center_vertical">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@+id/voice_status" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="#164E46" android:textSize="14sp" android:fontFamily="sans-serif-medium"
+                android:textColor="@color/titleText" android:textSize="14sp" android:fontFamily="sans-serif-medium"
                 android:text="@string/voice_limit" android:accessibilityLiveRegion="polite" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
                 <Chronometer android:id="@+id/voice_elapsed" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:textColor="#23524A" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:textSize="16sp"/>
+                    android:textColor="@color/titleText" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:textSize="16sp"/>
                 <com.xlythe.sms.voice.VoiceWaveform android:id="@+id/voice_wave" android:layout_width="0dp" android:layout_weight="1"
                     android:layout_height="20dp" android:layout_marginStart="6dp" android:layout_marginEnd="6dp" android:importantForAccessibility="no" />
             </LinearLayout>
@@ -21,7 +21,7 @@
         <com.xlythe.sms.voice.VoiceNoteButton android:id="@+id/voice_preview"
             android:layout_width="48dp" android:layout_height="48dp" android:visibility="gone" />
         <ImageButton android:id="@+id/voice_record" android:layout_width="48dp" android:layout_height="48dp"
-            android:background="@drawable/voice_quiet" android:tint="#00695C"
+            android:background="@drawable/voice_quiet" android:tint="@color/scheme_primary"
             android:src="@drawable/voice_mic" android:contentDescription="@string/voice_record" />
     </LinearLayout>
     <ImageButton android:id="@+id/voice_send" android:layout_width="48dp" android:layout_height="48dp"
