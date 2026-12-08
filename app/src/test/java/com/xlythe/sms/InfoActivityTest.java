@@ -1,6 +1,7 @@
 package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 
 import android.app.Application;
 import android.app.role.RoleManager;
@@ -15,6 +16,11 @@ import android.provider.BlockedNumberContract;
 import android.view.View;
 import android.widget.CompoundButton;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.google.android.material.appbar.AppBarLayout;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.Thread;
 
@@ -26,6 +32,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowRoleManager;
 
 import java.util.Collections;
@@ -34,6 +41,9 @@ import java.util.Collections;
 @RunWith(RobolectricTestRunner.class)
 @Config(minSdk = 29)
 public class InfoActivityTest {
+    // The status bar's height, in pixels.
+    private static final int STATUS_BAR = 63;
+
     // The application the screen runs in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
 
@@ -72,6 +82,32 @@ public class InfoActivityTest {
 
         assertEquals(2, blockedNumbers.refused);
         controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30)
+    public void theToolbarAndTheDetailsStartBelowTheStatusBar() {
+        // From Android 15 the window reaches under the status bar.
+        ActivityController<InfoActivity> controller = open();
+        InfoActivity activity = controller.get();
+
+        ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
+                .build());
+        ShadowLooper.idleMainLooper();
+
+        View toolbar = activity.findViewById(R.id.toolbar);
+        assertEquals(STATUS_BAR, topOf(toolbar));
+        assertEquals(STATUS_BAR + toolbar.getHeight(), topOf(activity.findViewById(R.id.info)));
+        assertNotNull(((AppBarLayout) activity.findViewById(R.id.appbar)).getStatusBarForeground());
+        controller.pause().stop().destroy();
+    }
+
+    /** Where the view's top edge is in the window. */
+    private static int topOf(View view) {
+        int[] location = new int[2];
+        view.getLocationInWindow(location);
+        return location[1];
     }
 
     private ActivityController<InfoActivity> open() {

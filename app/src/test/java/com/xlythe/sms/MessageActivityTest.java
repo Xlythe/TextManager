@@ -1,5 +1,6 @@
 package com.xlythe.sms;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -11,9 +12,16 @@ import android.content.Intent;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.provider.Telephony;
 
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
@@ -37,6 +45,9 @@ import java.util.List;
 @RunWith(RobolectricTestRunner.class)
 @Config(shadows = {ShadowTextManager.class})
 public class MessageActivityTest {
+    // The status bar's height, in pixels.
+    private static final int STATUS_BAR = 63;
+
     // The application the activity runs in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
 
@@ -81,6 +92,29 @@ public class MessageActivityTest {
         assertTrue(markedRead.isEmpty());
         controller.start().resume();
         assertFalse(markedRead.isEmpty());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30)
+    public void theConversationsColourFillsTheStatusBar() {
+        // From Android 15 the status bar is transparent and the window reaches under it.
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        Intent open = new Intent(context, MessageActivity.class)
+                .putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, open).setup();
+        MessageActivity activity = controller.get();
+
+        CoordinatorLayout root = activity.findViewById(R.id.coordinator);
+        ViewCompat.dispatchApplyWindowInsets(root, new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
+                .build());
+        ShadowLooper.idleMainLooper();
+
+        int[] toolbar = new int[2];
+        activity.findViewById(R.id.toolbar).getLocationInWindow(toolbar);
+        assertEquals(STATUS_BAR, toolbar[1]);
+        assertEquals(ColorUtils.getDarkColor(42), ((ColorDrawable) root.getStatusBarBackground()).getColor());
         controller.pause().stop().destroy();
     }
 
