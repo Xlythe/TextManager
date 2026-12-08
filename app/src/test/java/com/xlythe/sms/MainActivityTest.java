@@ -19,9 +19,14 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.content.Context;
+import android.content.res.TypedArray;
+import android.content.res.XmlResourceParser;
 import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
+import android.util.AttributeSet;
+import android.util.Xml;
+import android.view.ContextThemeWrapper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -58,6 +63,7 @@ import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowPackageManager;
 import org.robolectric.shadows.ShadowRoleManager;
 import org.robolectric.util.ReflectionHelpers;
+import org.xmlpull.v1.XmlPullParser;
 
 import java.util.concurrent.TimeUnit;
 
@@ -342,7 +348,7 @@ public class MainActivityTest {
     }
 
     @Test
-    public void theAppBarLiftsWhileTheListIsScrolledAndLiesFlatAtTheTop() {
+    public void theAppBarCastsAShadowWhileTheListIsScrolledAndLiesFlatAtTheTop() throws Exception {
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
         AppBarLayout appBar = activity.findViewById(R.id.appbar);
@@ -357,17 +363,23 @@ public class MainActivityTest {
         list.setVisibility(View.VISIBLE);
         ShadowLooper.idleMainLooper();
         assertFalse(appBar.isLifted());
+        assertEquals(0f, appBar.getElevation(), 0f);
+        // Material 3 makes the shadow transparent; this bar keeps it.
+        assertEquals(Color.BLACK, appBarAttribute(activity, android.R.attr.outlineAmbientShadowColor));
+        assertEquals(Color.BLACK, appBarAttribute(activity, android.R.attr.outlineSpotShadowColor));
 
         // Rows scroll up under the bar.
         drag(list, -list.getHeight() / 2);
         assertTrue(list.canScrollVertically(-1));
         assertTrue(appBar.isLifted());
+        assertTrue(appBar.getElevation() > 0f);
 
         // A conversation changing lays the screen out again, which must not drop the shadow.
         list.getAdapter().notifyItemChanged(0);
         ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
         assertTrue(list.canScrollVertically(-1));
         assertTrue(appBar.isLifted());
+        assertTrue(appBar.getElevation() > 0f);
 
         // Back at the top, the bar lies flat again, and stays flat through the same change.
         drag(list, list.getHeight() * 3);
@@ -376,6 +388,7 @@ public class MainActivityTest {
         list.getAdapter().notifyItemChanged(0);
         ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
         assertFalse(appBar.isLifted());
+        assertEquals(0f, appBar.getElevation(), 0f);
         controller.pause().stop().destroy();
     }
 
@@ -426,6 +439,31 @@ public class MainActivityTest {
             if (root.getChildAt(i) instanceof Snackbar.SnackbarLayout) return root.getChildAt(i);
         }
         return null;
+    }
+
+    /**
+     * The colour the app bar in the inbox's layout resolves the attribute to, as the bar itself does
+     * when inflated: its own attributes over its theme and style. Views here don't keep shadow
+     * colours, so the layout is read instead.
+     */
+    private static int appBarAttribute(Context context, int attr) throws Exception {
+        XmlResourceParser parser = context.getResources().getLayout(R.layout.activity_main);
+        int type;
+        while ((type = parser.next()) != XmlPullParser.END_DOCUMENT) {
+            if (type == XmlPullParser.START_TAG && parser.getName().equals(AppBarLayout.class.getName())) {
+                break;
+            }
+        }
+        AttributeSet attrs = Xml.asAttributeSet(parser);
+        Context themed = new ContextThemeWrapper(context, R.style.AppTheme_AppBarOverlay);
+        TypedArray values = themed.obtainStyledAttributes(attrs, new int[] {attr},
+                com.google.android.material.R.attr.appBarLayoutStyle, 0);
+        try {
+            return values.getColor(0, Color.MAGENTA);
+        } finally {
+            values.recycle();
+            parser.close();
+        }
     }
 
     /**
