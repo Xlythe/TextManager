@@ -46,8 +46,9 @@ import org.robolectric.shadows.ShadowLooper;
 import java.util.ArrayList;
 import java.util.List;
 
+// A tall window, which has the field above the attachments and a bar that scrolls with the list.
 @RunWith(RobolectricTestRunner.class)
-@Config(shadows = {ShadowTextManager.class})
+@Config(shadows = {ShadowTextManager.class}, qualifiers = "w411dp-h891dp")
 public class MessageActivityTest {
     // The status bar's height, in pixels.
     private static final int STATUS_BAR = 63;

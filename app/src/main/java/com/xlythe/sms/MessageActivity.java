@@ -9,6 +9,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.PorterDuff;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,12 +17,21 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Log;
+import android.transition.ChangeBounds;
+import android.transition.Fade;
+import android.transition.Slide;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.view.Display;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.google.android.material.appbar.AppBarLayout;
@@ -43,6 +53,7 @@ import com.xlythe.textmanager.text.Thread;
 import com.xlythe.textmanager.text.util.MessageUtils;
 import com.xlythe.textmanager.text.util.Utils;
 
+import java.util.Objects;
 import java.util.Set;
 
 import androidx.activity.OnBackPressedCallback;
@@ -64,6 +75,16 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
     // Debug logs include conversation contents, so they stay off in builds people use.
     private static final boolean DEBUG = false;
 
+    /**
+     * Windows shorter than this, in dp, get the compact conversation: a phone on its side, or a
+     * short split screen.
+     */
+    @VisibleForTesting
+    static final int COMPACT_HEIGHT_DP = 480;
+
+    // The key for whether a short window's composer shows the attachments in the field's place.
+    private static final String KEY_ATTACHMENTS_SHOWN = "attachments_shown";
+
     public static final String EXTRA_THREAD = "thread";
     /* ChooserTargetService cannot send Parcelables, so we make do with just the id */
     public static final String EXTRA_THREAD_ID = "thread_id";
@@ -77,7 +98,26 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         return false;
     }
 
-    private AppBarLayout mAppbar;
+    // The bar's container in a tall window, which scrolls with the list. Null in a short one.
+    @Nullable private AppBarLayout mAppbar;
+    // The bar with the conversation's name.
+    private Toolbar mToolbar;
+    // In a short window, the + that swaps the field for the attachments. Null in a taller one,
+    // which shows both at once.
+    @Nullable private ImageView mAttachButton;
+    // In a short window, the attachment icons, which take the field's place while
+    // mAttachmentsShown. Null in a taller one.
+    @Nullable private View mAttachments;
+    // In a short window, the conversation's name, shown in place of the bar while the keyboard or a
+    // panel is open. Null in a taller one.
+    @Nullable private TextView mNamePill;
+    // True while a short window's composer shows the attachments instead of the field.
+    private boolean mAttachmentsShown;
+    // True once the name pill was tapped to bring the bar back while typing. Cleared when the
+    // keyboard and the panel close.
+    private boolean mToolbarRequested;
+    // Keeps a short window's bar and name pill in step with the keyboard and the panels.
+    private final ViewTreeObserver.OnGlobalLayoutListener mCompactChromeUpdater = this::updateCompactChrome;
     private SwapEditText mEditText;
     private ImageView mSendButton;
     private Thread mThread;
@@ -123,7 +163,8 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_message);
+        setContentView(isCompact(getResources().getConfiguration())
+                ? R.layout.activity_message_compact : R.layout.activity_message);
         getSupportFragmentManager().addOnBackStackChangedListener(this::updateComposer);
         updateComposer();
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -133,14 +174,16 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
                     getSupportFragmentManager().popBackStack();
                 } else if (mEditText.getFragmentVisibility()) {
                     mEditText.hideKeyboard();
+                } else if (mAttachmentsShown) {
+                    setAttachmentsShown(false);
                 } else {
                     setEnabled(false);
                     getOnBackPressedDispatcher().onBackPressed();
                 }
             }
         });
-        Toolbar toolbar = findViewById(R.id.toolbar);
-        setSupportActionBar(toolbar);
+        mToolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(mToolbar);
 
         mAppbar = findViewById(R.id.appbar);
 
@@ -180,6 +223,13 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
 
         mEditText.setOnFragmentHiddenListener(this::clearAttachmentSelection);
 
+        mAttachments = findViewById(R.id.attachments);
+        mAttachButton = findViewById(R.id.attach);
+        mNamePill = findViewById(R.id.name_pill);
+        if (mAttachButton != null) {
+            mAttachButton.setOnClickListener(v -> setAttachmentsShown(!mAttachmentsShown));
+        }
+
         // Keyboard stickers and GIFs go out at once; pasted or dropped images are confirmed first.
         ViewCompat.setOnReceiveContentListener(mEditText, ComposerImages.MIME_TYPES, new ComposerImages(this,
                 image -> mManager.send(new ImageAttachment(image, Attachment.Type.HIGH_RES_IMAGE)).to(mThread)));
@@ -209,7 +259,28 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         getWindow().setStatusBarColor(statusBarColor);
         // From Android 15 the window reaches under a transparent status bar, so the layout draws the
         // conversation's colour there itself. Before that it has no status bar to draw.
-        ((CoordinatorLayout) findViewById(R.id.coordinator)).setStatusBarBackgroundColor(statusBarColor);
+        View statusBarSpace = findViewById(R.id.status_bar_space);
+        if (statusBarSpace != null) {
+            statusBarSpace.setBackgroundColor(statusBarColor);
+            SystemBars.fill(statusBarSpace, Gravity.TOP);
+            // The bar, the list and the composers reach the window's edges, so a camera cutout or a
+            // navigation bar at the side has their colours behind it rather than a band of the
+            // window's. Whichever composer shows sits above the navigation bar, its colour behind it.
+            SystemBars.pad(mToolbar, false);
+            SystemBars.pad(findViewById(R.id.list), false);
+            SystemBars.pad(findViewById(R.id.text_composer), true);
+            SystemBars.pad(findViewById(R.id.voice_container), true);
+        } else {
+            ((CoordinatorLayout) findViewById(R.id.coordinator)).setStatusBarBackgroundColor(statusBarColor);
+        }
+        if (mNamePill != null) {
+            mNamePill.setText(name);
+            mNamePill.setOnClickListener(v -> {
+                mToolbarRequested = true;
+                updateCompactChrome();
+            });
+            getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(mCompactChromeUpdater);
+        }
 
         mRecyclerView = (RecyclerView) findViewById(R.id.list);
         mRecyclerView.setHasFixedSize(false);
@@ -261,7 +332,23 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
                 mEditText.setText(Drafts.get(this, mThread.getId()));
                 mEditText.setSelection(mEditText.length());
             }
+        } else if (mAttachButton != null && savedInstanceState.getBoolean(KEY_ATTACHMENTS_SHOWN)) {
+            showAttachments(true, /* animate= */ false);
         }
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        // A panel that reopens in a short window does so with the attachments beside it.
+        outState.putBoolean(KEY_ATTACHMENTS_SHOWN, mAttachmentsShown || mEditText.getFragmentVisibility());
+    }
+
+    /** Whether a window of this size gets the compact conversation. */
+    @VisibleForTesting
+    static boolean isCompact(Configuration configuration) {
+        return configuration.screenHeightDp != Configuration.SCREEN_HEIGHT_DP_UNDEFINED
+                && configuration.screenHeightDp < COMPACT_HEIGHT_DP;
     }
 
     @Override
@@ -269,6 +356,9 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         super.onStart();
         clearAttachmentSelection();
         mEditText.setEnabled(mManager.isDefaultSmsPackage());
+        if (mAttachButton != null) {
+            mAttachButton.setEnabled(mManager.isDefaultSmsPackage());
+        }
     }
 
     @Override
@@ -303,6 +393,10 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
             return;
         }
         clearAttachmentSelection();
+        // The panel opens below the attachments, which stay in the field's place to switch between.
+        if (mAttachButton != null && !mAttachmentsShown) {
+            showAttachments(true, /* animate= */ true);
+        }
         int color = ColorUtils.getColor(mThread.getIdAsLong());
         ((ImageView) view).setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
         Text text = mThread.getLatestMessage();
@@ -316,6 +410,77 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         } else if (viewId == R.id.sticker) {
             mEditText.showFragment(StickerFragment.newInstance(text));
 
+        }
+        updateCompactChrome();
+    }
+
+    /**
+     * In a short window, swaps the field for the attachments, or back. The field slides out to the
+     * start as the attachments slide in from the end. Nothing is typed into a field that isn't
+     * there, so the keyboard closes as the attachments come; coming back from a panel opens it in
+     * the panel's place.
+     */
+    @MainThread
+    @VisibleForTesting
+    void setAttachmentsShown(boolean shown) {
+        if (mAttachButton == null || shown == mAttachmentsShown) {
+            return;
+        }
+        boolean panelOpen = mEditText.getFragmentVisibility();
+        if (shown) {
+            mEditText.hideKeyboard();
+        }
+        showAttachments(shown, /* animate= */ true);
+        if (!shown && panelOpen) {
+            mEditText.requestFocus();
+            mEditText.showKeyboard();
+        }
+    }
+
+    @MainThread
+    private void showAttachments(boolean shown, boolean animate) {
+        ImageView attachButton = Objects.requireNonNull(mAttachButton);
+        View attachments = Objects.requireNonNull(mAttachments);
+        mAttachmentsShown = shown;
+        if (animate) {
+            TransitionManager.beginDelayedTransition((ViewGroup) findViewById(R.id.composer_row),
+                    new TransitionSet()
+                            .addTransition(new Slide(Gravity.START).addTarget(mEditText))
+                            .addTransition(new Slide(Gravity.END).addTarget(attachments))
+                            .addTransition(new Fade().addTarget(mSendButton))
+                            .addTransition(new ChangeBounds()));
+            attachButton.animate().rotation(shown ? 45f : 0f);
+        } else {
+            attachButton.setRotation(shown ? 45f : 0f);
+        }
+        attachButton.setContentDescription(getString(shown ? R.string.attach_close : R.string.attach));
+        mEditText.setVisibility(shown ? View.GONE : View.VISIBLE);
+        attachments.setVisibility(shown ? View.VISIBLE : View.GONE);
+        mSendButton.setVisibility(shown ? View.GONE : View.VISIBLE);
+    }
+
+    /**
+     * In a short window, the bar gives way to the name pill while the keyboard or a panel is open,
+     * so the conversation keeps some room above them. Tapping the pill, or closing them, brings the
+     * bar back.
+     */
+    @MainThread
+    private void updateCompactChrome() {
+        if (mNamePill == null) {
+            return;
+        }
+        boolean inputOpen = mEditText.getKeyboardVisibility() || mEditText.getFragmentVisibility();
+        if (!inputOpen) {
+            mToolbarRequested = false;
+        }
+        boolean hideToolbar = inputOpen && !mToolbarRequested;
+        int toolbarVisibility = hideToolbar ? View.GONE : View.VISIBLE;
+        if (mToolbar.getVisibility() != toolbarVisibility) {
+            mToolbar.setVisibility(toolbarVisibility);
+        }
+        int pillVisibility = hideToolbar ? View.VISIBLE : View.GONE;
+        if (mNamePill.getVisibility() != pillVisibility) {
+            mNamePill.setVisibility(pillVisibility);
         }
     }
 
@@ -332,6 +497,7 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
     }
 
     private void clearAttachmentSelection() {
+        updateCompactChrome();
         mGalleryAttachments.clearColorFilter();
         mCameraAttachments.clearColorFilter();
         mStickerAttachments.clearColorFilter();
@@ -350,6 +516,7 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
 
     @Override
     protected void onDestroy() {
+        getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(mCompactChromeUpdater);
         if (mAdapter != null) {
             mAdapter.destroy();
             mManager.unregisterObserver(mMessageObserver);
@@ -437,7 +604,9 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         @Override
         public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
             mRecyclerView.setNestedScrollingEnabled(false);
-            mAppbar.setExpanded(true);
+            if (mAppbar != null) {
+                mAppbar.setExpanded(true);
+            }
             return false;
         }
 
