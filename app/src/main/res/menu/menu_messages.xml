@@ -6,5 +6,6 @@
           android:title="@string/action_info"
           android:orderInCategory="100"
           android:visible="true"
+          app:iconTint="?attr/colorOnSurfaceVariant"
           app:showAsAction="always" />
 </menu>

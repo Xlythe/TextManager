@@ -12,6 +12,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.core.content.ContextCompat;
+
 import com.xlythe.sms.R;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.textmanager.text.Contact;
@@ -107,7 +109,7 @@ public class ShareMediaAdapter extends SelectableAdapter<Set<Contact>, ShareMedi
         public void createView() {
             if (getIsSelected()) {
                 checkBox.setChecked(true);
-                background.setBackgroundColor(Color.rgb(229, 244, 243));
+                background.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.list_row_selected));
             } else {
                 checkBox.setChecked(false);
                 background.setBackgroundColor(Color.TRANSPARENT);

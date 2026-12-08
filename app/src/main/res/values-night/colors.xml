@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The brand's dark scheme, from the same teal. Primary stays the brand's #009688, 5:1 against
+         the dark surface, so the app bar and accents look as they do in the light theme. -->
+    <color name="scheme_primary">#009688</color>
+    <color name="scheme_on_primary">#FFFFFF</color>
+    <color name="scheme_primary_container">#005048</color>
+    <color name="scheme_on_primary_container">#9EF2E3</color>
+    <color name="scheme_secondary">#B1CCC6</color>
+    <color name="scheme_on_secondary">#1C3531</color>
+    <color name="scheme_secondary_container">#334B47</color>
+    <color name="scheme_on_secondary_container">#CCE8E2</color>
+    <color name="scheme_tertiary">#ADCAE5</color>
+    <color name="scheme_on_tertiary">#143349</color>
+    <color name="scheme_tertiary_container">#2D4A60</color>
+    <color name="scheme_on_tertiary_container">#CBE6FF</color>
+    <color name="scheme_error">#FFB4AB</color>
+    <color name="scheme_on_error">#690005</color>
+    <color name="scheme_error_container">#93000A</color>
+    <color name="scheme_on_error_container">#FFDAD6</color>
+    <color name="scheme_surface">#0E1513</color>
+    <color name="scheme_on_surface">#DDE4E1</color>
+    <color name="scheme_surface_variant">#3F4946</color>
+    <color name="scheme_on_surface_variant">#BEC9C5</color>
+    <color name="scheme_outline">#899390</color>
+    <color name="scheme_outline_variant">#3F4946</color>
+    <color name="scheme_inverse_surface">#DDE4E1</color>
+    <color name="scheme_inverse_on_surface">#2B3230</color>
+    <color name="scheme_inverse_primary">#006B5F</color>
+    <color name="scheme_surface_dim">#0E1513</color>
+    <color name="scheme_surface_bright">#343B39</color>
+    <color name="scheme_surface_container_lowest">#090F0E</color>
+    <color name="scheme_surface_container_low">#161D1B</color>
+    <color name="scheme_surface_container">#1A211F</color>
+    <color name="scheme_surface_container_high">#252B2A</color>
+    <color name="scheme_surface_container_highest">#303634</color>
+
+    <!-- Rows sit a step above the background, as the dark theme raises things by lightening them. -->
+    <color name="list_background">@color/scheme_surface</color>
+    <color name="list_row">@color/scheme_surface_container</color>
+    <color name="navigation_bar_scrim">#E61A211F</color>
+</resources>

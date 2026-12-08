@@ -1,5 +1,6 @@
 package com.xlythe.sms.util;
 
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.view.Gravity;
@@ -165,7 +166,7 @@ public final class SystemBars {
     }
 
     /**
-     * Gives the status bar dark icons while a white contextual action bar shows, and light icons
+     * Gives the status bar dark icons while a light contextual action bar shows, and light icons
      * again once it closes. From Android 15 the action bar reaches under the transparent status bar;
      * before that the status bar keeps its own dark colour above the action bar.
      */
@@ -174,6 +175,9 @@ public final class SystemBars {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             return;
         }
-        WindowCompat.getInsetsController(window, window.getDecorView()).setAppearanceLightStatusBars(showing);
+        // The selection bar is a light surface only in the light theme; the dark one keeps light icons.
+        int night = window.getContext().getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        WindowCompat.getInsetsController(window, window.getDecorView())
+                .setAppearanceLightStatusBars(showing && night != Configuration.UI_MODE_NIGHT_YES);
     }
 }

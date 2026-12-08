@@ -16,6 +16,7 @@ import android.widget.TextView;
 import com.xlythe.sms.adapter.MessageAttachmentAdapter;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.util.PhoneTypes;
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.TextManager;
@@ -30,8 +31,10 @@ import androidx.annotation.MainThread;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.graphics.Insets;
 import androidx.core.text.BidiFormatter;
 import androidx.core.text.TextDirectionHeuristicsCompat;
+import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -44,6 +47,12 @@ public class InfoActivity extends AppCompatActivity {
         setSupportActionBar(toolbar);
 
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        // From Android 15 the window reaches under the system bars and any display cutout. The app
+        // bar pads itself for the status bar, the toolbar and each full-width row keep their content
+        // clear of the sides, and the page scrolls clear of the bar below.
+        SystemBars.pad(toolbar, false);
+        padBottom(findViewById(R.id.info));
+        padSides(findViewById(R.id.attachments_heading));
 
         final TextManager manager =  TextManager.getInstance(this);
 
@@ -72,12 +81,14 @@ public class InfoActivity extends AppCompatActivity {
         for (Contact contact : contacts) {
             View row = inflater.inflate(R.layout.info_participant, participants, false);
             bindParticipant(row, contact, header, blocking ? manager : null);
+            padSides(row);
             participants.addView(row);
         }
 
         RecyclerView recyclerView = findViewById(R.id.recycler_view);
         recyclerView.setLayoutManager(new GridLayoutManager(this, 2));
         recyclerView.setHasFixedSize(false);
+        padSides(recyclerView);
 
         List<Attachment> attachments = manager.getAttachments(thread);
         Collections.reverse(attachments);
@@ -89,6 +100,38 @@ public class InfoActivity extends AppCompatActivity {
             Intent i = new Intent(getBaseContext(), MediaActivity.class);
             i.putExtra(MediaActivity.EXTRA_ATTACHMENT, attachment);
             startActivity(i);
+        });
+    }
+
+    /**
+     * Adds the bars and any display cutout at the view's sides to the start and end padding it has
+     * now. A full-width row keeps its background at the window's edges and its content clear of them.
+     * The padding is relative, so a start that the layout pads more than the end stays at the start
+     * in a right-to-left language.
+     */
+    @MainThread
+    private static void padSides(View view) {
+        int start = view.getPaddingStart();
+        int end = view.getPaddingEnd();
+        ViewCompat.setOnApplyWindowInsetsListener(view, (v, insets) -> {
+            Insets bars = SystemBars.of(insets);
+            boolean rtl = v.getResources().getConfiguration().getLayoutDirection()
+                    == View.LAYOUT_DIRECTION_RTL;
+            v.setPaddingRelative(start + (rtl ? bars.right : bars.left), v.getPaddingTop(),
+                    end + (rtl ? bars.left : bars.right), v.getPaddingBottom());
+            return insets;
+        });
+    }
+
+    /** Lets the page scroll its end above the bar along the bottom of the window. */
+    @MainThread
+    private static void padBottom(ViewGroup page) {
+        int below = page.getPaddingBottom();
+        page.setClipToPadding(false);
+        ViewCompat.setOnApplyWindowInsetsListener(page, (v, insets) -> {
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(),
+                    below + SystemBars.of(insets).bottom);
+            return insets;
         });
     }
 

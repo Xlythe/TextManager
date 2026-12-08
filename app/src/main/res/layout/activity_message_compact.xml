@@ -24,7 +24,7 @@
         android:layout_width="match_parent"
         android:layout_height="@dimen/compact_toolbar_height"
         android:minHeight="@dimen/compact_toolbar_height"
-        android:background="@android:color/white"
+        android:background="@color/scheme_surface"
         android:elevation="4dp"
         app:titleTextColor="@color/titleText"
         app:popupTheme="@style/AppTheme.PopupOverlay" />
@@ -75,7 +75,7 @@
             android:id="@+id/text_composer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@android:color/white"
+            android:background="@color/composer"
             android:orientation="vertical">
 
             <LinearLayout
@@ -117,7 +117,7 @@
                         android:textSize="16sp"
                         android:inputType="textAutoCorrect|textCapSentences|textMultiLine"
                         android:imeOptions="flagNoExtractUi"
-                        android:textColorHint="#9e9e9e"
+                        android:textColorHint="@color/secondaryText"
                         android:hint="@string/compose_msg_hint_long"
                         android:textAlignment="viewStart" />
 
@@ -143,7 +143,7 @@
                             android:paddingEnd="12dp"
                             android:paddingTop="8dp"
                             android:paddingBottom="8dp"
-                            app:tint="#bdbdbd" />
+                            app:tint="@color/icon_color" />
                         <!-- Not @id/camera, which the camera panel's CameraView goes by. -->
                         <ImageView
                             android:id="@+id/camera_button"
@@ -158,7 +158,7 @@
                             android:paddingEnd="12dp"
                             android:paddingTop="8dp"
                             android:paddingBottom="8dp"
-                            app:tint="#bdbdbd" />
+                            app:tint="@color/icon_color" />
                         <ImageView
                             android:id="@+id/sticker"
                             android:src="@drawable/face"
@@ -172,7 +172,7 @@
                             android:paddingEnd="12dp"
                             android:paddingTop="8dp"
                             android:paddingBottom="8dp"
-                            app:tint="#bdbdbd" />
+                            app:tint="@color/icon_color" />
                         <ImageView
                             android:id="@+id/mic"
                             android:src="@drawable/voice_mic"
@@ -186,7 +186,7 @@
                             android:paddingEnd="12dp"
                             android:paddingTop="8dp"
                             android:paddingBottom="8dp"
-                            app:tint="#bdbdbd" />
+                            app:tint="@color/icon_color" />
                     </LinearLayout>
 
                 </FrameLayout>
@@ -203,7 +203,7 @@
                     android:paddingEnd="12dp"
                     android:paddingTop="8dp"
                     android:paddingBottom="8dp"
-                    app:tint="#eeeeee" />
+                    app:tint="@color/button" />
 
             </LinearLayout>
 
@@ -217,7 +217,7 @@
         <androidx.fragment.app.FragmentContainerView
             android:id="@+id/voice_container"
             android:visibility="gone"
-            android:background="@android:color/white"
+            android:background="@color/composer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 

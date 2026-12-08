@@ -2,7 +2,6 @@ package com.xlythe.sms.adapter;
 
 import android.content.Context;
 import android.content.res.Configuration;
-import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -23,7 +22,6 @@ import com.makeramen.roundedimageview.RoundedImageView;
 import com.timehop.stickyheadersrecyclerview.StickyRecyclerHeadersAdapter;
 import com.xlythe.sms.R;
 import com.xlythe.sms.drawable.ProfileDrawable;
-import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.sms.util.DateFormatter;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
@@ -39,13 +37,12 @@ import java.util.HashSet;
 import java.util.Set;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewHolder> implements StickyRecyclerHeadersAdapter<ThreadAdapter.SectionViewHolder> {
     private static final Typeface TYPEFACE_NORMAL = Typeface.create("sans-serif-regular", Typeface.NORMAL);
     private static final Typeface TYPEFACE_BOLD = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-    private static final int CARD_STATE_ACTIVE_COLOR = Color.rgb(229, 244, 243);
-    private static final int CARD_STATE_COLOR = Color.WHITE;
     private static final int CACHE_SIZE = 50;
 
     private static final long ONE_MINUTE = 60 * 1000;
@@ -156,7 +153,6 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
             String body = "";
             String time = "";
             int unreadCount = 0;
-            int color = getContext().getResources().getColor(R.color.colorPrimary);
 
             final Text latest = getThread().getLatestMessage();
             final TextManager manager = TextManager.getInstance(getContext());
@@ -180,7 +176,6 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
                 body = latest.getBody();
                 time = DateFormatter.getFormattedDate(getContext(), latest);
                 unreadCount = manager.getUnreadCount(getThread());
-                color = ColorUtils.getColor(getThread().getIdAsLong());
             }
             if (message != null) {
                 message.setText(body);
@@ -201,10 +196,11 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
             if (unreadCount > 0) {
                 unread.setVisibility(View.VISIBLE);
                 unread.setText(getContext().getString(R.string.thread_unread_messages, unreadCount));
-                unread.setTextColor(color);
-                unread.getBackground().setColorFilter(color, PorterDuff.Mode.SRC_IN);
-                unread.getBackground().setAlpha(25);
-                title.setTextColor(color);
+                // Unread reads as weight and the badge, in the scheme; the colour is the avatar's.
+                unread.setTextColor(ContextCompat.getColor(getContext(), R.color.scheme_on_primary_container));
+                unread.getBackground().setColorFilter(
+                        ContextCompat.getColor(getContext(), R.color.scheme_primary_container), PorterDuff.Mode.SRC_IN);
+                title.setTextColor(ContextCompat.getColor(getContext(), R.color.titleText));
                 title.setTypeface(TYPEFACE_BOLD);
                 if (message != null) {
                     message.setTypeface(TYPEFACE_BOLD);
@@ -212,7 +208,7 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
                 date.setTypeface(TYPEFACE_BOLD);
             } else {
                 unread.setVisibility(View.GONE);
-                title.setTextColor(getContext().getResources().getColor(R.color.headerText));
+                title.setTextColor(ContextCompat.getColor(getContext(), R.color.titleText));
                 title.setTypeface(TYPEFACE_NORMAL);
                 if (message != null) {
                     message.setTypeface(TYPEFACE_NORMAL);
@@ -228,11 +224,8 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
             }
 
             profile.setActivated(isSelected);
-            if (isSelected) {
-                card.setBackgroundColor(CARD_STATE_ACTIVE_COLOR);
-            } else {
-                card.setBackgroundColor(CARD_STATE_COLOR);
-            }
+            card.setBackgroundColor(ContextCompat.getColor(getContext(),
+                    isSelected ? R.color.list_row_selected : R.color.list_row));
         }
 
         @Override
