@@ -35,6 +35,8 @@ android {
     }
     testOptions {
         unitTests.all {
+            // A test that runs on every SDK from its minSdk keeps one Android framework per SDK loaded.
+            maxHeapSize = "3g"
             jacoco {
                 includeNoLocationClasses = true
                 excludes = ['jdk.internal.*']

@@ -161,7 +161,10 @@ final class MmsMedia {
             byte[] data = original(context, item, limit);
             if (data != null) { set(item.part, bounds.outMimeType, data); return; }
         }
-        if ("image/gif".equals(bounds.outMimeType)) throw new IOException("Animated image exceeds MMS limits");
+        if ("image/gif".equals(bounds.outMimeType)) {
+            // There's no platform GIF encoder to shrink it with, and a still beats a message that fails.
+            Log.d("TextManager", "Sending the first frame of a " + w + "x" + h + " GIF that exceeds the MMS limits");
+        }
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inSampleSize = 1;
         // Bound the decode even for panoramas and untrusted dimensions.
