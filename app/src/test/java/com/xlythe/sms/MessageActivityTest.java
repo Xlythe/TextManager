@@ -16,6 +16,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Telephony;
+import android.view.View;
 
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.Insets;
@@ -98,6 +99,53 @@ public class MessageActivityTest {
 
         assertFalse(composer(controller).getFragmentVisibility());
         controller.destroy();
+    }
+
+    @Test
+    public void theBuiltInStickersKeepTheAttachmentRow() {
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+
+        controller.get().findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+
+        assertTrue(composer(controller).getFragmentVisibility());
+        assertEquals(View.VISIBLE, controller.get().findViewById(R.id.attachments).getVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void theKeyboardTakingOverBringsTheAttachmentRowBackWithSend() {
+        // A tap on the field, while the manager's pack row stands in for the attachment row.
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        MessageActivity activity = controller.get();
+        activity.findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+        activity.setAttachmentRowHidden(true);
+        assertEquals(View.GONE, activity.findViewById(R.id.attachments).getVisibility());
+
+        composer(controller).showKeyboard();
+        ShadowLooper.idleMainLooper();
+
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
+        assertTrue(activity.findViewById(R.id.send).isShown());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void closingTheStickersBringsTheAttachmentRowBack() {
+        // The manager's back arrow.
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        MessageActivity activity = controller.get();
+        activity.findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+        activity.setAttachmentRowHidden(true);
+
+        activity.closeStickers();
+        ShadowLooper.idleMainLooper();
+
+        assertFalse(composer(controller).getFragmentVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
+        controller.pause().stop().destroy();
     }
 
     /** Opens conversation 42, whose latest message is the only one the test needs. */
