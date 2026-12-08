@@ -27,6 +27,20 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 public class StickerFragment extends Fragment implements StickerPanel.Listener {
+    /**
+     * The screen showing this tab. The sticker manager's pack row takes the place of the screen's
+     * attachment row while the manager's panel shows; the built-in stickers leave the row alone.
+     */
+    public interface Host {
+        /** Hides the attachment row for the panel's pack row, or shows it again. */
+        @MainThread
+        void setAttachmentRowHidden(boolean hidden);
+
+        /** Closes this tab, as the panel's back arrow asks. */
+        @MainThread
+        void closeStickers();
+    }
+
     private static final String TAG = StickerFragment.class.getSimpleName();
     private static final boolean DEBUG = false;
 
@@ -57,13 +71,26 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
         // Sticker Pack Manager's picker when it's installed and trusted, else the built-in stickers.
         View panel = StickerPanel.create(inflater.getContext(), this);
         mRoot.addView(panel != null ? panel : builtInStickers(inflater, mRoot));
+        if (panel != null) setAttachmentRowHidden(true);
         return mRoot;
     }
 
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        setAttachmentRowHidden(false);
         mRoot = null;
+    }
+
+    @MainThread
+    @Override
+    public void onBack() {
+        if (getActivity() instanceof Host) ((Host) getActivity()).closeStickers();
+    }
+
+    @MainThread
+    private void setAttachmentRowHidden(boolean hidden) {
+        if (getActivity() instanceof Host) ((Host) getActivity()).setAttachmentRowHidden(hidden);
     }
 
     @MainThread
@@ -79,6 +106,7 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
     @Override
     public void onUnavailable() {
         if (mRoot == null) return;
+        setAttachmentRowHidden(false);
         mRoot.removeAllViews();
         mRoot.addView(builtInStickers(LayoutInflater.from(mRoot.getContext()), mRoot));
     }

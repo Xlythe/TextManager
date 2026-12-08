@@ -80,6 +80,9 @@ public class StickerPanelTest {
     /** How many times the listener was told the panel has nothing to show. */
     private int unavailable;
 
+    /** How many times the listener was told the panel's back arrow was tapped. */
+    private int back;
+
     private final StickerPanel.Listener listener = new StickerPanel.Listener() {
         @Override
         public void onSticker(@NonNull Uri uri, @NonNull String mimeType) {
@@ -89,6 +92,11 @@ public class StickerPanelTest {
         @Override
         public void onUnavailable() {
             unavailable++;
+        }
+
+        @Override
+        public void onBack() {
+            back++;
         }
     };
 
@@ -124,6 +132,7 @@ public class StickerPanelTest {
         assertEquals(StickerPanel.VERSION, panel.args.getInt(StickerPanel.KEY_VERSION));
         assertArrayEquals("It's told what this app can send",
                 ComposerImages.MIME_TYPES, panel.args.getStringArray(StickerPanel.KEY_MIME_TYPES));
+        assertTrue("It's told its pack row replaces the attachment row", panel.args.getBoolean(StickerPanel.KEY_BACK));
     }
 
     @Test
@@ -280,6 +289,88 @@ public class StickerPanelTest {
     }
 
     @Test
+    public void theBackArrowReachesTheListener() {
+        Bundle result = new Bundle();
+        result.putInt(StickerPanel.KEY_VERSION, StickerPanel.VERSION);
+
+        new StickerPanel.Receiver(listener).send(StickerPanel.RESULT_BACK, result);
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(1, back);
+    }
+
+    @Test
+    public void aBackArrowInAnotherVersionIsIgnored() {
+        Bundle result = new Bundle();
+        result.putInt(StickerPanel.KEY_VERSION, StickerPanel.VERSION + 1);
+
+        new StickerPanel.Receiver(listener).send(StickerPanel.RESULT_BACK, result);
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(0, back);
+    }
+
+    @Test
+    public void theManagersPanelHidesTheAttachmentRow() {
+        install(StickerPanel.MANAGER, OUR_KEY);
+        HostActivity host = Robolectric.buildActivity(HostActivity.class).setup().get();
+
+        showStickerTab(host);
+
+        assertEquals(List.of(true), host.rowHidden);
+    }
+
+    @Test
+    public void theBuiltInStickersLeaveTheAttachmentRow() {
+        HostActivity host = Robolectric.buildActivity(HostActivity.class).setup().get();
+
+        showStickerTab(host);
+
+        assertEquals(List.of(), host.rowHidden);
+    }
+
+    @Test
+    public void thePanelGivingUpBringsTheAttachmentRowBack() {
+        install(StickerPanel.MANAGER, OUR_KEY);
+        HostActivity host = Robolectric.buildActivity(HostActivity.class).setup().get();
+        ViewGroup tab = showStickerTab(host);
+
+        Bundle result = new Bundle();
+        result.putInt(StickerPanel.KEY_VERSION, StickerPanel.VERSION);
+        panel.receiver.send(StickerPanel.RESULT_UNAVAILABLE, result);
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(List.of(true, false), host.rowHidden);
+        assertTrue(tab.getChildAt(0) instanceof RecyclerView);
+    }
+
+    @Test
+    public void theBackArrowClosesTheStickers() {
+        install(StickerPanel.MANAGER, OUR_KEY);
+        HostActivity host = Robolectric.buildActivity(HostActivity.class).setup().get();
+        showStickerTab(host);
+
+        Bundle result = new Bundle();
+        result.putInt(StickerPanel.KEY_VERSION, StickerPanel.VERSION);
+        panel.receiver.send(StickerPanel.RESULT_BACK, result);
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(1, host.closed);
+    }
+
+    @Test
+    public void closingTheStickerTabBringsTheAttachmentRowBack() {
+        install(StickerPanel.MANAGER, OUR_KEY);
+        HostActivity host = Robolectric.buildActivity(HostActivity.class).setup().get();
+        showStickerTab(host);
+
+        host.getSupportFragmentManager().beginTransaction()
+                .remove(host.getSupportFragmentManager().getFragments().get(0)).commitNow();
+
+        assertEquals(List.of(true, false), host.rowHidden);
+    }
+
+    @Test
     public void theStickerTabShowsTheManagersPanel() {
         install(StickerPanel.MANAGER, OUR_KEY);
 
@@ -311,7 +402,11 @@ public class StickerPanelTest {
 
     /** The sticker tab's content, in a screen of its own. */
     private ViewGroup showStickerTab() {
-        FragmentActivity activity = Robolectric.buildActivity(FragmentActivity.class).setup().get();
+        return showStickerTab(Robolectric.buildActivity(FragmentActivity.class).setup().get());
+    }
+
+    /** The sticker tab's content, in {@code activity}. */
+    private ViewGroup showStickerTab(FragmentActivity activity) {
         FrameLayout container = new FrameLayout(activity);
         container.setId(View.generateViewId());
         activity.setContentView(container);
@@ -401,6 +496,25 @@ public class StickerPanelTest {
         Field pins = Security.class.getDeclaredField("allowedCertificates");
         pins.setAccessible(true);
         ((Set<?>) pins.get(null)).clear();
+    }
+
+    /** A screen with an attachment row, which records what the sticker tab asks of it. */
+    public static final class HostActivity extends FragmentActivity implements StickerFragment.Host {
+        /** Each call to hide (true) or show (false) the attachment row, in order. */
+        final List<Boolean> rowHidden = new ArrayList<>();
+
+        /** How many times the sticker tab asked to be closed. */
+        int closed;
+
+        @Override
+        public void setAttachmentRowHidden(boolean hidden) {
+            rowHidden.add(hidden);
+        }
+
+        @Override
+        public void closeStickers() {
+            closed++;
+        }
     }
 
     /** Stands in for the manager's panel class. */

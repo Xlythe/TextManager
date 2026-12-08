@@ -36,6 +36,9 @@ import java.util.List;
  * no manager, one that isn't trusted, one that speaks another version or throws, and Android
  * before 11, which the manager doesn't run on.
  *
+ * <p>The picker's row of packs takes the place of the attachment row while it shows, so it leads
+ * with a back arrow, and tapping that closes it.
+ *
  * <p>Because the picker's code is loaded here, Android ends this app's process whenever the
  * manager is updated or removed after a panel was shown.
  */
@@ -66,6 +69,10 @@ public final class StickerPanel {
     @VisibleForTesting
     static final String KEY_MIME_TYPES = "mimeTypes";
 
+    /** Boolean: this app hides its attachment row for the panel's, so the panel leads with a back arrow. */
+    @VisibleForTesting
+    static final String KEY_BACK = "back";
+
     /** Uri: the chosen sticker, readable by this app. */
     @VisibleForTesting
     static final String KEY_URI = "uri";
@@ -81,6 +88,10 @@ public final class StickerPanel {
     /** Result: the panel has nothing to show, or lost its stickers. */
     @VisibleForTesting
     static final int RESULT_UNAVAILABLE = 2;
+
+    /** Result: the panel's back arrow was tapped. */
+    @VisibleForTesting
+    static final int RESULT_BACK = 3;
 
     /**
      * SHA-256 of the manager's Play app-signing certificate, for a manager signed differently
@@ -106,6 +117,10 @@ public final class StickerPanel {
         /** The panel has nothing to show; show the built-in stickers. */
         @MainThread
         void onUnavailable();
+
+        /** The panel's back arrow was tapped: close the panel and show the attachment row again. */
+        @MainThread
+        void onBack();
     }
 
     /** A loaded panel extension. */
@@ -164,6 +179,7 @@ public final class StickerPanel {
         Bundle args = new Bundle();
         args.putInt(KEY_VERSION, VERSION);
         args.putStringArray(KEY_MIME_TYPES, ComposerImages.MIME_TYPES);
+        args.putBoolean(KEY_BACK, true);
         Object view;
         try {
             view = panel.getStickerPanel(host, args, new Receiver(listener));
@@ -256,6 +272,8 @@ public final class StickerPanel {
                 mListener.onSticker(uri, mimeType);
             } else if (resultCode == RESULT_UNAVAILABLE) {
                 mListener.onUnavailable();
+            } else if (resultCode == RESULT_BACK) {
+                mListener.onBack();
             }
         }
     }
