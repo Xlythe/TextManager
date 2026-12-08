@@ -1,0 +1,58 @@
+package com.xlythe.sms.util;
+
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+
+import androidx.annotation.IntDef;
+import androidx.annotation.MainThread;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
+/**
+ * Keeps views clear of the system bars. From Android 15 the window reaches under the status bar, the
+ * navigation bar and any display cutout; before that the window stops at them, and the insets these
+ * listeners see are 0.
+ */
+public final class SystemBars {
+    /** The edge of the window a space view fills to the bar along it. */
+    @Retention(RetentionPolicy.SOURCE)
+    @IntDef({Gravity.TOP, Gravity.BOTTOM})
+    public @interface Edge {}
+
+    private SystemBars() {}
+
+    /** The system bars and display cutout the window reaches under, on each side. */
+    public static Insets of(WindowInsetsCompat insets) {
+        return insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+    }
+
+    /** Adds the system bars on the view's sides, and below it if asked, to the padding it has now. */
+    @MainThread
+    public static void pad(View view, boolean bottom) {
+        int left = view.getPaddingLeft();
+        int right = view.getPaddingRight();
+        int below = view.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(view, (v, insets) -> {
+            Insets bars = of(insets);
+            v.setPadding(left + bars.left, v.getPaddingTop(), right + bars.right, bottom ? below + bars.bottom : below);
+            return insets;
+        });
+    }
+
+    /** Makes the view as tall as the bar along the given edge of the window: 0 where the window stops at it. */
+    @MainThread
+    public static void fill(View space, @Edge int edge) {
+        ViewCompat.setOnApplyWindowInsetsListener(space, (v, insets) -> {
+            Insets bars = of(insets);
+            ViewGroup.LayoutParams params = v.getLayoutParams();
+            params.height = edge == Gravity.TOP ? bars.top : bars.bottom;
+            v.setLayoutParams(params);
+            return insets;
+        });
+    }
+}

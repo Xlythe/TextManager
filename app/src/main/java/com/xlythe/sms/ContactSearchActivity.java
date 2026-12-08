@@ -4,10 +4,12 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.inputmethod.EditorInfo;
 
 import com.xlythe.sms.adapter.ContactAdapter;
 import com.xlythe.sms.decoration.DividerItemDecoration;
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.ContactEditText;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.TextManager;
@@ -50,6 +52,10 @@ public class ContactSearchActivity extends AppCompatActivity implements ContactA
         mManager = TextManager.getInstance(getBaseContext());
 
         mInputField = findViewById(R.id.field);
+        // From Android 15 the window reaches under the system bars: a space takes the status bar's
+        // place, and the field and the list keep clear of the other bars.
+        SystemBars.fill(findViewById(R.id.status_bar_space), Gravity.TOP);
+        SystemBars.pad(mInputField, false);
         mInputField.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 setResult();
@@ -72,6 +78,7 @@ public class ContactSearchActivity extends AppCompatActivity implements ContactA
         });
 
         mRecyclerView = findViewById(R.id.list);
+        SystemBars.pad(mRecyclerView, true);
         mRecyclerView.setHasFixedSize(true);
         mRecyclerView.setLayoutManager(new LinearLayoutManager(this));
         mAdapter = new ContactAdapter(this, mManager.getContactCursor(""));
