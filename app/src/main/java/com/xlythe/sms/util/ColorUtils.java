@@ -1,9 +1,51 @@
 package com.xlythe.sms.util;
 
+import android.content.Context;
 import android.text.Html;
 import android.text.Spanned;
 
+import androidx.annotation.AnyThread;
+import androidx.annotation.ColorInt;
+import androidx.core.content.ContextCompat;
+
+import com.xlythe.sms.R;
+
 public class ColorUtils {
+    /** The three conversation colours the dark theme draws a shade lighter; see {@link #inTheme}. */
+    private static final int PURPLE = 0xff9c27b0;
+    private static final int DEEP_PURPLE = 0xff673ab7;
+    private static final int INDIGO = 0xff3f51b5;
+
+    /**
+     * The conversation's colour as the current theme draws it, for its received messages, its avatar
+     * and its Send button.
+     */
+    @AnyThread
+    @ColorInt
+    public static int getColor(Context context, long threadId) {
+        return inTheme(context, getColor(threadId));
+    }
+
+    /**
+     * A conversation colour as the current theme draws it. On the dark theme's surfaces purple, deep
+     * purple and indigo fall under 3:1, so it draws them a shade lighter (values-night); every other
+     * colour, and all of them in the light theme, are drawn as they are.
+     */
+    @AnyThread
+    @ColorInt
+    public static int inTheme(Context context, @ColorInt int color) {
+        switch (color) {
+            case PURPLE:
+                return ContextCompat.getColor(context, R.color.conversation_purple);
+            case DEEP_PURPLE:
+                return ContextCompat.getColor(context, R.color.conversation_deep_purple);
+            case INDIGO:
+                return ContextCompat.getColor(context, R.color.conversation_indigo);
+            default:
+                return color;
+        }
+    }
+
     public static int getColor(long threadId) {
         int num = (int) (threadId % 13);
         switch (num) {
@@ -12,11 +54,11 @@ public class ColorUtils {
             case 1:
                 return 0xffe91e63;
             case 2:
-                return 0xff9c27b0;
+                return PURPLE;
             case 3:
-                return 0xff673ab7;
+                return DEEP_PURPLE;
             case 4:
-                return 0xff3f51b5;
+                return INDIGO;
             case 5:
                 return 0xff039be5;
             case 6:

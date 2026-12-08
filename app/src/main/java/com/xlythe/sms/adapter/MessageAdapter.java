@@ -16,6 +16,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
@@ -125,7 +126,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
             if (mDate != null) {
                 if (hasFailed(text)) {
-                    mDate.setTextColor(context.getResources().getColor(android.R.color.holo_red_light));
+                    mDate.setTextColor(ContextCompat.getColor(context, R.color.scheme_error));
                     mDate.setText(R.string.message_failed_to_send);
                 } else {
                     mDate.setTextColor(context.getResources().getColor(R.color.date_text_color));
@@ -133,11 +134,8 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             }
 
             setBodyText(text.getBody());
-            if (selected) {
-                setColor(tintColor(Color.WHITE));
-            } else {
-                setColor(context.getResources().getColor(android.R.color.white));
-            }
+            int sent = ContextCompat.getColor(context, R.color.sent_bubble);
+            setColor(selected ? tintColor(sent) : sent);
 
             // We set this here because of attachments
             if (hasFailed(text)) {
@@ -204,9 +202,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public void setMessage(Context context, Text text, boolean selected) {
             super.setMessage(context, text, selected);
             if (selected) {
-                setColor(tintColor(ColorUtils.getColor(text.getThreadIdAsLong())));
+                setColor(tintColor(ColorUtils.getColor(context, text.getThreadIdAsLong())));
             } else {
-                setColor(ColorUtils.getColor(text.getThreadIdAsLong()));
+                setColor(ColorUtils.getColor(context, text.getThreadIdAsLong()));
             }
 
             // This is if a message failed to download
@@ -273,11 +271,8 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                 mImageView.clearColorFilter();
             }
 
-            if (selected) {
-                setColorText(tintColor(Color.WHITE));
-            } else {
-                setColorText(context.getResources().getColor(android.R.color.white));
-            }
+            int sent = ContextCompat.getColor(context, R.color.sent_bubble);
+            setColorText(selected ? tintColor(sent) : sent);
         }
 
         public void setColorText(int color) {
@@ -324,9 +319,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public void setMessage(Context context, Text text, boolean selected) {
             super.setMessage(context, text, selected);
             if (selected) {
-                setColorText(tintColor(ColorUtils.getColor(text.getThreadIdAsLong())));
+                setColorText(tintColor(ColorUtils.getColor(context, text.getThreadIdAsLong())));
             } else {
-                setColorText(ColorUtils.getColor(text.getThreadIdAsLong()));
+                setColorText(ColorUtils.getColor(context, text.getThreadIdAsLong()));
             }
 
             if (mProfile != null) {

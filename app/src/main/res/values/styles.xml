@@ -1,21 +1,60 @@
 <resources>
 
-    <!-- Base application theme. -->
-    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
-        <item name="windowActionBar">false</item>
-        <item name="windowNoTitle">true</item>
-        <!-- Customize your theme here. -->
-        <item name="colorPrimary">@color/colorPrimary</item>
-        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
-        <item name="colorAccent">@color/colorAccent</item>
+    <!-- Material 3, light or dark with the system, in the brand's own scheme (colors.xml). -->
+    <style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/scheme_primary</item>
+        <item name="colorOnPrimary">@color/scheme_on_primary</item>
+        <item name="colorPrimaryContainer">@color/scheme_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/scheme_on_primary_container</item>
+        <item name="colorPrimaryInverse">@color/scheme_inverse_primary</item>
+        <item name="colorSecondary">@color/scheme_secondary</item>
+        <item name="colorOnSecondary">@color/scheme_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/scheme_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/scheme_on_secondary_container</item>
+        <item name="colorTertiary">@color/scheme_tertiary</item>
+        <item name="colorOnTertiary">@color/scheme_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/scheme_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/scheme_on_tertiary_container</item>
+        <item name="colorError">@color/scheme_error</item>
+        <item name="colorOnError">@color/scheme_on_error</item>
+        <item name="colorErrorContainer">@color/scheme_error_container</item>
+        <item name="colorOnErrorContainer">@color/scheme_on_error_container</item>
+        <item name="android:colorBackground">@color/scheme_surface</item>
+        <item name="colorOnBackground">@color/scheme_on_surface</item>
+        <item name="colorSurface">@color/scheme_surface</item>
+        <item name="colorOnSurface">@color/scheme_on_surface</item>
+        <item name="colorSurfaceVariant">@color/scheme_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/scheme_on_surface_variant</item>
+        <item name="colorSurfaceInverse">@color/scheme_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/scheme_inverse_on_surface</item>
+        <item name="colorSurfaceDim">@color/scheme_surface_dim</item>
+        <item name="colorSurfaceBright">@color/scheme_surface_bright</item>
+        <item name="colorSurfaceContainerLowest">@color/scheme_surface_container_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/scheme_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/scheme_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/scheme_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/scheme_surface_container_highest</item>
+        <item name="colorOutline">@color/scheme_outline</item>
+        <item name="colorOutlineVariant">@color/scheme_outline_variant</item>
+        <!-- AppCompat's names, which the layouts and older widgets still read. -->
+        <item name="colorPrimaryDark">@color/app_bar</item>
+        <item name="colorAccent">@color/scheme_primary</item>
         <item name="actionBarTheme">@style/MyActionBar</item>
+        <item name="actionModeBackground">@color/scheme_surface_container</item>
         <item name="windowActionModeOverlay">true</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <!-- Before Android 15 the status bar has its own colour: the app bar's, with light icons. -->
+        <item name="android:statusBarColor">@color/app_bar</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowContentTransitions">true</item>
+        <item name="android:windowEnterTransition">@transition/window_slide</item>
     </style>
 
-    <style name="MyActionBar" parent="@style/Theme.AppCompat.Light.NoActionBar">
-        <item name="android:textColorPrimary">@color/colorPrimary</item>
-        <item name="android:actionModeBackground">@android:color/white</item>
-        <item name="android:actionModeSplitBackground">@android:color/white</item>
+    <!-- The selection bar that replaces the app bar while conversations or messages are selected. -->
+    <style name="MyActionBar" parent="ThemeOverlay.Material3.ActionBar">
+        <item name="android:textColorPrimary">@color/scheme_on_surface</item>
+        <item name="android:actionModeBackground">@color/scheme_surface_container</item>
+        <item name="android:actionModeSplitBackground">@color/scheme_surface_container</item>
     </style>
 
     <style name="AppTheme.Main">
@@ -30,7 +69,9 @@
         <item name="android:windowBackground">@color/colorCompose</item>
     </style>
 
-    <style name="AppTheme.Compose.Edit"/>
+    <style name="AppTheme.Compose.Edit">
+        <item name="android:statusBarColor">@color/app_bar</item>
+    </style>
 
     <style name="Date">
         <item name="android:layout_marginTop">6dp</item>
@@ -79,16 +120,20 @@
         <item name="android:layout_height">58dp</item>
         <item name="android:singleLine">true</item>
         <item name="android:gravity">center_vertical</item>
-        <item name="android:textColor">#EB000000</item>
-        <item name="android:textColorHint">#6B000000</item>
+        <item name="android:textColor">@color/titleText</item>
+        <item name="android:textColorHint">@color/secondaryText</item>
         <item name="android:textSize">16sp</item>
         <item name="android:background">@android:color/transparent</item>
         <item name="android:hint">@string/compose_hint</item>
         <item name="android:textAlignment">viewStart</item>
     </style>
 
-    <style name="AppTheme.AppBarOverlay" parent="ThemeOverlay.AppCompat.Dark.ActionBar" />
-    <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.AppCompat.Light" />
+    <!-- The brand-coloured app bars: their title and icons in the colour made to sit on it. -->
+    <style name="AppTheme.AppBarOverlay" parent="ThemeOverlay.Material3.Dark.ActionBar">
+        <item name="android:textColorPrimary">@color/on_app_bar</item>
+        <item name="colorControlNormal">@color/on_app_bar</item>
+    </style>
+    <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.Material3" />
 
     <style name="FullscreenTheme" parent="AppTheme">
         <item name="android:actionBarStyle">@style/FullscreenActionBarStyle</item>
@@ -107,10 +152,11 @@
     </style>
 
     <!-- The sticker preview's look, with the app's flat buttons for an image waiting to be sent. -->
-    <style name="SendImageDialog" parent="Theme.AppCompat.Light.Dialog">
+    <style name="SendImageDialog" parent="Theme.Material3.DayNight.Dialog">
         <item name="android:windowBackground">@drawable/preview_bg</item>
         <item name="android:windowMinWidthMajor">0dp</item>
         <item name="android:windowMinWidthMinor">0dp</item>
-        <item name="colorAccent">@color/colorAccent</item>
+        <item name="colorPrimary">@color/scheme_primary</item>
+        <item name="colorAccent">@color/scheme_primary</item>
     </style>
 </resources>

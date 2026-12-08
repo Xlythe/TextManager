@@ -16,7 +16,7 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            android:background="?attr/colorPrimary"
+            android:background="@color/app_bar"
             app:popupTheme="@style/AppTheme.PopupOverlay" />
 
     </com.google.android.material.appbar.AppBarLayout>
@@ -50,7 +50,7 @@
             android:layout_marginStart="12dp"
             android:layout_marginBottom="12dp"
             android:textSize="16sp"
-            android:textColorHint="#757575"
+            android:textColorHint="@color/secondaryText"
             android:layout_weight="1"
             android:layout_width="0dp"
             android:layout_height="80dp" />

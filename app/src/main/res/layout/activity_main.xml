@@ -19,7 +19,7 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            android:background="?attr/colorPrimary"
+            android:background="@color/app_bar"
             app:popupTheme="@style/AppTheme.PopupOverlay" />
 
     </com.google.android.material.appbar.AppBarLayout>
@@ -61,7 +61,9 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_margin="@dimen/fab_margin"
-        android:src="@drawable/ic_message" />
+        android:src="@drawable/ic_message"
+        app:backgroundTint="@color/app_bar"
+        app:tint="@color/on_app_bar" />
 
     <!-- As tall as the navigation bar, set in MainActivity. The button keeps clear of it as it does of
          a snackbar, so with a snackbar up it sits on the snackbar, not a bar's height above it. -->

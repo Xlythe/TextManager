@@ -389,7 +389,7 @@ public class MessageActivity extends AppCompatActivity
     public void setSendable(boolean sendable){
         mSendButton.setEnabled(sendable && mManager.isDefaultSmsPackage());
         if (sendable && mManager.isDefaultSmsPackage()) {
-            mSendButton.setColorFilter(ColorUtils.getColor(mThread.getIdAsLong()), PorterDuff.Mode.SRC_ATOP);
+            mSendButton.setColorFilter(ColorUtils.getColor(this, mThread.getIdAsLong()), PorterDuff.Mode.SRC_ATOP);
         } else {
             mSendButton.clearColorFilter();
             int color = getResources().getColor(R.color.button);
@@ -412,7 +412,7 @@ public class MessageActivity extends AppCompatActivity
         if (mAttachButton != null && !mAttachmentsShown) {
             showAttachments(true, /* animate= */ true);
         }
-        int color = ColorUtils.getColor(mThread.getIdAsLong());
+        int color = ColorUtils.getColor(this, mThread.getIdAsLong());
         ((ImageView) view).setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
         Text text = mThread.getLatestMessage();
 

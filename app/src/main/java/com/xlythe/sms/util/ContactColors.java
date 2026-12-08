@@ -57,9 +57,9 @@ public final class ContactColors {
     /** Returns the avatar colour for an address. Never creates a conversation. */
     @AnyThread
     public static int get(Context context, @Nullable String address) {
-        if (TextUtils.isEmpty(address)) return ColorUtils.getColor(-1);
+        if (TextUtils.isEmpty(address)) return ColorUtils.getColor(context, -1);
         Integer color = THREAD_COLORS.get(address);
-        if (color != null) return color;
+        if (color != null) return ColorUtils.inTheme(context, color);
 
         long now = SystemClock.elapsedRealtime();
         Long checked = NO_THREAD.get(address);
@@ -69,11 +69,11 @@ public final class ContactColors {
                 color = ColorUtils.getColor(threadId);
                 THREAD_COLORS.put(address, color);
                 NO_THREAD.remove(address);
-                return color;
+                return ColorUtils.inTheme(context, color);
             }
             NO_THREAD.put(address, now);
         }
-        return ColorUtils.getColor(fallbackKey(address));
+        return ColorUtils.getColor(context, fallbackKey(address));
     }
 
     /**

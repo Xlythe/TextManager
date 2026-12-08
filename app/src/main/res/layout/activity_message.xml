@@ -18,7 +18,7 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            android:background="@android:color/white"
+            android:background="@color/scheme_surface"
             app:titleTextColor="@color/titleText"
             app:popupTheme="@style/AppTheme.PopupOverlay" />
 
