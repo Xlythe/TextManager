@@ -1,15 +1,24 @@
 package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.app.Application;
 import android.content.Intent;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.xlythe.sms.util.SystemBars;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -23,7 +32,10 @@ import org.robolectric.shadows.ShadowLooper;
 
 import java.util.concurrent.TimeUnit;
 
-/** From Android 15 the window reaches under the system bars; the new message, contact search and share screens keep clear of them. */
+/**
+ * From Android 15 the window reaches under the system bars; the new message, contact search and share
+ * screens keep clear of them, and a list's rows reach under them while their content keeps clear.
+ */
 @RunWith(RobolectricTestRunner.class)
 @Config(minSdk = 30)
 public class SystemBarsTest {
@@ -31,6 +43,12 @@ public class SystemBarsTest {
     private static final int STATUS_BAR = 63;
     // The navigation bar's height, or its width along a side, in pixels.
     private static final int NAVIGATION_BAR = 126;
+    // How far a display cutout reaches in from a side, as on a phone in landscape, in pixels.
+    private static final int CUTOUT = 128;
+    // The padding each test row's own layout gives it on both sides, in pixels.
+    private static final int ROW_PADDING = 42;
+    // How many rows the test list holds: more than fit on the screen at once.
+    private static final int ROWS = 30;
 
     // The application the screens run in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
@@ -98,6 +116,103 @@ public class SystemBarsTest {
         }
         assertEquals(0, activity.findViewById(R.id.send_bar).getPaddingBottom());
         controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void aListsRowsReachUnderACutoutAndPadTheirContentClearOfIt() {
+        ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup();
+        RecyclerView list = rows(controller.get());
+        int[] sidesChanged = new int[1];
+        SystemBars.padRows(list, () -> sidesChanged[0]++);
+
+        layOutUnder(controller.get(), cutoutAlong(Gravity.LEFT));
+
+        assertEquals(0, list.getPaddingLeft());
+        assertEquals(0, list.getPaddingRight());
+        assertTrue(list.getChildCount() > 0);
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View row = list.getChildAt(i);
+            assertEquals(0, row.getLeft());
+            assertEquals(list.getWidth(), row.getRight());
+            assertEquals(ROW_PADDING + CUTOUT, row.getPaddingLeft());
+            assertEquals(ROW_PADDING, row.getPaddingRight());
+        }
+        assertEquals(1, sidesChanged[0]);
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void turningToTheOtherLandscapeMovesTheRowsPaddingToTheCutoutsNewSide() {
+        ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup();
+        RecyclerView list = rows(controller.get());
+        int[] sidesChanged = new int[1];
+        SystemBars.padRows(list, () -> sidesChanged[0]++);
+        layOutUnder(controller.get(), cutoutAlong(Gravity.LEFT));
+
+        layOutUnder(controller.get(), cutoutAlong(Gravity.RIGHT));
+        assertRowsClearOfACutoutOnTheRight(list);
+        assertEquals(2, sidesChanged[0]);
+
+        // Rows the list brings in or reuses later get the same, and nothing adds up.
+        list.scrollToPosition(ROWS - 1);
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+        assertRowsClearOfACutoutOnTheRight(list);
+        list.scrollToPosition(0);
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+        assertRowsClearOfACutoutOnTheRight(list);
+
+        // The same sides again change nothing.
+        layOutUnder(controller.get(), cutoutAlong(Gravity.RIGHT));
+        assertEquals(2, sidesChanged[0]);
+        controller.pause().stop().destroy();
+    }
+
+    private static void assertRowsClearOfACutoutOnTheRight(RecyclerView list) {
+        assertTrue(list.getChildCount() > 0);
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View row = list.getChildAt(i);
+            assertEquals(ROW_PADDING, row.getPaddingLeft());
+            assertEquals(ROW_PADDING + CUTOUT, row.getPaddingRight());
+        }
+    }
+
+    /** A list filling the activity, with rows whose own layout pads them {@link #ROW_PADDING} on both sides. */
+    private static RecyclerView rows(Activity activity) {
+        RecyclerView list = new RecyclerView(activity);
+        list.setLayoutManager(new LinearLayoutManager(activity));
+        list.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            @NonNull
+            @Override
+            public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+                TextView row = new TextView(parent.getContext());
+                row.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 200));
+                row.setPadding(ROW_PADDING, 0, ROW_PADDING, 0);
+                return new RecyclerView.ViewHolder(row) {};
+            }
+
+            @Override
+            public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+                ((TextView) holder.itemView).setText("Row " + position);
+            }
+
+            @Override
+            public int getItemCount() {
+                return ROWS;
+            }
+        });
+        activity.setContentView(list);
+        // The window hands the new content its own insets on the next pass; the tests' come after.
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+        return list;
+    }
+
+    /** A phone in landscape with gesture navigation: the status bar on top, the cutout along one side. */
+    private static WindowInsetsCompat cutoutAlong(int side) {
+        return new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.displayCutout(),
+                        side == Gravity.LEFT ? Insets.of(CUTOUT, 0, 0, 0) : Insets.of(0, 0, CUTOUT, 0))
+                .build();
     }
 
     /** A phone in portrait: the status bar on top, the navigation bar along the bottom. */

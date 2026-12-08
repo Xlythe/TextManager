@@ -37,6 +37,7 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.snackbar.Snackbar;
+import com.xlythe.sms.adapter.ThreadAdapter;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
 
@@ -67,6 +68,8 @@ public class MainActivityTest {
     private static final int NAVIGATION_BAR = 126;
     // The bar's height under gesture navigation, which shows only a handle there.
     private static final int GESTURE_HANDLE = 48;
+    // How far a display cutout reaches in from a side, as on a phone in landscape, in pixels.
+    private static final int CUTOUT = 128;
 
     // The application the activity runs in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
@@ -189,9 +192,32 @@ public class MainActivityTest {
                 .build());
 
         assertEquals(NAVIGATION_BAR, activity.findViewById(R.id.toolbar).getPaddingRight());
-        assertEquals(NAVIGATION_BAR, activity.findViewById(R.id.list).getPaddingRight());
+        // The rows reach under the bar and pad their own content.
+        assertEquals(0, activity.findViewById(R.id.list).getPaddingRight());
         assertEquals(0, activity.findViewById(R.id.list).getPaddingBottom());
         assertEquals(fabMargin + NAVIGATION_BAR, margins(activity.findViewById(R.id.fab)).rightMargin);
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30)
+    public void theListReachesUnderACutoutAndItsHeadersKeepClearOfIt() {
+        skipBubblePrompt();
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        RecyclerView list = activity.findViewById(R.id.list);
+
+        layOutUnder(activity, new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(CUTOUT, 0, 0, 0))
+                .build());
+
+        // No band of background beside the rows: the list reaches the cutout's side.
+        assertEquals(0, list.getPaddingLeft());
+        // A section header, made as the list makes them, keeps its text clear of the cutout.
+        View header = ((ThreadAdapter) list.getAdapter()).onCreateHeaderViewHolder(list).itemView;
+        assertEquals(CUTOUT, header.getPaddingLeft());
+        assertEquals(0, header.getPaddingRight());
         controller.pause().stop().destroy();
     }
 

@@ -10,10 +10,13 @@ import android.view.Window;
 import androidx.annotation.ColorInt;
 import androidx.annotation.IntDef;
 import androidx.annotation.MainThread;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.xlythe.sms.R;
 
@@ -64,6 +67,64 @@ public final class SystemBars {
         view.setTag(R.id.system_bars_overlap, overlap);
         view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(),
                 tagOf(view, R.id.system_bars_padding_bottom) + overlap);
+    }
+
+    /**
+     * Lets a list's rows reach both sides of the window, under the bars and any display cutout there,
+     * and pads each row's content clear of them instead, on top of the padding its layout gives it.
+     * The list keeps clear of the bar below it, as {@link #pad} does. {@code onSidesChanged} runs
+     * when the sides change, such as when a phone turns from one landscape to the other, for views the
+     * list draws that aren't its rows; those pad themselves with {@link #padRow}.
+     */
+    @MainThread
+    public static void padRows(RecyclerView list, @Nullable Runnable onSidesChanged) {
+        int below = list.getPaddingBottom();
+        list.setTag(R.id.system_bars_padding_bottom, below);
+        list.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
+            @Override
+            public void onChildViewAttachedToWindow(@NonNull View row) {
+                padRow(row, list);
+            }
+
+            @Override
+            public void onChildViewDetachedFromWindow(@NonNull View row) {}
+        });
+        ViewCompat.setOnApplyWindowInsetsListener(list, (v, insets) -> {
+            Insets bars = of(insets);
+            int paddingBottom = below + bars.bottom;
+            v.setTag(R.id.system_bars_padding_bottom, paddingBottom);
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(),
+                    paddingBottom + tagOf(v, R.id.system_bars_overlap));
+            Insets sides = Insets.of(bars.left, 0, bars.right, 0);
+            if (!sides.equals(v.getTag(R.id.system_bars_sides))) {
+                v.setTag(R.id.system_bars_sides, sides);
+                for (int i = 0; i < list.getChildCount(); i++) {
+                    padRow(list.getChildAt(i), list);
+                }
+                if (onSidesChanged != null) {
+                    onSidesChanged.run();
+                }
+            }
+            return insets;
+        });
+    }
+
+    /**
+     * Pads a row's content clear of the bars and cutout at the sides of a list set up with
+     * {@link #padRows}, on top of the padding its layout gives it. A list without them leaves the
+     * row as its layout made it.
+     */
+    @MainThread
+    public static void padRow(View row, RecyclerView list) {
+        Object sides = list.getTag(R.id.system_bars_sides);
+        Insets inset = sides instanceof Insets ? (Insets) sides : Insets.NONE;
+        Object own = row.getTag(R.id.system_bars_row_padding);
+        if (!(own instanceof Insets)) {
+            own = Insets.of(row.getPaddingLeft(), 0, row.getPaddingRight(), 0);
+            row.setTag(R.id.system_bars_row_padding, own);
+        }
+        Insets padding = (Insets) own;
+        row.setPadding(padding.left + inset.left, row.getPaddingTop(), padding.right + inset.right, row.getPaddingBottom());
     }
 
     /** The number {@link #pad} or {@link #setBottomOverlap} kept on the view under the key, or 0. */
