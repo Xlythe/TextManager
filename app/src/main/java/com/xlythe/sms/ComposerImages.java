@@ -5,6 +5,7 @@ import android.content.ClipDescription;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -32,6 +33,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -55,8 +57,13 @@ public final class ComposerImages implements OnReceiveContentListener {
     /** Tags this class's log lines. */
     private static final String TAG = "ComposerImages";
 
-    /** What the composer accepts besides text. Never changed. */
-    static final String[] MIME_TYPES = {"image/*"};
+    /**
+     * What the composer accepts besides text: the image types MMS sends as they are (JPEG, PNG,
+     * GIF), and the ones this device decodes so the send path can convert them. Android decodes
+     * HEIF from 9 and AVIF from 12. Anything else would fail when sent, so it isn't claimed.
+     * Never changed.
+     */
+    static final String[] MIME_TYPES = mimeTypes(Build.VERSION.SDK_INT);
 
     /** Copies images for every conversation, one at a time; its thread ends when it's idle. */
     private static final Executor COPIER =
@@ -118,7 +125,26 @@ public final class ComposerImages implements OnReceiveContentListener {
         return split.second;
     }
 
-    /** The item's image MIME type, or null if it isn't an image we can read. */
+    /** The image types the composer accepts on Android {@code sdk}. */
+    @VisibleForTesting
+    static String[] mimeTypes(int sdk) {
+        List<String> types = new ArrayList<>(Arrays.asList(
+                "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/x-ms-bmp"));
+        if (sdk >= 28) Collections.addAll(types, "image/heic", "image/heif");
+        if (sdk >= 31) types.add("image/avif");
+        return types.toArray(new String[0]);
+    }
+
+    /** True if the composer accepts images of {@code type}. */
+    private static boolean accepted(@Nullable String type) {
+        if (type == null) return false;
+        for (String accepted : MIME_TYPES) {
+            if (accepted.equalsIgnoreCase(type)) return true;
+        }
+        return false;
+    }
+
+    /** The item's image MIME type, or null if it isn't an image we can send. */
     @Nullable
     private static String mimeType(ContentResolver resolver, ClipDescription description, ClipData.Item item) {
         Uri uri = item.getUri();
@@ -133,13 +159,13 @@ public final class ComposerImages implements OnReceiveContentListener {
             // Keyboards often serve content their provider won't type for us; the clip says what it is.
             for (int i = 0; i < description.getMimeTypeCount(); i++) {
                 String candidate = description.getMimeType(i);
-                if (ClipDescription.compareMimeTypes(candidate, "image/*") && !candidate.endsWith("/*")) {
+                if (accepted(candidate)) {
                     type = candidate;
                     break;
                 }
             }
         }
-        return type != null && ClipDescription.compareMimeTypes(type, "image/*") ? type : null;
+        return accepted(type) ? type : null;
     }
 
     /** Copies the image that came in {@code grant}, then sends or confirms it. */

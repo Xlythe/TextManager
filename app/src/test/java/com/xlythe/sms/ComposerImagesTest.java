@@ -50,6 +50,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
@@ -204,6 +205,33 @@ public class ComposerImagesTest {
         assertNotNull(remaining);
         assertTrue(sent.isEmpty());
         assertEquals(0, copies());
+    }
+
+    @Test
+    public void anImageTypeMmsCantCarryOrWeCantConvertIsLeftAlone() {
+        ContentInfoCompat remaining = receive(ContentInfoCompat.SOURCE_INPUT_METHOD, image(STICKER, "image/svg+xml"));
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertNotNull(remaining);
+        assertTrue(sent.isEmpty());
+        assertEquals(0, copies());
+    }
+
+    @Test
+    public void onlyTypesTheDeviceDecodesAreClaimed() {
+        List<String> android8 = Arrays.asList(ComposerImages.mimeTypes(27));
+        List<String> android11 = Arrays.asList(ComposerImages.mimeTypes(30));
+        List<String> android12 = Arrays.asList(ComposerImages.mimeTypes(31));
+        for (String type : new String[] {"image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp"}) {
+            assertTrue(type, android8.contains(type));
+        }
+        assertFalse(android8.contains("image/heic"));
+        assertTrue(android11.contains("image/heic"));
+        assertTrue(android11.contains("image/heif"));
+        assertFalse(android11.contains("image/avif"));
+        assertTrue(android12.contains("image/avif"));
+        assertFalse(android12.contains("image/*"));
+        assertFalse(android12.contains("image/svg+xml"));
     }
 
     @Test
