@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
 
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.ContactEditText;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.TextManager;
@@ -43,6 +44,10 @@ public class ComposeActivity extends AppCompatActivity {
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        // The app bar pads itself for the status bar; the toolbar's sides and the fields keep clear of
+        // the other bars.
+        SystemBars.pad(toolbar, false);
+        SystemBars.pad(findViewById(R.id.compose_fields), true);
 
         mManager = TextManager.getInstance(getBaseContext());
 
