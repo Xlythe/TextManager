@@ -13,6 +13,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.xlythe.sms.R;
+
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
@@ -40,11 +42,32 @@ public final class SystemBars {
         int left = view.getPaddingLeft();
         int right = view.getPaddingRight();
         int below = view.getPaddingBottom();
+        view.setTag(R.id.system_bars_padding_bottom, below);
         ViewCompat.setOnApplyWindowInsetsListener(view, (v, insets) -> {
             Insets bars = of(insets);
-            v.setPadding(left + bars.left, v.getPaddingTop(), right + bars.right, bottom ? below + bars.bottom : below);
+            int paddingBottom = bottom ? below + bars.bottom : below;
+            v.setTag(R.id.system_bars_padding_bottom, paddingBottom);
+            v.setPadding(left + bars.left, v.getPaddingTop(), right + bars.right, paddingBottom + tagOf(v, R.id.system_bars_overlap));
             return insets;
         });
+    }
+
+    /**
+     * Adds room below a view's content, on top of the bottom padding {@link #pad} gives it, for
+     * something drawn over its bottom edge such as a snackbar. A list with clipToPadding off can then
+     * scroll its last row above that. 0 takes the room away.
+     */
+    @MainThread
+    public static void setBottomOverlap(View view, int overlap) {
+        view.setTag(R.id.system_bars_overlap, overlap);
+        view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(),
+                tagOf(view, R.id.system_bars_padding_bottom) + overlap);
+    }
+
+    /** The number {@link #pad} or {@link #setBottomOverlap} kept on the view under the key, or 0. */
+    private static int tagOf(View view, int key) {
+        Object value = view.getTag(key);
+        return value instanceof Integer ? (Integer) value : 0;
     }
 
     /** Makes the view as tall as the bar along the given edge of the window: 0 where the window stops at it. */

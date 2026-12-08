@@ -17,6 +17,7 @@ import android.widget.Button;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
@@ -28,7 +29,9 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.AppBarLayout;
+import com.google.android.material.behavior.SwipeDismissBehavior;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.android.material.snackbar.BaseTransientBottomBar;
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
 import com.xlythe.sms.adapter.ThreadAdapter;
@@ -117,6 +120,10 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
 
     private boolean mActionBarCollapsed = false;
 
+    /** The snackbar asking for bubbles while it shows, so a return to the list doesn't stack another. */
+    @Nullable
+    private Snackbar mBubblePrompt;
+
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -178,17 +185,56 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
         if (Build.VERSION.SDK_INT >= 30
                 && hasNotificationPermissions
                 && !notificationManager.canDisplayBubbles()
-                && !hasRequestedBubblePermissions()) {
-            Snackbar.make(findViewById(R.id.list), R.string.error_bubble_permissions_not_granted, Snackbar.LENGTH_INDEFINITE)
-                    .setAction(R.string.error_bubble_permissions_resolve, v -> {
-                        markHasRequestedBubblePermissions();
-                        startActivityForResult(
-                                new Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
-                                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()),
-                                REQUEST_CODE_BUBBLE_NOTIFICATIONS);
-                    })
-                    .show();
+                && !hasRequestedBubblePermissions()
+                && (mBubblePrompt == null || !mBubblePrompt.isShownOrQueued())) {
+            showBubblePrompt();
         }
+    }
+
+    /**
+     * Asks for bubbles in a snackbar until the user answers it: Enable opens the setting, and a
+     * swipe either way turns the offer down. Both are remembered, so it doesn't come back. While it
+     * shows, the list leaves room for it so the last conversation can scroll above it.
+     */
+    @RequiresApi(30)
+    private void showBubblePrompt() {
+        Snackbar prompt = Snackbar.make(findViewById(R.id.list), R.string.error_bubble_permissions_not_granted,
+                Snackbar.LENGTH_INDEFINITE);
+        View promptView = prompt.getView();
+        View navigationBarSpace = findViewById(R.id.navigation_bar_space);
+        // The prompt sits on the navigation bar's space, so it covers the list from its own top down
+        // to that. Either can move first as the insets arrive, so both are followed.
+        View.OnLayoutChangeListener overlap = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                SystemBars.setBottomOverlap(mRecyclerView, Math.max(0, navigationBarSpace.getTop() - promptView.getTop()));
+        // A snackbar only goes from start to end by default, which a swipe the other way can't tell.
+        BaseTransientBottomBar.Behavior swipe = new BaseTransientBottomBar.Behavior();
+        swipe.setSwipeDirection(SwipeDismissBehavior.SWIPE_DIRECTION_ANY);
+        prompt.setAction(R.string.error_bubble_permissions_resolve, v -> {
+            markHasRequestedBubblePermissions();
+            startActivityForResult(
+                    new Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()),
+                    REQUEST_CODE_BUBBLE_NOTIFICATIONS);
+        });
+        prompt.setBehavior(swipe);
+        prompt.addCallback(new Snackbar.Callback() {
+            @Override
+            public void onDismissed(Snackbar dismissed, int event) {
+                if (event == DISMISS_EVENT_SWIPE) {
+                    markHasRequestedBubblePermissions();
+                }
+                promptView.removeOnLayoutChangeListener(overlap);
+                navigationBarSpace.removeOnLayoutChangeListener(overlap);
+                SystemBars.setBottomOverlap(mRecyclerView, 0);
+                if (mBubblePrompt == dismissed) {
+                    mBubblePrompt = null;
+                }
+            }
+        });
+        promptView.addOnLayoutChangeListener(overlap);
+        navigationBarSpace.addOnLayoutChangeListener(overlap);
+        mBubblePrompt = prompt;
+        prompt.show();
     }
 
     @Override
