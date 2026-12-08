@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 
@@ -39,6 +40,8 @@ public class BrandTealTest {
     private static final double TONE_TOLERANCE = 0.5;
     // The contrast a shape or icon needs against what's around it (WCAG 1.4.11).
     private static final double NON_TEXT_CONTRAST = 3;
+    // The contrast body text needs against its background (WCAG 1.4.3).
+    private static final double TEXT_CONTRAST = 4.5;
 
     // The application whose resources hold both themes' colours.
     private final Context context = RuntimeEnvironment.getApplication();
@@ -83,6 +86,48 @@ public class BrandTealTest {
         assertStandsOut();
     }
 
+    @Test
+    @Config(qualifiers = "notnight")
+    public void theLightInboxIsTintedWithTheTealAlone() {
+        assertInboxTint();
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    public void theDarkInboxIsTintedWithTheTealAlone() {
+        assertInboxTint();
+    }
+
+    /**
+     * The inbox's band is the app bar's teal, and its sheet and lines are that teal over the colour a
+     * row has without it, so no other colour comes in. Text on the sheet stays readable.
+     */
+    private void assertInboxTint() {
+        assertEquals(TEAL, color(R.color.inbox_band));
+        assertSameColor(teal(color(R.color.list_row), 0.08f), color(R.color.inbox_row));
+        assertSameColor(teal(color(R.color.list_row), 0.16f), color(R.color.inbox_divider));
+        int sheet = color(R.color.inbox_row);
+        for (int text : new int[] {R.color.titleText, R.color.secondaryText, R.color.inbox_header_text}) {
+            double contrast = androidx.core.graphics.ColorUtils.calculateContrast(color(text), sheet);
+            assertTrue(context.getResources().getResourceEntryName(text) + ": " + contrast, contrast >= TEXT_CONTRAST);
+        }
+    }
+
+    /** The brand teal at the given opacity over an opaque colour. */
+    @ColorInt
+    private static int teal(@ColorInt int under, float opacity) {
+        return androidx.core.graphics.ColorUtils.blendARGB(under, TEAL, opacity);
+    }
+
+    /** Asserts two colours match to within the rounding of an 8-bit channel. */
+    private static void assertSameColor(@ColorInt int expected, @ColorInt int actual) {
+        String message = "#" + Integer.toHexString(expected) + " vs #" + Integer.toHexString(actual);
+        assertEquals(message, Color.alpha(expected), Color.alpha(actual));
+        assertEquals(message, Color.red(expected), Color.red(actual), 1);
+        assertEquals(message, Color.green(expected), Color.green(actual), 1);
+        assertEquals(message, Color.blue(expected), Color.blue(actual), 1);
+    }
+
     private void assertBrandTeal() {
         assertEquals(TEAL, color(R.color.scheme_primary));
         assertEquals(TEAL, color(R.color.app_bar));
@@ -96,7 +141,8 @@ public class BrandTealTest {
 
     /** Each conversation colour against the surfaces it sits on: the page, the composer and a row. */
     private void assertStandsOut() {
-        int[] surfaces = {color(R.color.scheme_surface), color(R.color.composer), color(R.color.list_row)};
+        int[] surfaces = {color(R.color.scheme_surface), color(R.color.composer), color(R.color.list_row),
+                color(R.color.inbox_row)};
         for (long thread = 0; thread < 13; thread++) {
             int conversation = ColorUtils.getColor(thread);
             for (int surface : surfaces) {

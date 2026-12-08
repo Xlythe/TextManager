@@ -18,6 +18,7 @@ import android.database.MatrixCursor;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.content.res.XmlResourceParser;
@@ -344,6 +345,62 @@ public class MainActivityTest {
         layOutUnder(activity, barAlongTheBottom());
 
         assertSame(prompt, bubblePrompt(activity));
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void theTealRunsOnUnderTheAppBarAndTheRowsSitOnARoundedSheet() {
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        int teal = ContextCompat.getColor(activity, R.color.app_bar);
+        View band = activity.findViewById(R.id.band);
+        // The band belongs to the app bar, so it stays when the toolbar scrolls away.
+        assertSame(activity.findViewById(R.id.appbar), band.getParent());
+        assertEquals(activity.getResources().getDimensionPixelSize(R.dimen.inbox_band_height), band.getHeight());
+        assertEquals(teal, colorOf(band));
+        // The sheet's corners show what's behind them: the same teal.
+        assertEquals(teal, colorOf(activity.findViewById(R.id.coordinator)));
+
+        View sheet = activity.findViewById(R.id.sheet);
+        assertTrue(sheet.getClipToOutline());
+        GradientDrawable shape = (GradientDrawable) sheet.getBackground();
+        assertEquals(ContextCompat.getColor(activity, R.color.inbox_row), shape.getColor().getDefaultColor());
+        float corner = activity.getResources().getDimension(R.dimen.inbox_sheet_corner);
+        // Top left, top right, bottom right and bottom left, each as an x and y radius.
+        float[] radii = shape.getCornerRadii();
+        for (int i = 0; i < 4; i++) {
+            assertEquals(corner, radii[i], 0f);
+            assertEquals(0f, radii[i + 4], 0f);
+        }
+        assertSame(sheet, activity.findViewById(R.id.list).getParent());
+
+        // The day headers are written on the sheet in the teal's text colour, with no band of their own.
+        View header = activity.getLayoutInflater().inflate(R.layout.section, null);
+        assertNull(header.getBackground());
+        assertEquals(ContextCompat.getColor(activity, R.color.inbox_header_text),
+                ((TextView) header.findViewById(R.id.section_text)).getCurrentTextColor());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void selectingAConversationGivesTheBandTheSelectionBarsColour() {
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        View band = activity.findViewById(R.id.band);
+        View coordinator = activity.findViewById(R.id.coordinator);
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        com.xlythe.textmanager.text.Thread thread = TestThreads.of(42, latest);
+
+        activity.onItemLongClicked(thread);
+        int selectionBar = ContextCompat.getColor(activity, R.color.scheme_surface_container);
+        assertEquals(selectionBar, colorOf(band));
+        assertEquals(selectionBar, colorOf(coordinator));
+
+        // Deselecting the only conversation closes the selection bar and brings the teal back.
+        activity.onItemLongClicked(thread);
+        int teal = ContextCompat.getColor(activity, R.color.app_bar);
+        assertEquals(teal, colorOf(band));
+        assertEquals(teal, colorOf(coordinator));
         controller.pause().stop().destroy();
     }
 

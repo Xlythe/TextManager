@@ -3,8 +3,10 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/coordinator"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/inbox_band"
     tools:context=".MainActivity">
 
     <!-- The bar lifts, casting a shadow, while the list is scrolled away from its top, so rows and
@@ -30,6 +32,14 @@
             android:layout_height="?attr/actionBarSize"
             android:background="@color/app_bar"
             app:popupTheme="@style/AppTheme.PopupOverlay" />
+
+        <!-- The teal runs on below the toolbar, and stays when the toolbar scrolls away. The rows'
+             sheet starts under it, so a lifted bar casts its shadow where the rows go under. -->
+        <View
+            android:id="@+id/band"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/inbox_band_height"
+            android:background="@color/inbox_band" />
 
     </com.google.android.material.appbar.AppBarLayout>
 

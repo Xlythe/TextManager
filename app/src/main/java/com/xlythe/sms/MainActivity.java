@@ -14,6 +14,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 
+import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
@@ -139,6 +140,9 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
         mToolbar = findViewById(R.id.toolbar);
         setSupportActionBar(mToolbar);
         ((AppBarLayout) findViewById(R.id.appbar)).addOnOffsetChangedListener((appBarLayout, verticalOffset) -> mActionBarCollapsed = verticalOffset < 0);
+
+        // The rows scroll up under the sheet's rounded top, not past it.
+        findViewById(R.id.sheet).setClipToOutline(true);
 
         mRecyclerView = findViewById(R.id.list);
         mEmptyState = findViewById(R.id.empty_state);
@@ -386,12 +390,23 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
         }
     }
 
+    /**
+     * Colours the band under the app bar, and the corners of the sheet beside it, to match the bar
+     * above: the teal, or the selection bar's surface while conversations are selected.
+     */
+    private void setBandColor(@ColorRes int color) {
+        int band = ContextCompat.getColor(this, color);
+        findViewById(R.id.band).setBackgroundColor(band);
+        findViewById(R.id.coordinator).setBackgroundColor(band);
+    }
+
     private class ActionModeCallback implements ActionMode.Callback {
 
         @Override
         public boolean onCreateActionMode(ActionMode mode, Menu menu) {
             mode.getMenuInflater().inflate(R.menu.selected_menu, menu);
             SystemBars.setActionModeShowing(getWindow(), true);
+            setBandColor(R.color.scheme_surface_container);
             return true;
         }
 
@@ -426,6 +441,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
             mAdapter.clearSelection();
             mActionMode = null;
             SystemBars.setActionModeShowing(getWindow(), false);
+            setBandColor(R.color.inbox_band);
             AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
             params.setScrollFlags(TOOLBAR_SCROLL_FLAGS);
             mToolbar.setLayoutParams(params);
