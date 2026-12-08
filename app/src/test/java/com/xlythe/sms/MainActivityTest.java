@@ -25,6 +25,7 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
@@ -36,6 +37,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.sms.adapter.ThreadAdapter;
 import com.xlythe.textmanager.text.TestThreads;
@@ -340,6 +342,44 @@ public class MainActivityTest {
     }
 
     @Test
+    public void theAppBarLiftsWhileTheListIsScrolledAndLiesFlatAtTheTop() {
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        AppBarLayout appBar = activity.findViewById(R.id.appbar);
+        RecyclerView list = activity.findViewById(R.id.list);
+        // The provider here has no conversations, so plain rows stand in for them, shown as the list
+        // shows once it has some. The bar follows the list's scrolling, whatever its rows are.
+        while (list.getItemDecorationCount() > 0) {
+            list.removeItemDecorationAt(0);
+        }
+        list.setAdapter(new PlainRows(60));
+        activity.findViewById(R.id.empty_state).setVisibility(View.GONE);
+        list.setVisibility(View.VISIBLE);
+        ShadowLooper.idleMainLooper();
+        assertFalse(appBar.isLifted());
+
+        // Rows scroll up under the bar.
+        drag(list, -list.getHeight() / 2);
+        assertTrue(list.canScrollVertically(-1));
+        assertTrue(appBar.isLifted());
+
+        // A conversation changing lays the screen out again, which must not drop the shadow.
+        list.getAdapter().notifyItemChanged(0);
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+        assertTrue(list.canScrollVertically(-1));
+        assertTrue(appBar.isLifted());
+
+        // Back at the top, the bar lies flat again, and stays flat through the same change.
+        drag(list, list.getHeight() * 3);
+        assertFalse(list.canScrollVertically(-1));
+        assertFalse(appBar.isLifted());
+        list.getAdapter().notifyItemChanged(0);
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+        assertFalse(appBar.isLifted());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
     @Config(minSdk = 30)
     public void theLastConversationScrollsAboveTheBubblePrompt() {
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
@@ -388,6 +428,30 @@ public class MainActivityTest {
         return null;
     }
 
+    /**
+     * Drags a finger down the view by {@code dy} (up when negative), then holds it still before
+     * lifting it, so the list stops where the finger does rather than flinging on.
+     */
+    private static void drag(View view, int dy) {
+        float x = view.getWidth() / 2f;
+        float y = dy < 0 ? view.getHeight() * 0.9f : view.getHeight() * 0.1f;
+        long start = SystemClock.uptimeMillis();
+        long time = start;
+        int steps = 20;
+        view.dispatchTouchEvent(MotionEvent.obtain(start, time, MotionEvent.ACTION_DOWN, x, y, 0));
+        for (int i = 1; i <= steps; i++) {
+            time += 16;
+            view.dispatchTouchEvent(MotionEvent.obtain(start, time, MotionEvent.ACTION_MOVE, x, y + (float) dy * i / steps, 0));
+        }
+        for (int i = 0; i < 10; i++) {
+            time += 50;
+            view.dispatchTouchEvent(MotionEvent.obtain(start, time, MotionEvent.ACTION_MOVE, x, y + dy, 0));
+        }
+        view.dispatchTouchEvent(MotionEvent.obtain(start, time, MotionEvent.ACTION_UP, x, y + dy, 0));
+        // Long enough for the bar to finish snapping.
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+    }
+
     /** Drags a finger sideways across the view by the given distance, a positive one to the right, and lets go. */
     private static void swipe(View view, float distance) {
         ViewGroup parent = (ViewGroup) view.getParent();
@@ -428,6 +492,33 @@ public class MainActivityTest {
 
     private static ViewGroup.MarginLayoutParams margins(View view) {
         return (ViewGroup.MarginLayoutParams) view.getLayoutParams();
+    }
+
+    /** Rows of plain text, as many as asked for, each a fixed height. */
+    private static final class PlainRows extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        // How many rows the list holds.
+        private final int count;
+
+        PlainRows(int count) {
+            this.count = count;
+        }
+
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            TextView row = new TextView(parent.getContext());
+            row.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 72));
+            return new RecyclerView.ViewHolder(row) {};
+        }
+
+        @Override
+        public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            ((TextView) holder.itemView).setText("Row " + position);
+        }
+
+        @Override
+        public int getItemCount() {
+            return count;
+        }
     }
 
     /** A telephony provider without any conversations. */

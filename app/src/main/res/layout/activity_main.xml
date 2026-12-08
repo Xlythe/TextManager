@@ -7,12 +7,17 @@
     android:layout_height="match_parent"
     tools:context=".MainActivity">
 
+    <!-- The bar lifts, casting a shadow, while the list is scrolled away from its top, so rows and
+         their headers pass beneath it rather than looking cut off. It watches the list itself: the
+         layout around the list never scrolls. -->
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/appbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:fitsSystemWindows="true"
         android:theme="@style/AppTheme.AppBarOverlay"
+        app:liftOnScroll="true"
+        app:liftOnScrollTargetViewId="@id/list"
         app:statusBarForeground="?attr/colorPrimaryDark">
 
         <androidx.appcompat.widget.Toolbar
