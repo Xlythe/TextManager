@@ -168,7 +168,12 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
             }
 
             @Override
-            public void afterTextChanged(Editable s) {}
+            public void afterTextChanged(Editable s) {
+                // The conversation is unknown only until onCreate has found it.
+                if (mThread != null) {
+                    Drafts.put(MessageActivity.this, mThread.getId(), s);
+                }
+            }
         });
 
         mEditText.setOnFragmentHiddenListener(this::clearAttachmentSelection);
@@ -246,6 +251,11 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
                 } else {
                     mEditText.setText(text.getBody());
                 }
+            }
+            // Android can end the app without saving its state, so the draft is kept on its own.
+            if (mEditText.length() == 0) {
+                mEditText.setText(Drafts.get(this, mThread.getId()));
+                mEditText.setSelection(mEditText.length());
             }
         }
     }
