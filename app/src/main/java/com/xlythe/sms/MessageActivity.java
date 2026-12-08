@@ -92,6 +92,11 @@ public class MessageActivity extends AppCompatActivity
     private AppBarLayout mAppbar;
     private SwapEditText mEditText;
     private ImageView mSendButton;
+    /**
+     * True while the attachment row is hidden for the sticker manager's pack row. Kept here
+     * because the row reports itself visible until its exit finishes.
+     */
+    private boolean mAttachmentRowHidden;
     private Thread mThread;
     private TextManager mManager;
     private RecyclerView mRecyclerView;
@@ -339,12 +344,17 @@ public class MessageActivity extends AppCompatActivity
     @MainThread
     @Override
     public void setAttachmentRowHidden(boolean hidden) {
+        if (mAttachmentRowHidden == hidden) return;
+        mAttachmentRowHidden = hidden;
         View row = findViewById(R.id.attachments);
-        if ((row.getVisibility() == View.GONE) == hidden) return;
+        ViewGroup composer = findViewById(R.id.text_composer);
+        // A swap still running, such as a panel that gave up as it opened, would put its own end
+        // state back when it finished.
+        TransitionManager.endTransitions(composer);
         if (ViewCompat.isLaidOut(row)) {
             // The row leaves to the start as the pack row arrives from the end, and the field moves
             // with it.
-            TransitionManager.beginDelayedTransition((ViewGroup) findViewById(R.id.text_composer), new TransitionSet()
+            TransitionManager.beginDelayedTransition(composer, new TransitionSet()
                     .addTransition(new Slide(Gravity.START).addTarget(row))
                     .addTransition(new Fade().addTarget(row))
                     .addTransition(new ChangeBounds())
