@@ -42,8 +42,10 @@
             android:layout_height="wrap_content"
             android:textAlignment="viewStart"/>
         <!-- Attachments line up from the start and Send sits alone at the end, so it reads as the
-             way to submit what's written. -->
+             way to submit what's written. The sticker manager's pack row takes this row's place
+             while its panel shows. -->
         <LinearLayout
+            android:id="@+id/attachments"
             android:gravity="bottom"
             android:layout_weight="1"
             android:layout_width="match_parent"
