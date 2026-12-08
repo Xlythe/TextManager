@@ -41,17 +41,26 @@
     <color name="on_app_bar">@color/scheme_on_primary</color>
     <!-- The status bar above the app bar: the brand's darker teal. -->
     <color name="status_bar">#00897B</color>
-    <!-- Behind the inbox's rows, the rows themselves, and a selected row. -->
+    <!-- Behind a list's rows, the rows themselves, and a selected row. -->
     <color name="list_background">@color/scheme_surface_container</color>
     <color name="list_row">@color/scheme_surface_container_lowest</color>
     <color name="list_row_selected">@color/scheme_secondary_container</color>
+    <!-- The inbox carries the brand: the app bar's teal runs on in a band under it, and the rows sit
+         on a sheet over the band, tinted with the same teal. Each tint is the brand teal, #009688,
+         laid over the row colour, as Material 3 tints a raised surface with its primary, so the inbox
+         adds no colour of its own. The sheet is the teal at 8%, the lines between its rows 16%. -->
+    <color name="inbox_band">@color/app_bar</color>
+    <color name="inbox_row">#EBF7F5</color>
+    <color name="inbox_divider">#D6EEEC</color>
+    <!-- The day each run of conversations starts, written on the sheet. -->
+    <color name="inbox_header_text">@color/scheme_on_primary_container</color>
     <!-- The row the user writes in, under a conversation. -->
     <color name="composer">@color/scheme_surface_container</color>
     <!-- A message the user sent; received messages take the conversation's colour. -->
     <color name="sent_bubble">@color/scheme_surface_container_high</color>
     <!-- Behind the gesture handle, over the inbox's rows: the rows' colour at 90%, the veil the
          system puts behind three-button navigation. -->
-    <color name="navigation_bar_scrim">#E6FFFFFF</color>
+    <color name="navigation_bar_scrim">#E6EBF7F5</color>
 
     <!-- The names the layouts and code have always used, now drawn from the scheme. -->
     <color name="colorPrimary">@color/scheme_primary</color>

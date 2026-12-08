@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Between the inbox's rows: a line of the background they sit on. -->
+<!-- Between the inbox's rows: a line of the sheet's stronger teal tint. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/list_background" />
+    <solid android:color="@color/inbox_divider" />
     <size android:height="1dp" />
 </shape>

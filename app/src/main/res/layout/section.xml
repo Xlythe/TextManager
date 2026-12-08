@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:background="@color/list_background"
     android:layout_height="44dp">
 
     <TextView
@@ -14,7 +13,7 @@
         android:paddingEnd="16dp"
         android:singleLine="true"
         android:textSize="14sp"
-        android:textColor="@color/secondaryText"
+        android:textColor="@color/inbox_header_text"
         android:fontFamily="sans-serif-medium"/>
 
 </FrameLayout>

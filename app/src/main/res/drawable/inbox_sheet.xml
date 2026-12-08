@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sheet the inbox's rows sit on, rounded where it meets the teal band above it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/inbox_row" />
+    <corners
+        android:topLeftRadius="@dimen/inbox_sheet_corner"
+        android:topRightRadius="@dimen/inbox_sheet_corner" />
+</shape>

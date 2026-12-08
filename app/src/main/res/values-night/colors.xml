@@ -38,5 +38,8 @@
     <!-- Rows sit a step above the background, as the dark theme raises things by lightening them. -->
     <color name="list_background">@color/scheme_surface</color>
     <color name="list_row">@color/scheme_surface_container</color>
-    <color name="navigation_bar_scrim">#E61A211F</color>
+    <!-- The inbox's sheet and the lines on it: the brand teal at 8% and 16% over the dark rows. -->
+    <color name="inbox_row">#182A27</color>
+    <color name="inbox_divider">#163430</color>
+    <color name="navigation_bar_scrim">#E6182A27</color>
 </resources>

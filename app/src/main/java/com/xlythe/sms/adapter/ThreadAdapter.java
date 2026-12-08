@@ -225,7 +225,7 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
 
             profile.setActivated(isSelected);
             card.setBackgroundColor(ContextCompat.getColor(getContext(),
-                    isSelected ? R.color.list_row_selected : R.color.list_row));
+                    isSelected ? R.color.list_row_selected : R.color.inbox_row));
         }
 
         @Override
