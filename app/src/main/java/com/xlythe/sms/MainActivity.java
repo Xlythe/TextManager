@@ -330,6 +330,9 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
             if (item.getItemId() == R.id.menu_remove) {
                 Set<Thread> threads = mAdapter.getSelectedItems();
                 mManager.delete(threads.toArray(new Thread[0]));
+                for (Thread thread : threads) {
+                    Drafts.remove(MainActivity.this, thread.getId());
+                }
                 mAdapter.clearSelection();
                 mode.finish();
                 return true;
