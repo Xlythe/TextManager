@@ -21,6 +21,9 @@ import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -133,6 +136,44 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
 
         mFab = findViewById(R.id.fab);
         mFab.setOnClickListener(v -> startActivity(new Intent(this, ComposeActivity.class)));
+
+        // From Android 15 the window reaches under the system bars. The app bar pads itself for the
+        // status bar; the toolbar's sides, the list and the button keep clear of the rest.
+        padForSystemBars(mToolbar, false);
+        padForSystemBars(mRecyclerView, true);
+        ViewGroup.MarginLayoutParams fab = (ViewGroup.MarginLayoutParams) mFab.getLayoutParams();
+        int fabLeft = fab.leftMargin;
+        int fabRight = fab.rightMargin;
+        ViewCompat.setOnApplyWindowInsetsListener(mFab, (v, insets) -> {
+            Insets bars = systemBars(insets);
+            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+            params.setMargins(fabLeft + bars.left, params.topMargin, fabRight + bars.right, params.bottomMargin);
+            v.setLayoutParams(params);
+            return insets;
+        });
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.navigation_bar_space), (v, insets) -> {
+            ViewGroup.LayoutParams params = v.getLayoutParams();
+            params.height = systemBars(insets).bottom;
+            v.setLayoutParams(params);
+            return insets;
+        });
+    }
+
+    /** The system bars and display cutout the window reaches under, on each side. */
+    private static Insets systemBars(WindowInsetsCompat insets) {
+        return insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+    }
+
+    /** Adds the system bars on the view's sides, and below it if asked, to the padding it has now. */
+    private static void padForSystemBars(View view, boolean bottom) {
+        int left = view.getPaddingLeft();
+        int right = view.getPaddingRight();
+        int below = view.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(view, (v, insets) -> {
+            Insets bars = systemBars(insets);
+            v.setPadding(left + bars.left, v.getPaddingTop(), right + bars.right, bottom ? below + bars.bottom : below);
+            return insets;
+        });
     }
 
     @SuppressLint("NewApi")
