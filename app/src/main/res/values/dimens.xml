@@ -4,6 +4,10 @@
 
     <dimen name="keyboard_height">263.3333dp</dimen>
 
+    <!-- A short window's conversation bar, and its one-row composer. -->
+    <dimen name="compact_toolbar_height">48dp</dimen>
+    <dimen name="compact_composer_height">52dp</dimen>
+
     <dimen name="message_profile_dimen">40dp</dimen>
     <dimen name="message_attachment_dimen">133dp</dimen>
     <dimen name="message_attachment_radius">8dp</dimen>

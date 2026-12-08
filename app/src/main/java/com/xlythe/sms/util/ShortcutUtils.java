@@ -2,8 +2,6 @@ package com.xlythe.sms.util;
 
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 
 import androidx.annotation.RequiresApi;
 import androidx.core.app.Person;
@@ -13,7 +11,7 @@ import androidx.core.graphics.drawable.IconCompat;
 
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
-import com.xlythe.sms.drawable.ProfileDrawable;
+import com.xlythe.sms.drawable.AdaptiveProfileIcon;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.Text;
@@ -61,15 +59,12 @@ public class ShortcutUtils {
     return people.toArray(new Person[0]);
   }
 
-  @RequiresApi(23)
+  /**
+   * An adaptive icon, which the launcher, bubbles and the share sheet mask to their own shape. A plain
+   * bitmap would be drawn shrunk onto a white plate.
+   */
   private static IconCompat getIcon(Context context, Set<Contact> contacts) {
-    ProfileDrawable drawable = new ProfileDrawable(context, contacts);
-
-    Bitmap bitmap = Bitmap.createBitmap(drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight(), Bitmap.Config.ARGB_8888);
-    Canvas canvas = new Canvas(bitmap);
-    drawable.draw(canvas);
-
-    return IconCompat.createWithBitmap(bitmap);
+    return IconCompat.createWithAdaptiveBitmap(AdaptiveProfileIcon.create(context, contacts));
   }
 
   /**

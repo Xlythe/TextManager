@@ -5,6 +5,11 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.util.AttributeSet;
 import android.view.View;
+
+import androidx.core.content.ContextCompat;
+
+import com.xlythe.sms.R;
+
 import java.util.Arrays;
 
 /** A rolling trace of the microphone's measured peak amplitude. */
@@ -14,7 +19,7 @@ public final class VoiceWaveform extends View {
 
     public VoiceWaveform(Context context, AttributeSet attrs) {
         super(context, attrs);
-        ink.setColor(0xff43887e);
+        ink.setColor(ContextCompat.getColor(context, R.color.scheme_primary));
         ink.setStrokeCap(Paint.Cap.ROUND);
     }
 

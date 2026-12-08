@@ -3,18 +3,32 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:divider="@drawable/divider_compose"
-    android:showDividers="middle">
-    <com.xlythe.sms.view.ContactEditText
-        android:id="@+id/field"
-        android:transitionName="edit_text"
-        android:imeOptions="actionDone|flagNoExtractUi"
-        style="@style/Compose.To">
-        <requestFocus/>
-    </com.xlythe.sms.view.ContactEditText>
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/list"
+    android:layout_height="match_parent">
+    <!-- As tall as the status bar, set in ContactSearchActivity, and coloured as the bar is before
+         Android 15. -->
+    <View
+        android:id="@+id/status_bar_space"
+        android:background="?attr/colorPrimaryDark"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="0dp" />
+    <LinearLayout
+        android:orientation="vertical"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="@drawable/divider_compose"
+        android:showDividers="middle">
+        <com.xlythe.sms.view.ContactEditText
+            android:id="@+id/field"
+            android:transitionName="edit_text"
+            android:imeOptions="actionDone|flagNoExtractUi"
+            style="@style/Compose.To">
+            <requestFocus/>
+        </com.xlythe.sms.view.ContactEditText>
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/list"
+            android:clipToPadding="false"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </LinearLayout>
 </LinearLayout>

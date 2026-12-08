@@ -50,11 +50,11 @@ public final class VoiceNoteButton extends AppCompatButton {
         if (playing && inThread) label = R.string.voice_pause;
         setContentDescription(getContext().getString(label));
         setAllCaps(false);
-        setTextColor(0xff164e46);
+        setTextColor(ContextCompat.getColor(getContext(), R.color.titleText));
         setBackgroundResource(inThread ? R.drawable.voice_control : R.drawable.voice_quiet);
         Drawable icon = ContextCompat.getDrawable(getContext(),
                 playing ? (inThread ? R.drawable.voice_pause : R.drawable.voice_stop) : R.drawable.voice_play).mutate();
-        icon.setTint(inThread ? android.graphics.Color.WHITE : 0xff00695c);
+        icon.setTint(ContextCompat.getColor(getContext(), inThread ? R.color.scheme_on_primary : R.color.scheme_primary));
         if (inThread || getId() == R.id.voice_preview) {
             setText(null);
             setForeground(icon);

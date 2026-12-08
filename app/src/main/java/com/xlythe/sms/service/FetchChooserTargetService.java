@@ -2,18 +2,22 @@ package com.xlythe.sms.service;
 
 import android.annotation.TargetApi;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.drawable.Icon;
+import android.os.Build;
 import android.os.Bundle;
 import android.service.chooser.ChooserTarget;
 import android.service.chooser.ChooserTargetService;
 import android.util.Log;
 
+import androidx.annotation.VisibleForTesting;
+
 import com.xlythe.sms.MessageActivity;
+import com.xlythe.sms.drawable.AdaptiveProfileIcon;
 import com.xlythe.sms.drawable.ProfileDrawable;
+import com.xlythe.sms.util.BitmapUtils;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.Thread;
@@ -70,13 +74,19 @@ public class FetchChooserTargetService extends ChooserTargetService {
     }
 
     private Icon getIcon(Thread thread) {
-        ProfileDrawable drawable = new ProfileDrawable(this, mManager.getMembersExceptMe(thread.getLatestMessage()).get());
+        return getIcon(this, mManager.getMembersExceptMe(thread.getLatestMessage()).get());
+    }
 
-        Bitmap bitmap = Bitmap.createBitmap(drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight(), Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        drawable.draw(canvas);
-
-        return Icon.createWithBitmap(bitmap);
+    /**
+     * From Android 8 the share sheet masks an adaptive icon to its own shape and draws any other
+     * bitmap shrunk onto a white plate. Before that it draws the icon as it is, so it stays round.
+     */
+    @VisibleForTesting
+    static Icon getIcon(Context context, Set<Contact> contacts) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            return Icon.createWithAdaptiveBitmap(AdaptiveProfileIcon.create(context, contacts));
+        }
+        return Icon.createWithBitmap(BitmapUtils.toBitmap(new ProfileDrawable(context, contacts)));
     }
 
     private List<Thread> getRecentThreads() {

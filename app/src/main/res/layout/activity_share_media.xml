@@ -8,18 +8,21 @@
     <com.google.android.material.appbar.AppBarLayout
         android:layout_height="wrap_content"
         android:layout_width="match_parent"
-        android:theme="@style/AppTheme.AppBarOverlay">
+        android:fitsSystemWindows="true"
+        android:theme="@style/AppTheme.AppBarOverlay"
+        app:statusBarForeground="?attr/colorPrimaryDark">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            android:background="?attr/colorPrimary"
+            android:background="@color/app_bar"
             app:popupTheme="@style/AppTheme.PopupOverlay" />
 
     </com.google.android.material.appbar.AppBarLayout>
 
     <LinearLayout
+        android:id="@+id/share_header"
         android:background="@drawable/border"
         android:orientation="horizontal"
         android:layout_width="match_parent"
@@ -47,7 +50,7 @@
             android:layout_marginStart="12dp"
             android:layout_marginBottom="12dp"
             android:textSize="16sp"
-            android:textColorHint="#757575"
+            android:textColorHint="@color/secondaryText"
             android:layout_weight="1"
             android:layout_width="0dp"
             android:layout_height="80dp" />
@@ -62,6 +65,7 @@
         android:layout_height="0dp"/>
 
     <LinearLayout
+        android:id="@+id/send_bar"
         android:background="@drawable/border"
         android:orientation="horizontal"
         android:layout_width="match_parent"

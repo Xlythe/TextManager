@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Where SystemBars keeps a view's bottom padding for the navigation bar, and the room it adds
+         below that for something drawn over the view's bottom edge. -->
+    <item name="system_bars_padding_bottom" type="id" />
+    <item name="system_bars_overlap" type="id" />
+</resources>

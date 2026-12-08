@@ -11,6 +11,7 @@ import android.widget.ImageView;
 import com.bumptech.glide.Glide;
 import com.xlythe.sms.adapter.ContactIconAdapter;
 import com.xlythe.sms.adapter.ShareMediaAdapter;
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.TextManager;
@@ -48,6 +49,12 @@ public class ShareMediaActivity extends AppCompatActivity {
 
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
+        // The app bar pads itself for the status bar; the rows below keep clear of the other bars, and
+        // the send button of the navigation bar.
+        SystemBars.pad(toolbar, false);
+        SystemBars.pad(findViewById(R.id.share_header), false);
+        SystemBars.pad(findViewById(R.id.list), false);
+        SystemBars.pad(findViewById(R.id.send_bar), true);
 
         mManager = TextManager.getInstance(getBaseContext());
 

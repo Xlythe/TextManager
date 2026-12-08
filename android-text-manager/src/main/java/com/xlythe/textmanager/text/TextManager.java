@@ -812,7 +812,11 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     }
 
     public Contact.ContactCursor getContactCursor(String partialName, Contact.Sort sortOrder) {
-        Uri uri = ContactsContract.Contacts.CONTENT_FILTER_URI.buildUpon().appendPath(partialName).build();
+        // The provider's filter matches nothing for an empty name, so an empty name lists every
+        // contact with a number.
+        Uri uri = partialName == null || partialName.trim().isEmpty()
+                ? ContactsContract.Contacts.CONTENT_URI
+                : ContactsContract.Contacts.CONTENT_FILTER_URI.buildUpon().appendPath(partialName).build();
         return queryContacts(uri, ContactsContract.Contacts.HAS_PHONE_NUMBER + "=1", sortOrder);
     }
 
@@ -931,7 +935,10 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
             return null;
         }
         try {
-            if (Build.VERSION.SDK_INT >= 33) {
+            // SubscriptionManager answers only with READ_PHONE_NUMBERS. The SIM's line 1 also answers to
+            // READ_SMS, which the default SMS app holds when the user has denied the phone numbers.
+            if (Build.VERSION.SDK_INT >= 33
+                    && TelephonyPermissions.has(mContext, Manifest.permission.READ_PHONE_NUMBERS)) {
                 SubscriptionManager subscriptionManager =
                         (SubscriptionManager) mContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
                 if (subscriptionManager != null) {

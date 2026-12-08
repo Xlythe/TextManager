@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
 
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.ContactEditText;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.TextManager;
@@ -43,6 +44,10 @@ public class ComposeActivity extends AppCompatActivity {
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        // The app bar pads itself for the status bar; the toolbar's sides and the fields keep clear of
+        // the other bars.
+        SystemBars.pad(toolbar, false);
+        SystemBars.pad(findViewById(R.id.compose_fields), true);
 
         mManager = TextManager.getInstance(getBaseContext());
 
@@ -55,20 +60,13 @@ public class ComposeActivity extends AppCompatActivity {
         mContacts = findViewById(R.id.contacts);
         mMessage = findViewById(R.id.message);
 
+        // A tap on the field opens the search: the first tap focuses it, later ones click it. The
+        // window also focuses the field itself while it is first laid out (before Android 9, or
+        // without touch), and the search waits for the user, who acts only once the window has focus.
         mContacts.setOnClickListener(v -> startContactSearch());
-        mContacts.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            private boolean initialRun;
-
-            @Override
-            public void onFocusChange(View v, boolean hasFocus) {
-                if (!initialRun) {
-                    initialRun = true;
-                    return;
-                }
-
-                if (hasFocus) {
-                    startContactSearch();
-                }
+        mContacts.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus && v.hasWindowFocus()) {
+                startContactSearch();
             }
         });
 

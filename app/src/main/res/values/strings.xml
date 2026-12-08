@@ -23,13 +23,25 @@
     <string name="compose_hint">To</string>
     <string name="compose_msg_hint">Message</string>
     <string name="compose_msg_hint_long">Type a message</string>
+    <!-- The + that swaps the field for the attachments in a short window, and back. -->
+    <string name="attach">Attach</string>
+    <string name="attach_close">Back to the message</string>
 
     <string name="message_pending">Sending</string>
-    <string name="message_failed_to_send">Failed to send</string>
+    <string name="message_failed_to_send">Not sent. Tap to retry</string>
     <string name="message_failed_to_receive">Failed to download</string>
     <string name="message_tap_to_retry">Tap to retry</string>
 
     <string name="message_text_copied">Text Copied</string>
+
+    <!-- Conversation details: each person's row, and the shared photos below them. -->
+    <string name="info_block">Block</string>
+    <string name="info_unblock">Unblock</string>
+    <string name="info_block_description">Block %1$s</string>
+    <string name="info_unblock_description">Unblock %1$s</string>
+    <!-- A saved number, then the kind of number it is, such as Mobile. -->
+    <string name="info_number_type">%1$s · %2$s</string>
+    <string name="info_attachments">Attachments</string>
 
     <string name="msg_not_set_as_default">Fetch is not the default SMS app</string>
     <string name="btn_change">Change</string>

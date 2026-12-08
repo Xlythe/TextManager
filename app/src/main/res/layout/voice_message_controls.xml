@@ -16,10 +16,10 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical">
             <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:text="@string/voice_note" android:textSize="13sp" android:textColor="#164E46"
+                android:text="@string/voice_note" android:textSize="13sp" android:textColor="@color/scheme_on_secondary_container"
                 android:fontFamily="sans-serif-medium" />
             <TextView android:id="@+id/voice_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textSize="12sp" android:textColor="#164E46" android:fontFeatureSettings="tnum" />
+                android:textSize="12sp" android:textColor="@color/scheme_on_secondary_container" android:fontFeatureSettings="tnum" />
         </LinearLayout>
 
         <com.xlythe.sms.voice.VoiceTimeline android:id="@+id/voice_timeline" android:layout_width="match_parent"

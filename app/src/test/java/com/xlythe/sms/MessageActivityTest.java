@@ -1,5 +1,6 @@
 package com.xlythe.sms;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -11,9 +12,21 @@ import android.content.Intent;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Telephony;
+import android.view.View;
 
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+
+import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
@@ -34,9 +47,13 @@ import org.robolectric.shadows.ShadowLooper;
 import java.util.ArrayList;
 import java.util.List;
 
+// A tall window, which has the field above the attachments and a bar that scrolls with the list.
 @RunWith(RobolectricTestRunner.class)
-@Config(shadows = {ShadowTextManager.class})
+@Config(shadows = {ShadowTextManager.class}, qualifiers = "w411dp-h891dp")
 public class MessageActivityTest {
+    // The status bar's height, in pixels.
+    private static final int STATUS_BAR = 63;
+
     // The application the activity runs in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
 
@@ -54,6 +71,93 @@ public class MessageActivityTest {
             provider.attachInfo(context, info);
             ShadowContentResolver.registerProviderInternal(authority, provider);
         }
+    }
+
+    @Test
+    public void aPanelOpenAsTheScreenRotatesIsOpenAfter() {
+        // A rotation or a fold recreates the conversation.
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        controller.get().findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(composer(controller).getFragmentVisibility());
+
+        controller.recreate();
+        ShadowLooper.idleMainLooper();
+
+        assertTrue(composer(controller).getFragmentVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void leavingTheConversationClosesItsPanel() {
+        // Home, the screen going off and switching apps all stop the conversation.
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        controller.get().findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(composer(controller).getFragmentVisibility());
+
+        controller.pause().stop();
+
+        assertFalse(composer(controller).getFragmentVisibility());
+        controller.destroy();
+    }
+
+    @Test
+    public void theBuiltInStickersKeepTheAttachmentRow() {
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+
+        controller.get().findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+
+        assertTrue(composer(controller).getFragmentVisibility());
+        assertEquals(View.VISIBLE, controller.get().findViewById(R.id.attachments).getVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void theKeyboardTakingOverBringsTheAttachmentRowBackWithSend() {
+        // A tap on the field, while the manager's pack row stands in for the attachment row.
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        MessageActivity activity = controller.get();
+        activity.findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+        activity.setAttachmentRowHidden(true);
+        assertEquals(View.GONE, activity.findViewById(R.id.attachments).getVisibility());
+
+        composer(controller).showKeyboard();
+        ShadowLooper.idleMainLooper();
+
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
+        assertTrue(activity.findViewById(R.id.send).isShown());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void closingTheStickersBringsTheAttachmentRowBack() {
+        // The manager's back arrow.
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        MessageActivity activity = controller.get();
+        activity.findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+        activity.setAttachmentRowHidden(true);
+
+        activity.closeStickers();
+        ShadowLooper.idleMainLooper();
+
+        assertFalse(composer(controller).getFragmentVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    /** Opens conversation 42, whose latest message is the only one the test needs. */
+    private Intent openConversation() {
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        return new Intent(context, MessageActivity.class).putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
+    }
+
+    /** The conversation's text field, which opens the attachment panels in the keyboard's place. */
+    private static SwapEditText composer(ActivityController<MessageActivity> controller) {
+        return controller.get().findViewById(R.id.edit_text);
     }
 
     @Test
@@ -81,6 +185,50 @@ public class MessageActivityTest {
         assertTrue(markedRead.isEmpty());
         controller.start().resume();
         assertFalse(markedRead.isEmpty());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30)
+    public void theConversationsColourFillsTheStatusBar() {
+        // From Android 15 the status bar is transparent and the window reaches under it.
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        Intent open = new Intent(context, MessageActivity.class)
+                .putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, open).setup();
+        MessageActivity activity = controller.get();
+
+        CoordinatorLayout root = activity.findViewById(R.id.coordinator);
+        ViewCompat.dispatchApplyWindowInsets(root, new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
+                .build());
+        ShadowLooper.idleMainLooper();
+
+        int[] toolbar = new int[2];
+        activity.findViewById(R.id.toolbar).getLocationInWindow(toolbar);
+        assertEquals(STATUS_BAR, toolbar[1]);
+        assertEquals(ColorUtils.getDarkColor(42), ((ColorDrawable) root.getStatusBarBackground()).getColor());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void selectingAMessageGivesTheStatusBarDarkIconsWhereTheActionBarReachesUnderIt() {
+        // From Android 15 the white selection bar reaches under the transparent status bar; before
+        // that the conversation's colour stays above it.
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        Intent open = new Intent(context, MessageActivity.class)
+                .putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, open).setup();
+        MessageActivity activity = controller.get();
+        WindowInsetsControllerCompat bars =
+                WindowCompat.getInsetsController(activity.getWindow(), activity.getWindow().getDecorView());
+
+        activity.onItemLongClicked(latest);
+        assertEquals(Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM, bars.isAppearanceLightStatusBars());
+
+        // Deselecting the only message closes the selection bar.
+        activity.onItemLongClicked(latest);
+        assertFalse(bars.isAppearanceLightStatusBars());
         controller.pause().stop().destroy();
     }
 

@@ -3,72 +3,90 @@ package com.xlythe.sms.util;
 import android.text.Html;
 import android.text.Spanned;
 
+import androidx.annotation.AnyThread;
+import androidx.annotation.ColorInt;
+
 public class ColorUtils {
+    /**
+     * The conversation's colour, for its received messages, its avatar and its Send button. Each is
+     * a Material colour moved to the brand teal's tone (#009688, HCT tone 55.7), keeping its hue and
+     * as much chroma as that tone allows, so every conversation looks as light as the teal. The
+     * tone also keeps each one 3:1 or more against the light and dark surfaces alike.
+     */
+    @AnyThread
+    @ColorInt
     public static int getColor(long threadId) {
         int num = (int) (threadId % 13);
         switch (num) {
             case 0:
-                return 0xffdb4437;
+                return 0xffeb4f41; // Red
             case 1:
-                return 0xffe91e63;
+                return 0xfffa2f6f; // Pink
             case 2:
-                return 0xff9c27b0;
+                return 0xffc854da; // Purple
             case 3:
-                return 0xff673ab7;
+                return 0xff986deb; // Deep purple
             case 4:
-                return 0xff3f51b5;
+                return 0xff6c7ee4; // Indigo
             case 5:
-                return 0xff039be5;
+                return 0xff008dd1; // Light blue
             case 6:
-                return 0xff4285f4;
+                return 0xff3f83f2; // Blue
             case 7:
-                return 0xff0097a7;
+                return 0xff0093a3; // Cyan
             case 8:
-                return 0xff009688;
+                return 0xff009688; // Teal, the brand's own
             case 9:
-                return 0xff0f9d58;
+                return 0xff039955; // Green
             case 10:
-                return 0xff689f38;
+                return 0xff5d942e; // Light green
             case 11:
-                return 0xffef6c00;
+                return 0xffda6200; // Orange
             case 12:
-                return 0xffff5722;
+                return 0xffef4c16; // Deep orange
             default:
-                return 0xff757575;
+                return 0xff858585; // Grey
         }
     }
 
+    /**
+     * The conversation's status bar colour: its darker Material shade moved to the tone of the brand's
+     * status bar (#00897B, HCT tone 51.1) in the same way, so it sits above the conversation as the
+     * brand's sits above the inbox.
+     */
+    @AnyThread
+    @ColorInt
     public static int getDarkColor(long threadId) {
         int num = (int) (threadId % 13);
         switch (num) {
             case 0:
-                return 0xffaf362c;
+                return 0xffd04e42; // Red
             case 1:
-                return 0xffc2185b;
+                return 0xffdf3470; // Pink
             case 2:
-                return 0xff7c1f8c;
+                return 0xffb153bf; // Purple
             case 3:
-                return 0xff512da8;
+                return 0xff8464de; // Deep purple
             case 4:
-                return 0xff303f9f;
+                return 0xff6372d3; // Indigo
             case 5:
-                return 0xff0277bd;
+                return 0xff1a7fc5; // Light blue
             case 6:
-                return 0xff346ac3;
+                return 0xff4478d2; // Blue
             case 7:
-                return 0xff00838f;
+                return 0xff0c8692; // Cyan
             case 8:
-                return 0xff00796b;
+                return 0xff00897b; // Teal, the brand's status bar
             case 9:
-                return 0xff0c7d46;
+                return 0xff248b52; // Green
             case 10:
-                return 0xff558b2f;
+                return 0xff51872c; // Light green
             case 11:
-                return 0xffe65100;
+                return 0xffd64b00; // Orange
             case 12:
-                return 0xffe64a19;
+                return 0xffdc4311; // Deep orange
             default:
-                return 0xff424242;
+                return 0xff7a7a7a; // Grey
         }
     }
 

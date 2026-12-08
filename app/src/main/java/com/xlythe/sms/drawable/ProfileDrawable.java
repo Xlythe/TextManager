@@ -15,13 +15,11 @@ import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.provider.MediaStore;
 import android.util.Log;
-import android.util.LruCache;
 import android.util.TypedValue;
 
 import com.xlythe.sms.R;
-import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.sms.util.ContactColors;
 import com.xlythe.textmanager.text.Contact;
-import com.xlythe.textmanager.text.Receive;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -32,8 +30,6 @@ public class ProfileDrawable extends Drawable {
     private static final String TAG = ProfileDrawable.class.getSimpleName();
     private static final int DRAWABLE_SIZE_DP = 40;
     private static final int FONT_SIZE_SP = 24;
-
-    private static final LruCache<Contact, Integer> COLOR_CACHE = new LruCache<>(50);
 
     private final Paint mPaint;
     private final Context mContext;
@@ -49,14 +45,23 @@ public class ProfileDrawable extends Drawable {
     }
 
     public ProfileDrawable(Context context, Set<Contact> contacts) {
+        this(context, contacts, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, DRAWABLE_SIZE_DP, context.getResources().getDisplayMetrics()));
+    }
+
+    /**
+     * Draws the avatar {@code sizeInPx} pixels wide, for icons larger than the app's own avatars.
+     * The initial keeps its proportion to the avatar.
+     */
+    ProfileDrawable(Context context, Set<Contact> contacts, float sizeInPx) {
         mContext = context;
         mContacts = contacts;
 
         mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         mPaint.setStyle(Paint.Style.FILL);
 
-        mDrawableSizeInPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, DRAWABLE_SIZE_DP, mContext.getResources().getDisplayMetrics());
-        mFontSizeInSp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, FONT_SIZE_SP, mContext.getResources().getDisplayMetrics());
+        mDrawableSizeInPx = sizeInPx;
+        mFontSizeInSp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, FONT_SIZE_SP, mContext.getResources().getDisplayMetrics())
+                * sizeInPx / TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, DRAWABLE_SIZE_DP, mContext.getResources().getDisplayMetrics());
 
         // Create an array of bitmaps (min 1, max 4) that hold the profile picture of a contact
         mBitmaps = new Bitmap[Math.min(4, contacts.size())];
@@ -173,17 +178,12 @@ public class ProfileDrawable extends Drawable {
     private void drawNumber(Canvas canvas) {
         mPaint.setColor(mContext.getResources().getColor(R.color.text));
         Bitmap bmp1 = BitmapFactory.decodeResource(mContext.getResources(), R.drawable.ic_profile);
-        canvas.drawBitmap(bmp1, 0, 0, mPaint);
+        // The glyph is drawn for the default avatar size, so it's scaled to fill this one.
+        canvas.drawBitmap(bmp1, null, new Rect(0, 0, (int) mDrawableSizeInPx, (int) mDrawableSizeInPx), mPaint);
     }
 
     private void drawBackground(Canvas canvas, Contact contact) {
-        Integer color = COLOR_CACHE.get(contact);
-        if (color == null) {
-            // Hasn't been queried yet
-            color = ColorUtils.getColor(Receive.getOrCreateThreadId(mContext, contact.getNumber()));
-            COLOR_CACHE.put(contact, color);
-        }
-        mPaint.setColor(color);
+        mPaint.setColor(ContactColors.get(mContext, contact.getNumber()));
         canvas.drawCircle(mDrawableSizeInPx / 2, mDrawableSizeInPx / 2, mDrawableSizeInPx / 2, mPaint);
     }
 
