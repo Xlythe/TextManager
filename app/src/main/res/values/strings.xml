@@ -34,6 +34,15 @@
 
     <string name="message_text_copied">Text Copied</string>
 
+    <!-- Conversation details: each person's row, and the shared photos below them. -->
+    <string name="info_block">Block</string>
+    <string name="info_unblock">Unblock</string>
+    <string name="info_block_description">Block %1$s</string>
+    <string name="info_unblock_description">Unblock %1$s</string>
+    <!-- A saved number, then the kind of number it is, such as Mobile. -->
+    <string name="info_number_type">%1$s · %2$s</string>
+    <string name="info_attachments">Attachments</string>
+
     <string name="msg_not_set_as_default">Fetch is not the default SMS app</string>
     <string name="btn_change">Change</string>
 

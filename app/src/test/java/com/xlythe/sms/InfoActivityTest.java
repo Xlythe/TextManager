@@ -1,7 +1,9 @@
 package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
 import android.app.role.RoleManager;
@@ -13,8 +15,11 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.BlockedNumberContract;
+import android.provider.ContactsContract;
 import android.view.View;
-import android.widget.CompoundButton;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.TextView;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -36,6 +41,8 @@ import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowRoleManager;
 
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 /** The conversation details screen offers blocking only while Fetch may block numbers. */
 @RunWith(RobolectricTestRunner.class)
@@ -64,23 +71,79 @@ public class InfoActivityTest {
     public void anotherDefaultSmsAppHidesBlocking() {
         roles.removeHeldRole(RoleManager.ROLE_SMS);
 
-        ActivityController<InfoActivity> controller = open();
+        ActivityController<InfoActivity> controller = open("+12025550147");
 
-        assertEquals(View.GONE, controller.get().findViewById(R.id.block).getVisibility());
+        assertEquals(View.GONE, controller.get().findViewById(R.id.participant_block).getVisibility());
         assertEquals(0, blockedNumbers.refused);
         controller.pause().stop().destroy();
     }
 
     @Test
-    public void losingTheDefaultRoleWhileOpenDoesNotCrashBlocking() {
-        ActivityController<InfoActivity> controller = open();
-        CompoundButton blocked = controller.get().findViewById(R.id.is_blocked);
+    public void losingTheDefaultRoleWhileOpenLeavesThePersonUnblocked() {
+        ActivityController<InfoActivity> controller = open("+12025550147");
+        Button block = controller.get().findViewById(R.id.participant_block);
 
         // Another app becomes the default SMS app, so the system refuses the change.
         roles.removeHeldRole(RoleManager.ROLE_SMS);
-        blocked.setChecked(true);
+        block.performClick();
 
-        assertEquals(2, blockedNumbers.refused);
+        assertTrue(blockedNumbers.refused > 0);
+        assertFalse(block.isActivated());
+        assertEquals(context.getString(R.string.info_block), block.getText().toString());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void eachPersonInAGroupIsBlockedAlone() {
+        BlockedNumbers blocked = new BlockedNumbers();
+        TelephonyTestSetup.register(context, BlockedNumberContract.AUTHORITY, blocked);
+        ActivityController<InfoActivity> controller = open("+12025550148", "+12025550149");
+        View first = rowShowing(controller.get(), "202-555-0148");
+        View second = rowShowing(controller.get(), "202-555-0149");
+
+        first.findViewById(R.id.participant_block).performClick();
+
+        assertEquals(Collections.singleton("+12025550148"), blocked.numbers);
+        Button firstBlock = first.findViewById(R.id.participant_block);
+        Button secondBlock = second.findViewById(R.id.participant_block);
+        assertTrue(firstBlock.isActivated());
+        assertEquals(context.getString(R.string.info_unblock), firstBlock.getText().toString());
+        assertFalse(secondBlock.isActivated());
+
+        firstBlock.performClick();
+
+        assertTrue(blocked.numbers.isEmpty());
+        assertEquals(context.getString(R.string.info_block), firstBlock.getText().toString());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void aSavedNumberShowsItsNameAndKind() {
+        TelephonyTestSetup.register(context, ContactsContract.AUTHORITY, new SavedContacts("+14155550134", "Maya Okafor"));
+        ActivityController<InfoActivity> controller = open("+14155550134", "+12025550150");
+
+        View maya = rowShowing(controller.get(), "Maya Okafor");
+        TextView details = maya.findViewById(R.id.participant_details);
+        assertTrue(details.getText().toString().contains("415-555-0134"));
+        assertTrue(details.getText().toString().contains("Mobile"));
+        assertEquals(View.VISIBLE, maya.findViewById(R.id.participant_avatar).getVisibility());
+
+        // A number no contact has is its own name, with nothing under it.
+        View stranger = rowShowing(controller.get(), "202-555-0150");
+        assertEquals(View.GONE, stranger.findViewById(R.id.participant_details).getVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void aSingleSavedContactIsNamedOnceAboveTheirNumber() {
+        TelephonyTestSetup.register(context, ContactsContract.AUTHORITY, new SavedContacts("+14155550135", "Maya Okafor"));
+        ActivityController<InfoActivity> controller = open("+14155550135");
+        InfoActivity activity = controller.get();
+
+        assertEquals("Maya Okafor", ((TextView) activity.findViewById(R.id.name)).getText().toString());
+        View row = rowShowing(activity, "415-555-0135");
+        assertEquals(View.GONE, row.findViewById(R.id.participant_avatar).getVisibility());
+        assertEquals("Mobile", ((TextView) row.findViewById(R.id.participant_details)).getText().toString());
         controller.pause().stop().destroy();
     }
 
@@ -88,7 +151,7 @@ public class InfoActivityTest {
     @Config(minSdk = 30)
     public void theToolbarAndTheDetailsStartBelowTheStatusBar() {
         // From Android 15 the window reaches under the status bar.
-        ActivityController<InfoActivity> controller = open();
+        ActivityController<InfoActivity> controller = open("+12025550147");
         InfoActivity activity = controller.get();
 
         ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), new WindowInsetsCompat.Builder()
@@ -110,8 +173,19 @@ public class InfoActivityTest {
         return location[1];
     }
 
-    private ActivityController<InfoActivity> open() {
-        Text latest = new Text.Builder().addRecipient(context, "+12025550147").message("Hi").build();
+    /** The participant row whose name line contains {@code text}. */
+    private static View rowShowing(InfoActivity activity, String text) {
+        ViewGroup rows = activity.findViewById(R.id.holder);
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            TextView name = rows.getChildAt(i).findViewById(R.id.participant_name);
+            if (name.getText().toString().contains(text)) return rows.getChildAt(i);
+        }
+        throw new AssertionError("No row shows " + text);
+    }
+
+    /** Opens the details of a conversation with the given numbers. */
+    private ActivityController<InfoActivity> open(String... numbers) {
+        Text latest = new Text.Builder().addRecipients(context, numbers).message("Hi").build();
         MatrixCursor threads = new MatrixCursor(new String[] {"_id", "thread_id"});
         threads.addRow(new Object[] {latest.getThreadIdAsLong(), latest.getThreadIdAsLong()});
         Thread thread;
@@ -121,6 +195,123 @@ public class InfoActivityTest {
         }
         Intent intent = new Intent(context, InfoActivity.class).putExtra(MessageActivity.EXTRA_THREAD, thread);
         return Robolectric.buildActivity(InfoActivity.class, intent).setup();
+    }
+
+    /** The system's blocked numbers as the default SMS app sees them. */
+    private static final class BlockedNumbers extends ContentProvider {
+        /** The numbers blocked so far. */
+        final Set<String> numbers = new HashSet<>();
+
+        @Override
+        public Bundle call(String method, String arg, Bundle extras) {
+            Bundle result = new Bundle();
+            switch (method) {
+                case "can_current_user_block_numbers":
+                    result.putBoolean("can_block", true);
+                    break;
+                case "is_blocked":
+                    result.putBoolean("blocked", numbers.contains(arg));
+                    break;
+                case "unblock":
+                    result.putInt("num_deleted", numbers.remove(arg) ? 1 : 0);
+                    break;
+                default:
+                    throw new UnsupportedOperationException(method);
+            }
+            return result;
+        }
+
+        @Override
+        public Uri insert(Uri uri, ContentValues values) {
+            numbers.add(values.getAsString(BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER));
+            return Uri.withAppendedPath(uri, String.valueOf(numbers.size()));
+        }
+
+        @Override
+        public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
+            return null;
+        }
+
+        @Override
+        public int update(Uri uri, ContentValues values, String selection, String[] args) {
+            return 0;
+        }
+
+        @Override
+        public int delete(Uri uri, String selection, String[] args) {
+            return 0;
+        }
+
+        @Override
+        public String getType(Uri uri) {
+            return null;
+        }
+
+        @Override
+        public boolean onCreate() {
+            return true;
+        }
+    }
+
+    /** Contacts holding one saved mobile number, found by phone lookup. */
+    private static final class SavedContacts extends ContentProvider {
+        /** The saved number. */
+        private final String number;
+        /** Its contact's name. */
+        private final String name;
+
+        SavedContacts(String number, String name) {
+            this.number = number;
+            this.name = name;
+        }
+
+        @Override
+        public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
+            String[] columns = {ContactsContract.PhoneLookup._ID, ContactsContract.PhoneLookup.LOOKUP_KEY,
+                    ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.NUMBER,
+                    ContactsContract.PhoneLookup.TYPE, ContactsContract.PhoneLookup.LABEL};
+            MatrixCursor rows = new MatrixCursor(columns);
+            if (uri.toString().startsWith(ContactsContract.PhoneLookup.CONTENT_FILTER_URI.toString())
+                    && number.equals(uri.getLastPathSegment())) {
+                rows.addRow(new Object[] {7, "saved", name, number, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE, null});
+            }
+            if (projection == null) return rows;
+            MatrixCursor asked = new MatrixCursor(projection);
+            while (rows.moveToNext()) {
+                Object[] row = new Object[projection.length];
+                for (int i = 0; i < projection.length; i++) {
+                    int column = rows.getColumnIndex(projection[i]);
+                    row[i] = column < 0 ? null : rows.getString(column);
+                }
+                asked.addRow(row);
+            }
+            return asked;
+        }
+
+        @Override
+        public Uri insert(Uri uri, ContentValues values) {
+            return null;
+        }
+
+        @Override
+        public int update(Uri uri, ContentValues values, String selection, String[] args) {
+            return 0;
+        }
+
+        @Override
+        public int delete(Uri uri, String selection, String[] args) {
+            return 0;
+        }
+
+        @Override
+        public String getType(Uri uri) {
+            return null;
+        }
+
+        @Override
+        public boolean onCreate() {
+            return true;
+        }
     }
 
     /** Answers whether numbers can be blocked at all, and refuses every read and change. */
