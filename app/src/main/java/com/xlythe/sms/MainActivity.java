@@ -8,7 +8,6 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -22,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -159,7 +159,10 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
             v.setLayoutParams(params);
             return insets;
         });
-        SystemBars.fill(findViewById(R.id.navigation_bar_space), Gravity.BOTTOM);
+        // With gesture navigation nothing stands behind the handle, so a row scrolling under it reads
+        // as struck through. The space there gets the veil the system draws behind three buttons.
+        SystemBars.fillBottomWithScrim(findViewById(R.id.navigation_bar_space),
+                ContextCompat.getColor(this, R.color.navigation_bar_scrim));
     }
 
     @SuppressLint("NewApi")
