@@ -332,6 +332,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
         @Override
         public boolean onCreateActionMode(ActionMode mode, Menu menu) {
             mode.getMenuInflater().inflate(R.menu.selected_menu, menu);
+            SystemBars.setActionModeShowing(getWindow(), true);
             return true;
         }
 
@@ -365,6 +366,7 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
             mode.finish();
             mAdapter.clearSelection();
             mActionMode = null;
+            SystemBars.setActionModeShowing(getWindow(), false);
             AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
             params.setScrollFlags(TOOLBAR_SCROLL_FLAGS);
             mToolbar.setLayoutParams(params);

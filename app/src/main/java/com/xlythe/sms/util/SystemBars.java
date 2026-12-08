@@ -1,13 +1,16 @@
 package com.xlythe.sms.util;
 
+import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.MainThread;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import java.lang.annotation.Retention;
@@ -54,5 +57,18 @@ public final class SystemBars {
             v.setLayoutParams(params);
             return insets;
         });
+    }
+
+    /**
+     * Gives the status bar dark icons while a white contextual action bar shows, and light icons
+     * again once it closes. From Android 15 the action bar reaches under the transparent status bar;
+     * before that the status bar keeps its own dark colour above the action bar.
+     */
+    @MainThread
+    public static void setActionModeShowing(Window window, boolean showing) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            return;
+        }
+        WindowCompat.getInsetsController(window, window.getDecorView()).setAppearanceLightStatusBars(showing);
     }
 }

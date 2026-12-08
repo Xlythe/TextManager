@@ -31,6 +31,7 @@ import com.xlythe.sms.fragment.CameraFragment;
 import com.xlythe.sms.fragment.GalleryFragment;
 import com.xlythe.sms.fragment.StickerFragment;
 import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Attachment;
@@ -425,6 +426,7 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
         public boolean onCreateActionMode(ActionMode mode, Menu menu) {
             mode.getMenuInflater().inflate (R.menu.menu_message, menu);
             menu.findItem(R.id.menu_remove).setVisible(mManager.isDefaultSmsPackage());
+            SystemBars.setActionModeShowing(getWindow(), true);
             return true;
         }
 
@@ -470,6 +472,7 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
             mode.finish();
             mAdapter.clearSelection();
             mActionMode = null;
+            SystemBars.setActionModeShowing(getWindow(), false);
             mRecyclerView.setNestedScrollingEnabled(true);
         }
     }

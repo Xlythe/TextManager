@@ -14,12 +14,15 @@ import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Telephony;
 
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.textmanager.text.ShadowTextManager;
@@ -115,6 +118,27 @@ public class MessageActivityTest {
         activity.findViewById(R.id.toolbar).getLocationInWindow(toolbar);
         assertEquals(STATUS_BAR, toolbar[1]);
         assertEquals(ColorUtils.getDarkColor(42), ((ColorDrawable) root.getStatusBarBackground()).getColor());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void selectingAMessageGivesTheStatusBarDarkIconsWhereTheActionBarReachesUnderIt() {
+        // From Android 15 the white selection bar reaches under the transparent status bar; before
+        // that the conversation's colour stays above it.
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        Intent open = new Intent(context, MessageActivity.class)
+                .putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, open).setup();
+        MessageActivity activity = controller.get();
+        WindowInsetsControllerCompat bars =
+                WindowCompat.getInsetsController(activity.getWindow(), activity.getWindow().getDecorView());
+
+        activity.onItemLongClicked(latest);
+        assertEquals(Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM, bars.isAppearanceLightStatusBars());
+
+        // Deselecting the only message closes the selection bar.
+        activity.onItemLongClicked(latest);
+        assertFalse(bars.isAppearanceLightStatusBars());
         controller.pause().stop().destroy();
     }
 
