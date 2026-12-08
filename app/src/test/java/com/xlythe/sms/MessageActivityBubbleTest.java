@@ -71,6 +71,9 @@ public class MessageActivityBubbleTest {
             provider.attachInfo(context, info);
             ShadowContentResolver.registerProviderInternal(authority, provider);
         }
+        // Tests share a process per Android version, and the receiver posts nothing for a conversation
+        // that's on screen, so one another test left open would hide the notifications awaited here.
+        assertFalse("Another test left conversation 42 open", MessageActivity.isVisible("42"));
     }
 
     @Test
