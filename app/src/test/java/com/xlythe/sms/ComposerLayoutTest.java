@@ -15,6 +15,7 @@ import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -40,6 +41,10 @@ public class ComposerLayoutTest {
     // The application the activity runs in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
 
+    // The conversation the test opened, or null. It's closed after each test, because a conversation
+    // left on screen keeps its notifications from posting in the tests that follow.
+    private ActivityController<MessageActivity> controller;
+
     @Before
     public void setUp() {
         ShadowApplication app = Shadow.extract(context);
@@ -53,6 +58,11 @@ public class ComposerLayoutTest {
             provider.attachInfo(context, info);
             ShadowContentResolver.registerProviderInternal(authority, provider);
         }
+    }
+
+    @After
+    public void tearDown() {
+        if (controller != null) controller.pause().stop().destroy();
     }
 
     @Test
@@ -99,7 +109,7 @@ public class ComposerLayoutTest {
         Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
         Intent open = new Intent(context, MessageActivity.class)
                 .putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
-        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, open).setup();
+        controller = Robolectric.buildActivity(MessageActivity.class, open).setup();
         MessageActivity activity = controller.get();
         View send = activity.findViewById(R.id.send);
         int[] ids = {R.id.gallery, R.id.camera_button, R.id.sticker, R.id.mic};

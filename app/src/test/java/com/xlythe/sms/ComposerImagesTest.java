@@ -260,7 +260,8 @@ public class ComposerImagesTest {
         Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
         Intent open = new Intent(context, MessageActivity.class)
                 .putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
-        MessageActivity activity = Robolectric.buildActivity(MessageActivity.class, open).setup().get();
+        ActivityController<MessageActivity> conversation = Robolectric.buildActivity(MessageActivity.class, open).setup();
+        MessageActivity activity = conversation.get();
         EditText composer = activity.findViewById(R.id.edit_text);
 
         assertArrayEquals(ComposerImages.MIME_TYPES, ViewCompat.getOnReceiveContentMimeTypes(composer));
@@ -271,6 +272,8 @@ public class ComposerImagesTest {
         composer.onCreateInputConnection(editorInfo);
         assertArrayEquals("Keyboards are told they may commit images",
                 ComposerImages.MIME_TYPES, EditorInfoCompat.getContentMimeTypes(editorInfo));
+        // A conversation left on screen keeps its notifications from posting in the tests that follow.
+        conversation.pause().stop().destroy();
     }
 
     private ContentInfoCompat receive(int source, ClipData clip) {
