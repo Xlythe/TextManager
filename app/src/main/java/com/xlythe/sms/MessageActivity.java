@@ -274,7 +274,11 @@ public class MessageActivity extends AppCompatActivity implements MessageAdapter
     @Override
     protected void onStop() {
         super.onStop();
-        mEditText.hideKeyboard();
+        // A rotation or a fold recreates the conversation, and the field reopens the keyboard or the
+        // panel in the new one.
+        if (!isChangingConfigurations()) {
+            mEditText.hideKeyboard();
+        }
     }
 
     public void setSendable(boolean sendable){

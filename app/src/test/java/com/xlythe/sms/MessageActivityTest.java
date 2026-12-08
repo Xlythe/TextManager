@@ -25,6 +25,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
@@ -68,6 +69,46 @@ public class MessageActivityTest {
             provider.attachInfo(context, info);
             ShadowContentResolver.registerProviderInternal(authority, provider);
         }
+    }
+
+    @Test
+    public void aPanelOpenAsTheScreenRotatesIsOpenAfter() {
+        // A rotation or a fold recreates the conversation.
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        controller.get().findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(composer(controller).getFragmentVisibility());
+
+        controller.recreate();
+        ShadowLooper.idleMainLooper();
+
+        assertTrue(composer(controller).getFragmentVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void leavingTheConversationClosesItsPanel() {
+        // Home, the screen going off and switching apps all stop the conversation.
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        controller.get().findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(composer(controller).getFragmentVisibility());
+
+        controller.pause().stop();
+
+        assertFalse(composer(controller).getFragmentVisibility());
+        controller.destroy();
+    }
+
+    /** Opens conversation 42, whose latest message is the only one the test needs. */
+    private Intent openConversation() {
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        return new Intent(context, MessageActivity.class).putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
+    }
+
+    /** The conversation's text field, which opens the attachment panels in the keyboard's place. */
+    private static SwapEditText composer(ActivityController<MessageActivity> controller) {
+        return controller.get().findViewById(R.id.edit_text);
     }
 
     @Test
