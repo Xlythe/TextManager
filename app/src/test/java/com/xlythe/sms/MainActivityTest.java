@@ -19,12 +19,18 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.content.Context;
+import android.content.res.TypedArray;
+import android.content.res.XmlResourceParser;
 import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
+import android.util.AttributeSet;
+import android.util.Xml;
+import android.view.ContextThemeWrapper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
@@ -36,7 +42,9 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.snackbar.Snackbar;
+import com.xlythe.sms.adapter.ThreadAdapter;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
 
@@ -55,6 +63,7 @@ import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowPackageManager;
 import org.robolectric.shadows.ShadowRoleManager;
 import org.robolectric.util.ReflectionHelpers;
+import org.xmlpull.v1.XmlPullParser;
 
 import java.util.concurrent.TimeUnit;
 
@@ -67,6 +76,8 @@ public class MainActivityTest {
     private static final int NAVIGATION_BAR = 126;
     // The bar's height under gesture navigation, which shows only a handle there.
     private static final int GESTURE_HANDLE = 48;
+    // How far a display cutout reaches in from a side, as on a phone in landscape, in pixels.
+    private static final int CUTOUT = 128;
 
     // The application the activity runs in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
@@ -189,9 +200,32 @@ public class MainActivityTest {
                 .build());
 
         assertEquals(NAVIGATION_BAR, activity.findViewById(R.id.toolbar).getPaddingRight());
-        assertEquals(NAVIGATION_BAR, activity.findViewById(R.id.list).getPaddingRight());
+        // The rows reach under the bar and pad their own content.
+        assertEquals(0, activity.findViewById(R.id.list).getPaddingRight());
         assertEquals(0, activity.findViewById(R.id.list).getPaddingBottom());
         assertEquals(fabMargin + NAVIGATION_BAR, margins(activity.findViewById(R.id.fab)).rightMargin);
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30)
+    public void theListReachesUnderACutoutAndItsHeadersKeepClearOfIt() {
+        skipBubblePrompt();
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        RecyclerView list = activity.findViewById(R.id.list);
+
+        layOutUnder(activity, new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(CUTOUT, 0, 0, 0))
+                .build());
+
+        // No band of background beside the rows: the list reaches the cutout's side.
+        assertEquals(0, list.getPaddingLeft());
+        // A section header, made as the list makes them, keeps its text clear of the cutout.
+        View header = ((ThreadAdapter) list.getAdapter()).onCreateHeaderViewHolder(list).itemView;
+        assertEquals(CUTOUT, header.getPaddingLeft());
+        assertEquals(0, header.getPaddingRight());
         controller.pause().stop().destroy();
     }
 
@@ -314,6 +348,51 @@ public class MainActivityTest {
     }
 
     @Test
+    public void theAppBarCastsAShadowWhileTheListIsScrolledAndLiesFlatAtTheTop() throws Exception {
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        AppBarLayout appBar = activity.findViewById(R.id.appbar);
+        RecyclerView list = activity.findViewById(R.id.list);
+        // The provider here has no conversations, so plain rows stand in for them, shown as the list
+        // shows once it has some. The bar follows the list's scrolling, whatever its rows are.
+        while (list.getItemDecorationCount() > 0) {
+            list.removeItemDecorationAt(0);
+        }
+        list.setAdapter(new PlainRows(60));
+        activity.findViewById(R.id.empty_state).setVisibility(View.GONE);
+        list.setVisibility(View.VISIBLE);
+        ShadowLooper.idleMainLooper();
+        assertFalse(appBar.isLifted());
+        assertEquals(0f, appBar.getElevation(), 0f);
+        // Material 3 makes the shadow transparent; this bar keeps it.
+        assertEquals(Color.BLACK, appBarAttribute(activity, android.R.attr.outlineAmbientShadowColor));
+        assertEquals(Color.BLACK, appBarAttribute(activity, android.R.attr.outlineSpotShadowColor));
+
+        // Rows scroll up under the bar.
+        drag(list, -list.getHeight() / 2);
+        assertTrue(list.canScrollVertically(-1));
+        assertTrue(appBar.isLifted());
+        assertTrue(appBar.getElevation() > 0f);
+
+        // A conversation changing lays the screen out again, which must not drop the shadow.
+        list.getAdapter().notifyItemChanged(0);
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+        assertTrue(list.canScrollVertically(-1));
+        assertTrue(appBar.isLifted());
+        assertTrue(appBar.getElevation() > 0f);
+
+        // Back at the top, the bar lies flat again, and stays flat through the same change.
+        drag(list, list.getHeight() * 3);
+        assertFalse(list.canScrollVertically(-1));
+        assertFalse(appBar.isLifted());
+        list.getAdapter().notifyItemChanged(0);
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+        assertFalse(appBar.isLifted());
+        assertEquals(0f, appBar.getElevation(), 0f);
+        controller.pause().stop().destroy();
+    }
+
+    @Test
     @Config(minSdk = 30)
     public void theLastConversationScrollsAboveTheBubblePrompt() {
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
@@ -362,6 +441,55 @@ public class MainActivityTest {
         return null;
     }
 
+    /**
+     * The colour the app bar in the inbox's layout resolves the attribute to, as the bar itself does
+     * when inflated: its own attributes over its theme and style. Views here don't keep shadow
+     * colours, so the layout is read instead.
+     */
+    private static int appBarAttribute(Context context, int attr) throws Exception {
+        XmlResourceParser parser = context.getResources().getLayout(R.layout.activity_main);
+        int type;
+        while ((type = parser.next()) != XmlPullParser.END_DOCUMENT) {
+            if (type == XmlPullParser.START_TAG && parser.getName().equals(AppBarLayout.class.getName())) {
+                break;
+            }
+        }
+        AttributeSet attrs = Xml.asAttributeSet(parser);
+        Context themed = new ContextThemeWrapper(context, R.style.AppTheme_AppBarOverlay);
+        TypedArray values = themed.obtainStyledAttributes(attrs, new int[] {attr},
+                com.google.android.material.R.attr.appBarLayoutStyle, 0);
+        try {
+            return values.getColor(0, Color.MAGENTA);
+        } finally {
+            values.recycle();
+            parser.close();
+        }
+    }
+
+    /**
+     * Drags a finger down the view by {@code dy} (up when negative), then holds it still before
+     * lifting it, so the list stops where the finger does rather than flinging on.
+     */
+    private static void drag(View view, int dy) {
+        float x = view.getWidth() / 2f;
+        float y = dy < 0 ? view.getHeight() * 0.9f : view.getHeight() * 0.1f;
+        long start = SystemClock.uptimeMillis();
+        long time = start;
+        int steps = 20;
+        view.dispatchTouchEvent(MotionEvent.obtain(start, time, MotionEvent.ACTION_DOWN, x, y, 0));
+        for (int i = 1; i <= steps; i++) {
+            time += 16;
+            view.dispatchTouchEvent(MotionEvent.obtain(start, time, MotionEvent.ACTION_MOVE, x, y + (float) dy * i / steps, 0));
+        }
+        for (int i = 0; i < 10; i++) {
+            time += 50;
+            view.dispatchTouchEvent(MotionEvent.obtain(start, time, MotionEvent.ACTION_MOVE, x, y + dy, 0));
+        }
+        view.dispatchTouchEvent(MotionEvent.obtain(start, time, MotionEvent.ACTION_UP, x, y + dy, 0));
+        // Long enough for the bar to finish snapping.
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+    }
+
     /** Drags a finger sideways across the view by the given distance, a positive one to the right, and lets go. */
     private static void swipe(View view, float distance) {
         ViewGroup parent = (ViewGroup) view.getParent();
@@ -402,6 +530,33 @@ public class MainActivityTest {
 
     private static ViewGroup.MarginLayoutParams margins(View view) {
         return (ViewGroup.MarginLayoutParams) view.getLayoutParams();
+    }
+
+    /** Rows of plain text, as many as asked for, each a fixed height. */
+    private static final class PlainRows extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        // How many rows the list holds.
+        private final int count;
+
+        PlainRows(int count) {
+            this.count = count;
+        }
+
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            TextView row = new TextView(parent.getContext());
+            row.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 72));
+            return new RecyclerView.ViewHolder(row) {};
+        }
+
+        @Override
+        public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            ((TextView) holder.itemView).setText("Row " + position);
+        }
+
+        @Override
+        public int getItemCount() {
+            return count;
+        }
     }
 
     /** A telephony provider without any conversations. */

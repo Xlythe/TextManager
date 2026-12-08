@@ -104,6 +104,9 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
     private FloatingActionButton mFab;
     private RecyclerView mRecyclerView;
     private ThreadAdapter mAdapter;
+    /** The list's section headers, once the list is built; null before that. */
+    @Nullable
+    private HeadersDecoration mHeaders;
     private final MessageObserver mMessageObserver = new MessageObserver() {
         @SuppressLint("InlinedApi")
             @Override
@@ -146,9 +149,15 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
         mFab.setOnClickListener(v -> startActivity(new Intent(this, ComposeActivity.class)));
 
         // From Android 15 the window reaches under the system bars. The app bar pads itself for the
-        // status bar; the toolbar's sides, the list and the button keep clear of the rest.
+        // status bar; the toolbar's sides and the button keep clear of the rest. The rows reach both
+        // sides of the window and pad their content instead, so no band of background shows beside
+        // them in landscape. The headers are laid out once, so they're redone when the sides change.
         SystemBars.pad(mToolbar, false);
-        SystemBars.pad(mRecyclerView, true);
+        SystemBars.padRows(mRecyclerView, () -> {
+            if (mHeaders != null) {
+                mHeaders.invalidateHeaders();
+            }
+        });
         ViewGroup.MarginLayoutParams fab = (ViewGroup.MarginLayoutParams) mFab.getLayoutParams();
         int fabLeft = fab.leftMargin;
         int fabRight = fab.rightMargin;
@@ -263,7 +272,8 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
             mThreads = mManager.getThreadCursor();
             mAdapter = new ThreadAdapter(this, mThreads);
             mAdapter.setHasStableIds(true);
-            mRecyclerView.addItemDecoration(new HeadersDecoration(mAdapter));
+            mHeaders = new HeadersDecoration(mAdapter);
+            mRecyclerView.addItemDecoration(mHeaders);
             mRecyclerView.addItemDecoration(new ThreadsItemDecoration(this, R.drawable.list_divider));
             mRecyclerView.setAdapter(mAdapter);
             updateShortcuts();
