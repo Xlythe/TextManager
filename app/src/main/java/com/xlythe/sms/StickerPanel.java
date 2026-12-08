@@ -94,11 +94,10 @@ public final class StickerPanel {
     static final int RESULT_BACK = 3;
 
     /**
-     * SHA-256 of the manager's Play app-signing certificate, for a manager signed differently
-     * from this app. Empty until it's known, so a release build trusts only a manager it shares a
-     * signature with, and otherwise shows its own stickers.
+     * SHA-256 of the manager's APK signing certificate on Google Play.
      */
-    private static final String[] RELEASE_PINS = {};
+    private static final String[] RELEASE_PINS = {
+            "13c7ae296722a1fd49a9a2b86bbf07da778a0dcd702003a2feff4e5aa7c30780"};
 
     /**
      * SHA-256 of the manager's debug certificate: Sticker Pack Manager's debug signing key on the
