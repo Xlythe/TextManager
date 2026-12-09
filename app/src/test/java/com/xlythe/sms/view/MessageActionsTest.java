@@ -48,6 +48,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
 import com.xlythe.sms.adapter.MessageAdapter;
+import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
@@ -573,6 +574,11 @@ public class MessageActionsTest {
 
         @Override
         public void onAttachmentClicked(Text text) {
+            opened++;
+        }
+
+        @Override
+        public void onAttachmentClicked(Text text, Attachment attachment) {
             opened++;
         }
 
