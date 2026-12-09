@@ -43,8 +43,9 @@
     <string name="info_number_type">%1$s · %2$s</string>
     <string name="info_attachments">Attachments</string>
 
-    <string name="msg_not_set_as_default">Fetch is not the default SMS app</string>
-    <string name="btn_change">Change</string>
+    <string name="default_sms_title">Make Fetch your SMS app</string>
+    <string name="default_sms_description">Fetch can show, send and receive your texts once it's your default SMS app. You can change this later in Settings.</string>
+    <string name="default_sms_set">Set as default</string>
 
     <string name="error_permissions_not_granted">You have not granted the necessary permissions yet.</string>
     <string name="error_permissions_resolve">Request</string>
