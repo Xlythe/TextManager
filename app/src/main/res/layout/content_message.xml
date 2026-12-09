@@ -25,6 +25,7 @@
         android:orientation="vertical"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
+        <include layout="@layout/composer_photos" />
         <!-- + swaps the field for the attachments, as in a short window. The sticker manager's
              pack row takes this row's place while its panel shows. -->
         <LinearLayout

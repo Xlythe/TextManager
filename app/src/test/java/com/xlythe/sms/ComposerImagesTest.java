@@ -10,7 +10,6 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
-import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.Intent;
@@ -26,7 +25,6 @@ import androidx.core.view.ContentInfoCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.inputmethod.EditorInfoCompat;
 
-import com.xlythe.sms.view.SendImageDialog;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
@@ -67,6 +65,9 @@ public class ComposerImagesTest {
     // The images handed to the sender, in order.
     private final List<Uri> sent = new ArrayList<>();
 
+    // The images held in the composer until Send, in order.
+    private final List<Uri> held = new ArrayList<>();
+
     // The screen the composer is on.
     private ActivityController<ComponentActivity> controller;
 
@@ -78,7 +79,7 @@ public class ComposerImagesTest {
         ShadowContentResolver resolver = shadowOf(context.getContentResolver());
         resolver.registerInputStream(STICKER, new ByteArrayInputStream(GIF));
         controller = Robolectric.buildActivity(ComponentActivity.class).setup();
-        images = new ComposerImages(controller.get(), sent::add, Runnable::run);
+        images = new ComposerImages(controller.get(), sent::add, held::add, Runnable::run);
     }
 
     @Test
@@ -97,21 +98,16 @@ public class ComposerImagesTest {
     }
 
     @Test
-    public void aPastedImageWaitsForSend() {
+    public void aPastedImageWaitsInTheComposerAsACopy() throws IOException {
         receive(ContentInfoCompat.SOURCE_CLIPBOARD, image(STICKER, "image/gif"));
         shadowOf(Looper.getMainLooper()).idle();
 
-        Dialog dialog = ShadowDialog.getLatestDialog();
-        assertTrue(dialog instanceof SendImageDialog);
-        assertTrue(dialog.isShowing());
+        assertNull("No dialog asks first", ShadowDialog.getLatestDialog());
         assertTrue("Nothing goes out before Send", sent.isEmpty());
-
-        dialog.findViewById(R.id.send).performClick();
-        shadowOf(Looper.getMainLooper()).idle();
-
-        assertFalse(dialog.isShowing());
-        assertEquals(1, sent.size());
-        assertTrue(new File(sent.get(0).getPath()).exists());
+        assertEquals(1, held.size());
+        File copy = new File(held.get(0).getPath());
+        assertEquals(new File(context.getCacheDir(), "composer"), copy.getParentFile());
+        assertArrayEquals(GIF, read(copy));
     }
 
     @Test
@@ -123,51 +119,18 @@ public class ComposerImagesTest {
         shadowOf(Looper.getMainLooper()).idle();
 
         assertNull("Neither one is pasted as text", remaining);
-        assertEquals(1, ShadowDialog.getShownDialogs().size());
-        ShadowDialog.getLatestDialog().findViewById(R.id.send).performClick();
-        shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(1, sent.size());
+        assertEquals(1, held.size());
+        assertTrue(sent.isEmpty());
     }
 
     @Test
-    public void aDroppedImageThatsCancelledIsNeitherSentNorKept() {
+    public void aDroppedImageWaitsInTheComposerToo() {
         receive(ContentInfoCompat.SOURCE_DRAG_AND_DROP, image(STICKER, "image/gif"));
         shadowOf(Looper.getMainLooper()).idle();
 
-        Dialog dialog = ShadowDialog.getLatestDialog();
-        assertNotNull(dialog);
-        dialog.findViewById(R.id.cancel).performClick();
-        shadowOf(Looper.getMainLooper()).idle();
-
+        assertNull(ShadowDialog.getLatestDialog());
+        assertEquals(1, held.size());
         assertTrue(sent.isEmpty());
-        assertEquals(0, copies());
-    }
-
-    @Test
-    public void backingOutOfTheConfirmationCancels() {
-        receive(ContentInfoCompat.SOURCE_CLIPBOARD, image(STICKER, "image/gif"));
-        shadowOf(Looper.getMainLooper()).idle();
-
-        ShadowDialog.getLatestDialog().cancel();
-        shadowOf(Looper.getMainLooper()).idle();
-
-        assertTrue(sent.isEmpty());
-        assertEquals(0, copies());
-    }
-
-    @Test
-    public void leavingTheScreenClosesTheConfirmationWithoutSending() {
-        receive(ContentInfoCompat.SOURCE_CLIPBOARD, image(STICKER, "image/gif"));
-        shadowOf(Looper.getMainLooper()).idle();
-        Dialog dialog = ShadowDialog.getLatestDialog();
-
-        controller.pause().stop().destroy();
-        shadowOf(Looper.getMainLooper()).idle();
-
-        assertFalse(dialog.isShowing());
-        assertTrue(sent.isEmpty());
-        // Closing the dialog this way cancels it, which deletes the copy.
-        assertEquals(0, copies());
     }
 
     @Test
@@ -177,7 +140,7 @@ public class ComposerImagesTest {
         controller.pause().stop().destroy();
         shadowOf(Looper.getMainLooper()).idle();
 
-        assertNull(ShadowDialog.getLatestDialog());
+        assertTrue(held.isEmpty());
         assertTrue(sent.isEmpty());
         assertEquals(0, copies());
     }
