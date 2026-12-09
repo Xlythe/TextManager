@@ -18,7 +18,8 @@ import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
-import androidx.appcompat.app.AppCompatActivity;
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
+import com.xlythe.messaging.theme.MessagingTheme;
 import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.app.ActivityCompat;
@@ -54,7 +55,7 @@ import java.util.Set;
 
 import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
 
-public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnClickListener {
+public class MainActivity extends ThemedMessagingActivity implements ThreadAdapter.OnClickListener {
     static final String[] REQUIRED_PERMISSIONS;
     private static final String[] OPTIONAL_PERMISSIONS;
 
@@ -175,7 +176,8 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
         // With gesture navigation nothing stands behind the handle, so a row scrolling under it reads
         // as struck through. The space there gets the veil the system draws behind three buttons.
         SystemBars.fillBottomWithScrim(findViewById(R.id.navigation_bar_space),
-                ContextCompat.getColor(this, R.color.navigation_bar_scrim));
+                messagingTheme() == null ? ContextCompat.getColor(this, R.color.navigation_bar_scrim)
+                        : messagingTheme().color("surface"));
     }
 
     @SuppressLint("NewApi")
@@ -216,6 +218,12 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
     private void showBubblePrompt() {
         Snackbar prompt = Snackbar.make(findViewById(R.id.list), R.string.error_bubble_permissions_not_granted,
                 Snackbar.LENGTH_INDEFINITE);
+        MessagingTheme theme = messagingTheme();
+        if (theme != null) {
+            prompt.setBackgroundTint(theme.color("surface"));
+            prompt.setTextColor(theme.color("text"));
+            prompt.setActionTextColor(theme.color("onAccent"));
+        }
         View promptView = prompt.getView();
         View navigationBarSpace = findViewById(R.id.navigation_bar_space);
         // The prompt sits on the navigation bar's space, so it covers the list from its own top down
@@ -395,7 +403,8 @@ public class MainActivity extends AppCompatActivity implements ThreadAdapter.OnC
      * above: the teal, or the selection bar's surface while conversations are selected.
      */
     private void setBandColor(@ColorRes int color) {
-        int band = ContextCompat.getColor(this, color);
+        int band = messagingTheme() == null ? ContextCompat.getColor(this, color)
+                : messagingTheme().color(color == R.color.inbox_band ? "primary" : "surface");
         findViewById(R.id.band).setBackgroundColor(band);
         findViewById(R.id.coordinator).setBackgroundColor(band);
     }

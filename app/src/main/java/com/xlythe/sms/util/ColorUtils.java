@@ -1,5 +1,6 @@
 package com.xlythe.sms.util;
 
+import android.content.Context;
 import android.text.Html;
 import android.text.Spanned;
 
@@ -7,6 +8,36 @@ import androidx.annotation.AnyThread;
 import androidx.annotation.ColorInt;
 
 public class ColorUtils {
+    private static final String PREFS = "conversation_colors";
+    private static final String[] NAMES = {"Red", "Pink", "Purple", "Deep purple", "Indigo",
+            "Light blue", "Blue", "Cyan", "Teal", "Green", "Light green", "Orange", "Deep orange"};
+
+    public static String[] names() { return NAMES.clone(); }
+
+    public static int[] presets() {
+        int[] colors = new int[NAMES.length];
+        for (int i = 0; i < colors.length; i++) colors[i] = getColor(i);
+        return colors;
+    }
+
+    public static int preset(Context context, long threadId) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(Long.toString(threadId), (int) Math.floorMod(threadId, NAMES.length));
+    }
+
+    public static void setPreset(Context context, long threadId, int index) {
+        if (index < 0 || index >= NAMES.length) return;
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(Long.toString(threadId), index).apply();
+    }
+
+    public static int getColor(Context context, long threadId) {
+        return getColor(preset(context, threadId));
+    }
+
+    public static int getDarkColor(Context context, long threadId) {
+        return getDarkColor(preset(context, threadId));
+    }
     /**
      * The conversation's colour, for its received messages, its avatar and its Send button. Each is
      * a Material colour moved to the brand teal's tone (#009688, HCT tone 55.7), keeping its hue and
