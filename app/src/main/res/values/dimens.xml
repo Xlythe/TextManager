@@ -6,6 +6,9 @@
     <dimen name="inbox_band_height">12dp</dimen>
     <dimen name="inbox_sheet_corner">24dp</dimen>
 
+    <!-- The widest the default-app card's text runs, which keeps it a card on a wide window. -->
+    <dimen name="default_sms_text_width">480dp</dimen>
+
     <dimen name="keyboard_height">263.3333dp</dimen>
 
     <!-- A short window's conversation bar, and its one-row composer. -->
@@ -25,6 +28,8 @@
 
     <dimen name="sticker_dialog_width">150dp</dimen>
     <dimen name="sticker_dialog_height">150dp</dimen>
+    <!-- How big a long-pressed sticker shows over the sticker grid. -->
+    <dimen name="sticker_preview_size">160dp</dimen>
 
     <!-- Default screen margins, per the Android Design guidelines. -->
     <dimen name="activity_horizontal_margin">16dp</dimen>

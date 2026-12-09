@@ -148,10 +148,6 @@
         <item name="android:background">@color/black_overlay</item>
     </style>
 
-    <style name="PreviewDialog" parent="@android:style/Theme.Dialog" >
-        <item name="android:windowBackground">@drawable/preview_bg</item>
-    </style>
-
     <!-- The sticker preview's look, with the app's flat buttons for an image waiting to be sent. -->
     <style name="SendImageDialog" parent="Theme.Material3.DayNight.Dialog">
         <item name="android:windowBackground">@drawable/preview_bg</item>

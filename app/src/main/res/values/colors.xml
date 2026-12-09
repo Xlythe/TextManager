@@ -82,4 +82,10 @@
     <color name="select_tint">#4d000000</color>
 
     <color name="black_overlay">#66000000</color>
+
+    <!--
+      Over the sticker grid behind a previewed sticker: the surface at 85%. A plain colour, since
+      a colour state list can't be a background before API 29.
+    -->
+    <color name="sticker_preview_veil">#D9F4FBF8</color>
 </resources>
