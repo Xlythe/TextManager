@@ -216,6 +216,17 @@ public class MessageActionsTest {
     }
 
     @Test
+    public void theActionsShowTheirIcons() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+        Dialog card = ShadowDialog.getLatestDialog();
+
+        assertNotNull(((TextView) card.findViewById(R.id.action_copy)).getCompoundDrawablesRelative()[0]);
+        assertNotNull(((TextView) card.findViewById(R.id.action_delete)).getCompoundDrawablesRelative()[0]);
+    }
+
+    @Test
     public void theSystemBarIconsTurnDarkOverTheLightVeil() {
         MessageActivity activity = open(/* isDefault= */ true);
         WindowInsetsControllerCompat conversationBars =

@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A long-pressed message, lifted over the conversation, and the card of what can be done with it. -->
+<!-- A long-pressed message, lifted over the conversation, and the card of what can be done with it.
+     The veil here is the one for before Android 12; from 12 the conversation also blurs, under a
+     lighter one. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/message_actions"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/message_actions_veil_opaque"
     android:importantForAccessibility="no">
 
+    <!-- Described as the message's text when it's shown. -->
     <ImageView
         android:id="@+id/message_actions_lifted"
+        android:contentDescription="@null"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:elevation="6dp" />
@@ -32,13 +37,13 @@
             <TextView
                 android:id="@+id/action_copy"
                 style="@style/MessageAction"
-                android:drawableStart="@drawable/ic_message_action_copy"
+                app:drawableStartCompat="@drawable/ic_message_action_copy"
                 android:text="@string/action_copy" />
 
             <TextView
                 android:id="@+id/action_delete"
                 style="@style/MessageAction"
-                android:drawableStart="@drawable/ic_message_action_delete"
+                app:drawableStartCompat="@drawable/ic_message_action_delete"
                 android:text="@string/action_remove"
                 android:textColor="@color/scheme_error" />
         </LinearLayout>
