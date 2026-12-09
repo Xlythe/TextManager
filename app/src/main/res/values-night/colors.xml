@@ -42,4 +42,9 @@
     <color name="inbox_row">#182A27</color>
     <color name="inbox_divider">#163430</color>
     <color name="navigation_bar_scrim">#E6182A27</color>
+    <!--
+      Over the sticker grid behind a previewed sticker: the surface at 85%. A plain colour, since
+      a colour state list can't be a background before API 29.
+    -->
+    <color name="sticker_preview_veil">#D90E1513</color>
 </resources>

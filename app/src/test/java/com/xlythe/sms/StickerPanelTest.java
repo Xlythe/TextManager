@@ -341,7 +341,7 @@ public class StickerPanelTest {
         shadowOf(Looper.getMainLooper()).idle();
 
         assertEquals(List.of(true, false), host.rowHidden);
-        assertTrue(tab.getChildAt(0) instanceof RecyclerView);
+        assertTrue(tab.getChildAt(0).findViewById(R.id.content) instanceof RecyclerView);
     }
 
     @Test
@@ -383,7 +383,7 @@ public class StickerPanelTest {
     public void theStickerTabShowsTheBuiltInStickersWithoutTheManager() {
         ViewGroup tab = showStickerTab();
 
-        assertTrue(tab.getChildAt(0) instanceof RecyclerView);
+        assertTrue(tab.getChildAt(0).findViewById(R.id.content) instanceof RecyclerView);
     }
 
     @Test
@@ -397,7 +397,7 @@ public class StickerPanelTest {
         shadowOf(Looper.getMainLooper()).idle();
 
         assertEquals(1, tab.getChildCount());
-        assertTrue(tab.getChildAt(0) instanceof RecyclerView);
+        assertTrue(tab.getChildAt(0).findViewById(R.id.content) instanceof RecyclerView);
     }
 
     /** The sticker tab's content, in a screen of its own. */
