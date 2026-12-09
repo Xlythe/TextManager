@@ -3,6 +3,7 @@ package com.xlythe.sms;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
@@ -27,6 +28,8 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.swap.SwapEditText;
+import com.xlythe.textmanager.text.Attachment;
+import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
@@ -146,6 +149,25 @@ public class MessageActivityTest {
 
         assertFalse(composer(controller).getFragmentVisibility());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void aTappedPhotoOfSeveralOpensThatPhoto() {
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        Attachment first = new ImageAttachment(Uri.parse("content://media/external/images/media/1"));
+        Attachment second = new ImageAttachment(Uri.parse("content://media/external/images/media/2"));
+        Text.DebugBuilder builder = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123");
+        builder.addAttachment(first);
+        builder.addAttachment(second);
+        Text text = builder.message("two").build();
+
+        controller.get().onAttachmentClicked(text, second);
+
+        Intent opened = shadowOf(controller.get()).getNextStartedActivity();
+        assertEquals(MediaActivity.class.getName(), opened.getComponent().getClassName());
+        Attachment shown = opened.getParcelableExtra(MediaActivity.EXTRA_ATTACHMENT);
+        assertEquals(second.getUri(), shown.getUri());
         controller.pause().stop().destroy();
     }
 

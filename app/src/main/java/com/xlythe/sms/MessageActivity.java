@@ -598,10 +598,23 @@ public class MessageActivity extends ThemedMessagingActivity
         } else if (text.getAttachment() != null
                 && (text.getAttachment().getType() == Attachment.Type.IMAGE
                 || text.getAttachment().getType() == Attachment.Type.VIDEO)) {
-            Intent i = new Intent(getBaseContext(), MediaActivity.class);
-            i.putExtra(MediaActivity.EXTRA_ATTACHMENT, text.getAttachment());
-            startActivity(i);
+            openMedia(text.getAttachment());
         }
+    }
+
+    @Override
+    public void onAttachmentClicked(Text text, Attachment attachment) {
+        if (MessageAdapter.hasFailed(text)) {
+            onAttachmentClicked(text);
+        } else {
+            openMedia(attachment);
+        }
+    }
+
+    private void openMedia(Attachment attachment) {
+        Intent i = new Intent(getBaseContext(), MediaActivity.class);
+        i.putExtra(MediaActivity.EXTRA_ATTACHMENT, attachment);
+        startActivity(i);
     }
 
     @Override
