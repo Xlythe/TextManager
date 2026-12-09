@@ -6,8 +6,10 @@
     <dimen name="inbox_band_height">12dp</dimen>
     <dimen name="inbox_sheet_corner">24dp</dimen>
 
-    <!-- The widest the default-app card's text runs, which keeps it a card on a wide window. -->
-    <dimen name="default_sms_text_width">480dp</dimen>
+    <!-- The widest the default-app prompt's text runs, so a wide window keeps short lines. -->
+    <dimen name="default_sms_text_width">400dp</dimen>
+    <!-- The default-app prompt's icon, with its circle. -->
+    <dimen name="default_sms_icon_size">56dp</dimen>
 
     <dimen name="keyboard_height">263.3333dp</dimen>
 
