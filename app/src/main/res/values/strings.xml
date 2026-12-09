@@ -27,6 +27,10 @@
     <string name="attach">Attach</string>
     <string name="attach_close">Back to the message</string>
     <string name="composer_photo_remove">Remove photo</string>
+    <!-- The gallery panel's items, as TalkBack reads them, and a picked one's place among the picks. -->
+    <string name="gallery_photo">Photo</string>
+    <string name="gallery_video">Video</string>
+    <string name="gallery_picked">Picked, %d</string>
 
     <string name="message_pending">Sending</string>
     <string name="message_failed_to_send">Not sent. Tap to retry</string>

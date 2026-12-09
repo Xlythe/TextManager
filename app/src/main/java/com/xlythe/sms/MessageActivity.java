@@ -51,6 +51,7 @@ import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.Thread;
+import com.xlythe.textmanager.text.VideoAttachment;
 import com.xlythe.textmanager.text.util.MessageUtils;
 import com.xlythe.textmanager.text.util.Utils;
 
@@ -68,12 +69,14 @@ import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.view.ViewCompat;
+import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 public class MessageActivity extends ThemedMessagingActivity
-        implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener, StickerFragment.Host {
+        implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener, StickerFragment.Host,
+        GalleryFragment.Host {
     /** How long the attachment row takes to leave for the sticker manager's pack row, or come back. */
     private static final long ROW_SWAP_MS = 300;
 
@@ -248,7 +251,7 @@ public class MessageActivity extends ThemedMessagingActivity
         mNamePill = findViewById(R.id.name_pill);
         mAttachButton.setOnClickListener(v -> setAttachmentsShown(!mAttachmentsShown));
         mTray = new ComposerTray(findViewById(R.id.composer_photos_scroll), findViewById(R.id.composer_photos),
-                this::updateSendable);
+                this::onTrayChanged);
 
         // Keyboard stickers and GIFs go out at once; pasted or dropped images wait in the composer.
         ViewCompat.setOnReceiveContentListener(mEditText, ComposerImages.MIME_TYPES, new ComposerImages(this,
@@ -443,7 +446,7 @@ public class MessageActivity extends ThemedMessagingActivity
         view.setEnabled(false);
         int viewId = view.getId();
         if (viewId == R.id.gallery) {
-            mEditText.showFragment(GalleryFragment.newInstance(text, color));
+            mEditText.showFragment(GalleryFragment.newInstance());
         } else if (viewId == R.id.camera_button) {
             mEditText.showFragment(CameraFragment.newInstance(text));
         } else if (viewId == R.id.sticker) {
@@ -790,9 +793,39 @@ public class MessageActivity extends ThemedMessagingActivity
         mEditText.setText(null);
     }
 
-    /** A photo in this app's cache, as an attachment the send path compresses for MMS. */
-    private static ImageAttachment photo(Uri image) {
-        return new ImageAttachment(image, Attachment.Type.HIGH_RES_IMAGE);
+    /**
+     * A photo or video waiting in the composer, as an attachment the send path compresses for MMS.
+     * Pasted photos are copies in the cache, which have no type and are always photos.
+     */
+    private Attachment photo(Uri media) {
+        String type = getContentResolver().getType(media);
+        return type != null && type.startsWith("video/")
+                ? new VideoAttachment(media)
+                : new ImageAttachment(media, Attachment.Type.HIGH_RES_IMAGE);
+    }
+
+    @Override
+    public int pickOrder(@NonNull Uri uri) {
+        return mTray.orderOf(uri);
+    }
+
+    @Override
+    public void togglePick(@NonNull Uri uri) {
+        if (mTray.orderOf(uri) > 0) {
+            mTray.remove(uri);
+        } else {
+            mTray.add(uri);
+        }
+    }
+
+    /** Lets Send send or not, and shows the gallery panel's picks as they now are. */
+    private void onTrayChanged() {
+        updateSendable();
+        for (Fragment fragment : getSupportFragmentManager().getFragments()) {
+            if (fragment instanceof GalleryFragment) {
+                ((GalleryFragment) fragment).onPicksChanged();
+            }
+        }
     }
 
     @Override
