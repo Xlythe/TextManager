@@ -191,6 +191,7 @@ public class GalleryPicksTest {
 
         ExtendedFloatingActionButton send = sendPicks(activity);
         assertEquals(View.VISIBLE, send.getVisibility());
+        assertTrue("the count is hidden", send.isExtended());
         assertEquals("1", send.getText().toString());
         assertEquals("Send 1 attachment", send.getContentDescription().toString());
         // In the conversation's colour.

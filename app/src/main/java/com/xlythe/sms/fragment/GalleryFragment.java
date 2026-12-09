@@ -258,6 +258,8 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         int picks = ((Host) requireActivity()).sendablePicks();
         if (picks > 0) {
             mSendPicks.setText(String.valueOf(picks));
+            // It shrinks to its icon when it's attached with no text, and stays shrunk once it has some.
+            mSendPicks.setExtended(true);
             mSendPicks.setContentDescription(
                     getResources().getQuantityString(R.plurals.gallery_send_picks, picks, picks));
             if (animate) {
