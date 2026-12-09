@@ -19,15 +19,26 @@ import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Looper;
 import android.view.Gravity;
+import android.graphics.drawable.BitmapDrawable;
 import android.view.LayoutInflater;
+import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
@@ -41,6 +52,7 @@ import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
+import com.xlythe.textmanager.text.VideoAttachment;
 import com.xlythe.textmanager.text.VoiceAttachment;
 
 import org.junit.After;
@@ -52,6 +64,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowDialog;
@@ -61,7 +74,9 @@ import org.robolectric.shadows.ShadowToast;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A long-press on a message lifts it over the conversation, with a card of what can be done with it,
@@ -85,6 +100,15 @@ public class MessageActionsTest {
     private static final Text CAPTIONED_PHOTO = new Text.DebugBuilder()
             .setThreadId(42).setSender("+16505550123").message("look at this")
             .attach(new ImageAttachment(PHOTO)).build();
+
+    // A video sent on its own, with no text.
+    private static final Text VIDEO_ONLY = new Text.DebugBuilder()
+            .setThreadId(42).setSender("+16505550123")
+            .attach(new VideoAttachment(Uri.parse("content://media/external/video/media/1"))).build();
+
+    // The size of a video's bubble, in pixels, and the radius of its corners.
+    private static final int VIDEO_SIZE = 400;
+    private static final float VIDEO_CORNER = 48;
 
     // The application the activity runs in.
     private final Application context = RuntimeEnvironment.getApplication();
@@ -398,6 +422,133 @@ public class MessageActionsTest {
         row.performLongClick();
 
         assertFalse(row.isPressed());
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void aVideoLiftsWithThePictureTheScreenShowsAndItsRoundedCorners() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        TextureView video = new Video(activity, Color.RED);
+        View bubble = videoBubble(activity, video);
+        // Drawn off screen, a video's bubble is blank; on screen it shows the picture, green here.
+        Bitmap screen = solid(VIDEO_SIZE, VIDEO_SIZE, Color.GREEN);
+
+        Bitmap lifted = MessageActions.compose(new View[] {bubble}, boundsOf(bubble), blank(),
+                screen, Collections.singletonList(video), new HashMap<>());
+
+        assertEquals(Color.GREEN, lifted.getPixel(VIDEO_SIZE / 2, VIDEO_SIZE / 2));
+        assertEquals(Color.GREEN, lifted.getPixel(VIDEO_SIZE / 2, 2));
+        assertEquals("The corners stay round", 0, Color.alpha(lifted.getPixel(2, 2)));
+        assertEquals(0, Color.alpha(lifted.getPixel(VIDEO_SIZE - 3, VIDEO_SIZE - 3)));
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void withoutTheScreenAVideoLiftsWithItsOwnPicture() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        TextureView video = new Video(activity, Color.RED);
+        View bubble = videoBubble(activity, video);
+        Map<View, Bitmap> pictures = new HashMap<>();
+        pictures.put(video, video.getBitmap());
+
+        Bitmap lifted = MessageActions.compose(new View[] {bubble}, boundsOf(bubble), blank(),
+                /* screen= */ null, Collections.singletonList(video), pictures);
+
+        assertEquals(Color.RED, lifted.getPixel(VIDEO_SIZE / 2, VIDEO_SIZE / 2));
+        assertEquals("The corners stay round", 0, Color.alpha(lifted.getPixel(2, 2)));
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void aSurfaceViewsPictureShowsThroughTheWindowUnderWhatIsDrawnOverIt() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        SurfaceView video = new SurfaceView(activity);
+        View bubble = videoBubble(activity, video);
+        // The window has a clear hole where the surface shows, with a play button drawn over it.
+        Bitmap screen = Bitmap.createBitmap(VIDEO_SIZE, VIDEO_SIZE, Bitmap.Config.ARGB_8888);
+        Paint white = new Paint();
+        white.setColor(Color.WHITE);
+        new Canvas(screen).drawRect(180, 180, 220, 220, white);
+        Map<View, Bitmap> pictures = new HashMap<>();
+        pictures.put(video, solid(VIDEO_SIZE, VIDEO_SIZE, Color.BLUE));
+
+        Bitmap lifted = MessageActions.compose(new View[] {bubble}, boundsOf(bubble), blank(),
+                screen, Collections.singletonList(video), pictures);
+
+        assertEquals(Color.WHITE, lifted.getPixel(VIDEO_SIZE / 2, VIDEO_SIZE / 2));
+        assertEquals(Color.BLUE, lifted.getPixel(100, 100));
+        assertEquals("The corners stay round", 0, Color.alpha(lifted.getPixel(2, 2)));
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void aLongPressedVideoLiftsOnceItsPictureIsCopied() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        View bubble = videoBubble(activity, new Video(activity, Color.RED));
+
+        assertTrue(activity.onItemLongClicked(VIDEO_ONLY, bubble));
+        idle();
+
+        Dialog card = ShadowDialog.getLatestDialog();
+        assertNotNull(card);
+        assertTrue(card.isShowing());
+        ImageView lifted = card.findViewById(R.id.message_actions_lifted);
+        Bitmap picture = ((BitmapDrawable) lifted.getDrawable()).getBitmap();
+        assertEquals(VIDEO_SIZE, picture.getWidth());
+        assertEquals("The video isn't blank", 255, Color.alpha(picture.getPixel(VIDEO_SIZE / 2, VIDEO_SIZE / 2)));
+        assertEquals("The corners stay round", 0, Color.alpha(picture.getPixel(2, 2)));
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_share).getVisibility());
+        assertEquals(View.GONE, card.findViewById(R.id.action_copy).getVisibility());
+    }
+
+    /** A video's picture on a TextureView, in one colour, as if it were playing. */
+    private static final class Video extends TextureView {
+        // The colour of every frame.
+        private final int color;
+
+        Video(android.content.Context context, int color) {
+            super(context);
+            this.color = color;
+        }
+
+        @Override
+        public Bitmap getBitmap() {
+            return solid(getWidth(), getHeight(), color);
+        }
+    }
+
+    /** A stand-in for a video's bubble: the video in a frame clipped to rounded corners. */
+    private static View videoBubble(MessageActivity activity, View video) {
+        FrameLayout bubble = new FrameLayout(activity);
+        bubble.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), VIDEO_CORNER);
+            }
+        });
+        bubble.setClipToOutline(true);
+        bubble.addView(video, new FrameLayout.LayoutParams(VIDEO_SIZE, VIDEO_SIZE));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(VIDEO_SIZE, VIDEO_SIZE, Gravity.TOP | Gravity.END);
+        params.setMargins(48, 100, 48, 16);
+        ((ViewGroup) activity.findViewById(android.R.id.content)).addView(bubble, params);
+        idle();
+        return bubble;
+    }
+
+    private static Rect boundsOf(View view) {
+        int[] at = onScreen(view);
+        return new Rect(at[0], at[1], at[0] + view.getWidth(), at[1] + view.getHeight());
+    }
+
+    /** What a video's bubble draws off screen: nothing. */
+    private static Bitmap blank() {
+        return Bitmap.createBitmap(VIDEO_SIZE, VIDEO_SIZE, Bitmap.Config.ARGB_8888);
+    }
+
+    private static Bitmap solid(int width, int height, int color) {
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(color);
+        return bitmap;
     }
 
     private static WindowInsetsControllerCompat barsOf(Dialog dialog) {

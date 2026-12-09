@@ -5,13 +5,26 @@ import android.app.Dialog;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
+import android.view.PixelCopy;
+import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -28,6 +41,11 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.xlythe.sms.R;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Text;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * What a long-press on a message opens: the message lifted above the conversation, which blurs
@@ -101,7 +119,8 @@ public final class MessageActions {
         View delete = dialog.findViewById(R.id.action_delete);
 
         Rect bounds = boundsOnScreen(parts);
-        lifted.setImageBitmap(snapshot(parts, bounds));
+        Bitmap drawn = snapshot(parts, bounds);
+        lifted.setImageBitmap(drawn);
         lifted.setContentDescription(text.getBody());
         lifted.setLayoutParams(new FrameLayout.LayoutParams(bounds.width(), bounds.height()));
 
@@ -122,10 +141,6 @@ public final class MessageActions {
         });
         root.setOnClickListener(v -> dialog.dismiss());
 
-        View conversation = activity.findViewById(android.R.id.content);
-        blur(conversation, root);
-        dialog.setOnDismissListener(d -> unblur(conversation));
-
         // Once the window has its size, the message goes back where it was and the card beside it.
         root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override
@@ -134,8 +149,30 @@ public final class MessageActions {
                 place(root, lifted, card, boundsOnScreen(parts), !text.isIncoming());
             }
         });
-        dialog.show();
+
+        View conversation = activity.findViewById(android.R.id.content);
+        List<View> surfaces = surfaces(parts);
+        if (surfaces.isEmpty()) {
+            open(dialog, conversation, root);
+        } else {
+            // A video draws to a surface of its own, which the drawing above leaves blank. Its picture
+            // comes from the screen, before the conversation blurs, so the card waits for it.
+            copy(activity, parts, bounds, surfaces, drawn, copied -> {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                lifted.setImageBitmap(copied);
+                open(dialog, conversation, root);
+            });
+        }
         return dialog;
+    }
+
+    /** Blurs the conversation and shows the card over it, until the card closes. */
+    private static void open(Dialog dialog, View conversation, View veil) {
+        blur(conversation, veil);
+        dialog.setOnDismissListener(d -> unblur(conversation));
+        dialog.show();
     }
 
     /** True for what the bubble's own share button sends: a photo or a video. */
@@ -158,21 +195,223 @@ public final class MessageActions {
 
     /**
      * Draws the message as it looks now, to lift it out of the conversation. Each part is drawn where
-     * it is within the bounds; what lies between them, like the share button, is left out.
+     * it is within the bounds; what lies between them, like the share button, is left out. A part
+     * that clips to its outline, like a photo's rounded corners, is clipped here too, which a drawing
+     * off screen doesn't do by itself.
      */
     private static Bitmap snapshot(View[] parts, Rect bounds) {
         Bitmap bitmap = Bitmap.createBitmap(
                 Math.max(1, bounds.width()), Math.max(1, bounds.height()), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
-        int[] onScreen = new int[2];
         for (View part : parts) {
-            part.getLocationOnScreen(onScreen);
             int saved = canvas.save();
-            canvas.translate(onScreen[0] - bounds.left, onScreen[1] - bounds.top);
+            clipToOutline(canvas, bounds, part);
+            int[] at = onScreen(part);
+            canvas.translate(at[0] - bounds.left, at[1] - bounds.top);
             part.draw(canvas);
             canvas.restoreToCount(saved);
         }
         return bitmap;
+    }
+
+    /** The views in the message that show a surface of their own, like a video. */
+    private static List<View> surfaces(View[] parts) {
+        List<View> surfaces = new ArrayList<>();
+        for (View part : parts) {
+            addSurfaces(part, surfaces);
+        }
+        return surfaces;
+    }
+
+    private static void addSurfaces(View view, List<View> surfaces) {
+        if (!view.isShown() || view.getWidth() == 0 || view.getHeight() == 0) {
+            return;
+        }
+        if (view instanceof TextureView || view instanceof SurfaceView) {
+            surfaces.add(view);
+        } else if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                addSurfaces(group.getChildAt(i), surfaces);
+            }
+        }
+    }
+
+    /** Receives the lifted message once its surfaces are copied. */
+    private interface OnCopied {
+        void onCopied(@NonNull Bitmap lifted);
+    }
+
+    /**
+     * Copies what the message's surfaces show. From Android 8, the message is copied from the
+     * screen as it is, which has each TextureView's picture in its place, under whatever the message
+     * draws over it. A SurfaceView lies under the window, so its picture is copied on its own. A
+     * TextureView's picture is kept too, for before Android 8, or if the screen can't be copied.
+     */
+    private static void copy(Activity activity, View[] parts, Rect bounds, List<View> surfaces,
+                             Bitmap drawn, OnCopied done) {
+        Handler main = new Handler(Looper.getMainLooper());
+        Map<View, Bitmap> pictures = new HashMap<>();
+        Bitmap[] screen = new Bitmap[1];
+        // The copies still to come back, and one more until they've all been asked for.
+        int[] pending = {1};
+        Runnable copied = () -> {
+            if (--pending[0] == 0) {
+                done.onCopied(compose(parts, bounds, drawn, screen[0], surfaces, pictures));
+            }
+        };
+        if (Build.VERSION.SDK_INT >= 26) {
+            View decor = activity.getWindow().getDecorView();
+            int[] window = onScreen(decor);
+            Rect inWindow = new Rect(bounds);
+            inWindow.offset(-window[0], -window[1]);
+            Rect shown = new Rect(inWindow);
+            if (shown.intersect(0, 0, decor.getWidth(), decor.getHeight())) {
+                Bitmap copy = Bitmap.createBitmap(shown.width(), shown.height(), Bitmap.Config.ARGB_8888);
+                pending[0]++;
+                PixelCopy.request(activity.getWindow(), shown, copy, result -> {
+                    if (result == PixelCopy.SUCCESS) {
+                        // Placed within the bounds; whatever is off the window stays clear.
+                        screen[0] = Bitmap.createBitmap(drawn.getWidth(), drawn.getHeight(), Bitmap.Config.ARGB_8888);
+                        new Canvas(screen[0]).drawBitmap(copy, shown.left - inWindow.left, shown.top - inWindow.top, null);
+                    }
+                    copied.run();
+                }, main);
+            }
+        }
+        for (View surface : surfaces) {
+            if (surface instanceof TextureView) {
+                Bitmap picture = ((TextureView) surface).getBitmap();
+                if (picture != null) {
+                    pictures.put(surface, picture);
+                }
+            } else {
+                Bitmap picture = Bitmap.createBitmap(surface.getWidth(), surface.getHeight(), Bitmap.Config.ARGB_8888);
+                pending[0]++;
+                try {
+                    PixelCopy.request((SurfaceView) surface, picture, result -> {
+                        if (result == PixelCopy.SUCCESS) {
+                            pictures.put(surface, picture);
+                        }
+                        copied.run();
+                    }, main);
+                } catch (IllegalArgumentException e) {
+                    // The surface isn't showing anything yet, so there's nothing to copy.
+                    pending[0]--;
+                }
+            }
+        }
+        copied.run();
+    }
+
+    /**
+     * Puts the lifted message together from its drawing and the copies of its surfaces.
+     *
+     * @param drawn the message as {@link #snapshot} draws it, which leaves its surfaces blank
+     * @param screen the screen within the bounds, or null if it couldn't be copied
+     * @param pictures what each surface shows, where it could be copied
+     */
+    @VisibleForTesting
+    static Bitmap compose(View[] parts, Rect bounds, Bitmap drawn, @Nullable Bitmap screen,
+                          List<View> surfaces, Map<View, Bitmap> pictures) {
+        Bitmap lifted = Bitmap.createBitmap(drawn.getWidth(), drawn.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(lifted);
+        if (screen == null) {
+            // Each picture goes over the drawing, so it covers whatever the message draws over it.
+            canvas.drawBitmap(drawn, 0, 0, null);
+            for (View surface : surfaces) {
+                Bitmap picture = pictures.get(surface);
+                if (picture != null) {
+                    drawSurface(canvas, parts, bounds, surface, picture, null);
+                }
+            }
+            return lifted;
+        }
+        // A SurfaceView shows through a clear hole in the window, so its picture goes under it.
+        for (View surface : surfaces) {
+            Bitmap picture = pictures.get(surface);
+            if (surface instanceof SurfaceView && picture != null) {
+                drawSurface(canvas, parts, bounds, surface, picture, null);
+            }
+        }
+        canvas.drawBitmap(screen, 0, 0, null);
+        // The screen has the conversation around the message too. Only the message is kept: the
+        // shape it draws, and its surfaces within the outlines that clip them.
+        Bitmap shape = drawn.copy(Bitmap.Config.ARGB_8888, true);
+        Canvas shapeCanvas = new Canvas(shape);
+        Paint opaque = new Paint();
+        opaque.setColor(Color.BLACK);
+        for (View surface : surfaces) {
+            drawSurface(shapeCanvas, parts, bounds, surface, null, opaque);
+        }
+        Paint keep = new Paint();
+        keep.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+        canvas.drawBitmap(shape, 0, 0, keep);
+        return lifted;
+    }
+
+    /**
+     * Draws a surface's picture, or fills its place with the paint, where it is within the bounds,
+     * clipped to the outlines it and the views around it, up to its part of the message, clip to.
+     */
+    private static void drawSurface(Canvas canvas, View[] parts, Rect bounds, View surface,
+                                    @Nullable Bitmap picture, @Nullable Paint fill) {
+        int saved = canvas.save();
+        View view = surface;
+        while (true) {
+            clipToOutline(canvas, bounds, view);
+            if (isPart(parts, view) || !(view.getParent() instanceof View)) {
+                break;
+            }
+            view = (View) view.getParent();
+        }
+        int[] at = onScreen(surface);
+        RectF place = new RectF(at[0] - bounds.left, at[1] - bounds.top,
+                at[0] - bounds.left + surface.getWidth(), at[1] - bounds.top + surface.getHeight());
+        if (picture != null) {
+            canvas.drawBitmap(picture, null, place, null);
+        } else if (fill != null) {
+            canvas.drawRect(place, fill);
+        }
+        canvas.restoreToCount(saved);
+    }
+
+    private static boolean isPart(View[] parts, View view) {
+        for (View part : parts) {
+            if (part == view) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Clips to the view's outline, where it is within the bounds, if the view clips to one and the
+     * outline is a rectangle or a rounded one.
+     */
+    private static void clipToOutline(Canvas canvas, Rect bounds, View view) {
+        ViewOutlineProvider provider = view.getOutlineProvider();
+        if (!view.getClipToOutline() || provider == null) {
+            return;
+        }
+        Outline outline = new Outline();
+        provider.getOutline(view, outline);
+        Rect rect = new Rect();
+        if (!outline.getRect(rect)) {
+            return;
+        }
+        int[] at = onScreen(view);
+        RectF shape = new RectF(rect);
+        shape.offset(at[0] - bounds.left, at[1] - bounds.top);
+        Path path = new Path();
+        path.addRoundRect(shape, outline.getRadius(), outline.getRadius(), Path.Direction.CW);
+        canvas.clipPath(path);
+    }
+
+    private static int[] onScreen(View view) {
+        int[] at = new int[2];
+        view.getLocationOnScreen(at);
+        return at;
     }
 
     /** Blurs the conversation behind the card, or fades it further where blurring isn't possible. */
