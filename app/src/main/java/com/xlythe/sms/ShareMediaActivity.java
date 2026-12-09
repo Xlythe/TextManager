@@ -22,7 +22,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -30,7 +30,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import static com.xlythe.sms.ContactSearchActivity.EXTRA_CONTACTS;
 import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
 
-public class ShareMediaActivity extends AppCompatActivity {
+public class ShareMediaActivity extends ThemedMessagingActivity {
     private static final int REQUEST_CODE_CONTACT = 10001;
 
     private TextManager mManager;

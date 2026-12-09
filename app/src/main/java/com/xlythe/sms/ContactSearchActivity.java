@@ -18,11 +18,11 @@ import java.util.ArrayList;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-public class ContactSearchActivity extends AppCompatActivity implements ContactAdapter.ClickListener {
+public class ContactSearchActivity extends ThemedMessagingActivity implements ContactAdapter.ClickListener {
     private static final String TAG = ContactSearchActivity.class.getSimpleName();
 
     public static final String EXTRA_CONTACTS = "contacts";
