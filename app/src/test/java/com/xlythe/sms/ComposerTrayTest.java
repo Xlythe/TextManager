@@ -114,7 +114,7 @@ public class ComposerTrayTest {
         field(activity).setText("look at this");
         activity.send();
 
-        List<Text> sent = sends.all();
+        List<Text> sent = sent(1);
         assertEquals(1, sent.size());
         assertEquals("look at this", sent.get(0).getBody());
         assertEquals(1, sent.get(0).getAttachments().size());
@@ -133,7 +133,7 @@ public class ComposerTrayTest {
         assertEquals(2, thumbnails(activity).getChildCount());
         activity.send();
 
-        List<Text> sent = sends.all();
+        List<Text> sent = sent(1);
         assertEquals(1, sent.size());
         assertTrue(TextUtils.isEmpty(sent.get(0).getBody()));
         assertEquals(2, sent.get(0).getAttachments().size());
@@ -207,6 +207,20 @@ public class ComposerTrayTest {
 
     private static ViewGroup thumbnails(MessageActivity activity) {
         return activity.findViewById(R.id.composer_photos);
+    }
+
+    /**
+     * What's been queued, once count texts have been or a few seconds have passed. A send looks up
+     * who's in the conversation on a background thread before it queues the text.
+     */
+    private List<Text> sent(int count) {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (sends.all().size() < count && System.currentTimeMillis() < deadline) {
+            idle();
+            Thread.yield();
+        }
+        idle();
+        return sends.all();
     }
 
     private static void idle() {
