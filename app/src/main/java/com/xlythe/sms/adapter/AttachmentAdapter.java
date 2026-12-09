@@ -1,39 +1,41 @@
 package com.xlythe.sms.adapter;
 
 import android.content.ContentUris;
-import android.net.Uri;
 import android.content.Context;
 import android.database.Cursor;
-import android.graphics.PorterDuff;
+import android.net.Uri;
 import android.provider.MediaStore;
-import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.AccelerateInterpolator;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.core.view.ViewCompat;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.xlythe.sms.R;
 
-import androidx.annotation.ColorInt;
-import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.RecyclerView;
+/**
+ * The gallery panel's photos and videos, newest first. Each shows whether it's picked for the next
+ * message: an empty ring, or its place among the picks, in a filled badge, with the item shrunk.
+ */
+public class AttachmentAdapter extends RecyclerView.Adapter<AttachmentAdapter.ViewHolder> {
+    // How far a picked item shrinks, so the badge and the gap around it show it's picked.
+    private static final float PICKED_SCALE = 0.85f;
 
-public class AttachmentAdapter extends SelectableAdapter<Integer, AttachmentAdapter.ViewHolder> {
-    private static final String TAG = AttachmentAdapter.class.getSimpleName();
+    // How long a pick takes to show, in milliseconds.
+    private static final long PICK_MILLIS = 150;
 
     private final AttachmentAdapter.OnItemClickListener mClickListener;
     private final Context mContext;
     private final Cursor mCursor;
-    @ColorInt private final int mColor;
 
-    public AttachmentAdapter(Context context, Cursor cursor, @ColorInt int color, AttachmentAdapter.OnItemClickListener listener) {
+    public AttachmentAdapter(Context context, Cursor cursor, AttachmentAdapter.OnItemClickListener listener) {
         mContext = context;
         mCursor = cursor;
-        mColor = color;
         mClickListener = listener;
     }
 
@@ -51,56 +53,52 @@ public class AttachmentAdapter extends SelectableAdapter<Integer, AttachmentAdap
     public static class ViewHolder extends RecyclerView.ViewHolder implements View.OnClickListener {
         private final OnItemClickListener mListener;
         private final ImageView mImage;
-        private final ImageView mButton;
-        private final ImageView mButtonShape;
+        private final TextView mPick;
         private final Context mContext;
+        // The item shown, to animate a pick only when it changes on the same item
+        private Uri mUri;
+        // The item's place among the picks when last shown, or 0 if it wasn't picked
+        private int mOrder;
 
         public ViewHolder(View view, OnItemClickListener listener, Context context) {
             super(view);
             mContext = context;
             mListener = listener;
-            mImage = (ImageView) view.findViewById(R.id.image);
-            mButton = (ImageView) view.findViewById(R.id.button);
-            mButtonShape = (ImageView) view.findViewById(R.id.button_shape);
+            mImage = view.findViewById(R.id.image);
+            mPick = view.findViewById(R.id.pick);
             view.setOnClickListener(this);
         }
 
-        public void setCursor(Cursor cursor, boolean isSelected, boolean selectMode, @ColorInt int color){
-            Log.d(TAG, "Color: " + color);
-            Glide.with(mContext)
-                    .load(getMediaUri(cursor))
-                    .into(mImage);
-
-            mButton.setScaleX(0);
-            mButton.setScaleY(0);
-            mButtonShape.setScaleX(0);
-            mButtonShape.setScaleY(0);
-            if (selectMode && isSelected) {
-                Log.d(TAG, "selected");
-                mImage.animate().alpha(1f).setDuration(100).setInterpolator(new DecelerateInterpolator()).start();
-                mButton.setVisibility(View.VISIBLE);
-                mButtonShape.setVisibility(View.VISIBLE);
-                mButton.setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
-                mButton.animate().scaleX(1).scaleY(1).setDuration(100).start();
-                mButtonShape.animate().scaleX(1).scaleY(1).setDuration(100).start();
-                mImage.animate().scaleX(1.3f).scaleY(1.3f).setDuration(300).setInterpolator(new OvershootInterpolator(2)).start();
-            } else {
-                Log.d(TAG, "not selected");
-                if (selectMode) {
-                    mImage.animate().alpha(0.4f).setDuration(100).setInterpolator(new DecelerateInterpolator()).start();
-                } else {
-                    mImage.animate().alpha(1f).setDuration(100).setInterpolator(new DecelerateInterpolator()).start();
-                }
-                mButton.setVisibility(View.GONE);
-                mButtonShape.setVisibility(View.GONE);
-                mButton.clearColorFilter();
-                mImage.animate().scaleX(1).scaleY(1).setDuration(100).setInterpolator(new AccelerateInterpolator()).start();
+        /** Shows the item, and whether it's picked: {@code order} is its place, from 1, or 0. */
+        public void bind(Uri uri, boolean video, int order) {
+            boolean sameItem = uri.equals(mUri);
+            if (!sameItem) {
+                Glide.with(mContext).load(uri).into(mImage);
             }
+            mUri = uri;
+            boolean picked = order > 0;
+            mPick.setText(picked ? String.valueOf(order) : null);
+            mPick.setBackgroundResource(picked ? R.drawable.gallery_pick_badge : R.drawable.gallery_pick_ring);
+            float scale = picked ? PICKED_SCALE : 1f;
+            if (sameItem && (order > 0) != (mOrder > 0)) {
+                mImage.animate().scaleX(scale).scaleY(scale).setDuration(PICK_MILLIS).start();
+            } else {
+                mImage.animate().cancel();
+                mImage.setScaleX(scale);
+                mImage.setScaleY(scale);
+            }
+            mOrder = order;
+            itemView.setContentDescription(mContext.getString(video ? R.string.gallery_video : R.string.gallery_photo));
+            ViewCompat.setStateDescription(itemView,
+                    picked ? mContext.getString(R.string.gallery_picked, order) : null);
         }
 
         @Override
         public void onClick(View v) {
-            mListener.onItemClick(getAdapterPosition(), (ImageView) v.findViewById(R.id.button));
+            int position = getBindingAdapterPosition();
+            if (position != RecyclerView.NO_POSITION) {
+                mListener.onItemClick(position);
+            }
         }
     }
 
@@ -112,14 +110,10 @@ public class AttachmentAdapter extends SelectableAdapter<Integer, AttachmentAdap
     }
 
     @Override
-    public void onBindViewHolder(ViewHolder holder, final int position) {
-        boolean isSelected = isSelected(position);
-        boolean selectMode = selectMode();
-        Log.d(TAG, "Selected: " + isSelected);
-        Log.d(TAG, "Select mode: " + selectMode);
-
+    public void onBindViewHolder(@NonNull ViewHolder holder, final int position) {
         mCursor.moveToPosition(position);
-        holder.setCursor(mCursor, isSelected, selectMode, mColor);
+        Uri uri = getMediaUri(mCursor);
+        holder.bind(uri, isVideo(mCursor), mClickListener.pickOrder(uri));
     }
 
     @Override
@@ -128,6 +122,10 @@ public class AttachmentAdapter extends SelectableAdapter<Integer, AttachmentAdap
     }
 
     public interface OnItemClickListener {
-        void onItemClick(int position, ImageView button);
+        /** The item at this position was tapped. */
+        void onItemClick(int position);
+
+        /** The item's place among the picks for the next message, from 1, or 0 if it isn't picked. */
+        int pickOrder(@NonNull Uri uri);
     }
 }
