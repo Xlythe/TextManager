@@ -11,55 +11,68 @@
     tools:showIn="@layout/activity_main"
     tools:context=".MainActivity">
 
-    <!-- Until Fetch is the default SMS app, the inbox says what that role is for and asks for it.
-         The text caps the card's width, so a wide window doesn't stretch it edge to edge. -->
-    <com.google.android.material.card.MaterialCardView
+    <!-- Until Fetch is the default SMS app, the inbox has nothing to show, so the sheet says what
+         that role is for and asks for it, centred. It scrolls when a large font or a short window
+         needs more room than the sheet has. The text caps its width on a wide window. -->
+    <androidx.core.widget.NestedScrollView
         android:id="@+id/layout_default_sms"
-        style="@style/Widget.Material3.CardView.Filled"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_margin="16dp"
-        android:visibility="gone"
-        app:cardBackgroundColor="?attr/colorSecondaryContainer">
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:visibility="gone">
 
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:paddingStart="24dp"
+            android:paddingTop="16dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="16dp">
+
+            <ImageView
+                android:layout_width="@dimen/default_sms_icon_size"
+                android:layout_height="@dimen/default_sms_icon_size"
+                android:background="@drawable/default_sms_icon_bg"
+                android:importantForAccessibility="no"
+                android:padding="14dp"
+                android:src="@drawable/ic_message"
+                app:tint="@color/scheme_on_secondary_container" />
 
             <TextView
                 android:id="@+id/default_sms_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
                 android:maxWidth="@dimen/default_sms_text_width"
                 android:text="@string/default_sms_title"
-                android:textAppearance="?attr/textAppearanceTitleMedium"
-                android:textColor="?attr/colorOnSecondaryContainer" />
+                android:textAppearance="?attr/textAppearanceTitleLarge" />
 
             <TextView
                 android:id="@+id/default_sms_description"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
                 android:maxWidth="@dimen/default_sms_text_width"
                 android:text="@string/default_sms_description"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
-                android:textColor="?attr/colorOnSecondaryContainer" />
+                android:textColor="?attr/colorOnSurfaceVariant" />
 
             <Button
                 android:id="@+id/request_default_sms"
                 style="@style/Widget.Material3.Button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="end"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="20dp"
                 android:text="@string/default_sms_set" />
 
         </LinearLayout>
 
-    </com.google.android.material.card.MaterialCardView>
+    </androidx.core.widget.NestedScrollView>
 
     <LinearLayout
         android:id="@+id/layout_permissions"

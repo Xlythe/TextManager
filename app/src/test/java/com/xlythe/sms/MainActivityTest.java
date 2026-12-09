@@ -47,7 +47,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.sms.adapter.ThreadAdapter;
 import com.xlythe.textmanager.text.TestThreads;
@@ -133,18 +133,30 @@ public class MainActivityTest {
     }
 
     @Test
-    public void untilFetchIsTheDefaultTheInboxAsksOnOneCard() {
+    @Config(qualifiers = "w411dp-h914dp")
+    public void untilFetchIsTheDefaultTheInboxAsksInTheMiddleOfTheSheet() {
         roles.removeHeldRole(RoleManager.ROLE_SMS);
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
-        MaterialCardView card = activity.findViewById(R.id.layout_default_sms);
+        View prompt = activity.findViewById(R.id.layout_default_sms);
+        View sheet = activity.findViewById(R.id.sheet);
+        View title = prompt.findViewById(R.id.default_sms_title);
 
-        assertEquals(View.VISIBLE, card.getVisibility());
-        assertEquals(ContextCompat.getColor(activity, R.color.scheme_secondary_container),
-                card.getCardBackgroundColor().getDefaultColor());
+        assertEquals(View.VISIBLE, prompt.getVisibility());
         assertEquals(activity.getString(R.string.default_sms_title),
-                ((TextView) card.findViewById(R.id.default_sms_title)).getText().toString());
-        MaterialButton set = card.findViewById(R.id.request_default_sms);
+                ((TextView) title).getText().toString());
+        // Centred in the sheet, rather than at its top with the rest of it empty.
+        ViewGroup content = (ViewGroup) title.getParent();
+        View first = content.getChildAt(0);
+        View last = content.getChildAt(content.getChildCount() - 1);
+        int above = topInWindow(first) - topInWindow(sheet);
+        int below = topInWindow(sheet) + sheet.getHeight() - topInWindow(last) - last.getHeight();
+        assertTrue("the prompt is at the sheet's top", above > sheet.getHeight() / 5);
+        assertTrue("the prompt isn't centred: " + above + " above, " + below + " below",
+                Math.abs(above - below) <= sheet.getHeight() / 10);
+        // Nothing can be sent yet, so there's no button to start a conversation.
+        assertTrue(((FloatingActionButton) activity.findViewById(R.id.fab)).isOrWillBeHidden());
+        MaterialButton set = prompt.findViewById(R.id.request_default_sms);
         assertEquals(activity.getString(R.string.default_sms_set), set.getText().toString());
         // Filled with the brand teal.
         assertEquals(ContextCompat.getColor(activity, R.color.scheme_primary),
@@ -170,6 +182,7 @@ public class MainActivityTest {
 
         assertEquals(View.GONE, prompt.getVisibility());
         assertEquals(View.VISIBLE, controller.get().findViewById(R.id.empty_state).getVisibility());
+        assertTrue(((FloatingActionButton) controller.get().findViewById(R.id.fab)).isOrWillBeShown());
         controller.pause().stop().destroy();
     }
 
@@ -676,5 +689,11 @@ public class MainActivityTest {
         public String getType(Uri uri) {
             return null;
         }
+    }
+
+    private static int topInWindow(View view) {
+        int[] location = new int[2];
+        view.getLocationInWindow(location);
+        return location[1];
     }
 }
