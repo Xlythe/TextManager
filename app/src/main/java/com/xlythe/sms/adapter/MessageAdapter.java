@@ -335,7 +335,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                 voice.setVisibility(View.GONE);
                 mImageView.setVisibility(View.GONE);
                 mVideoLabel.setVisibility(View.GONE);
-                Glide.with(getContext()).clear(mImageView);
+                show(null);
                 mShare.setVisibility(View.VISIBLE);
                 mPhotoGrid.setVisibility(View.VISIBLE);
                 String id = getMessage().getId();
