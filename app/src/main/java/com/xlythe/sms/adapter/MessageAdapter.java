@@ -7,23 +7,27 @@ import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import android.content.Context;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Outline;
+import android.graphics.Paint;
 import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.net.Uri;
 import android.util.LruCache;
 import android.util.SparseIntArray;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
-import com.makeramen.roundedimageview.RoundedImageView;
 import com.xlythe.sms.R;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.util.ColorUtils;
@@ -33,6 +37,8 @@ import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.Status;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
+import com.xlythe.view.camera.viewer.MediaListener;
+import com.xlythe.view.camera.viewer.MediaView;
 
 public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.MessageViewHolder> {
     private static final int CACHE_SIZE = 50;
@@ -238,10 +244,13 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
     }
 
     public static class AttachmentViewHolder extends MessageViewHolder {
-        private final RoundedImageView mImageView;
+        // The picture or video, cropped to the bubble's square. A tap opens it full screen.
+        private final MediaView mImageView;
         private final VoiceMessageView voice;
         private final ImageButton mShare;
         private final ImageView mVideoLabel;
+        // The picture or video last given to the view, which keeps its state while it stays.
+        @Nullable private Uri mShown;
 
         public AttachmentViewHolder(View v, MessageAdapter.OnClickListener listener) {
             super(v, listener);
@@ -250,6 +259,19 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             voice.setOnLongClickListener(this);
             mShare = v.findViewById(R.id.share);
             mVideoLabel = v.findViewById(R.id.video_label);
+
+            mImageView.setOutlineProvider(new RoundedCorners(
+                    v.getResources().getDimension(R.dimen.message_attachment_radius)));
+            mImageView.setClipToOutline(true);
+            // A hold selects the message, as it does anywhere else on it.
+            mImageView.setOnLongClickListener(this);
+            // The grey square stands in for the file until it shows, and stays if it can't.
+            mImageView.setMediaListener(new MediaListener() {
+                @Override
+                public void onMediaLoaded(@MediaView.MediaType int type) {
+                    mImageView.setBackground(null);
+                }
+            });
 
             mShare.setOnClickListener(view -> {
                 if (mListener != null) {
@@ -271,7 +293,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             if (selected) {
                 setColor(context.getResources().getColor(R.color.select_tint));
             } else {
-                mImageView.clearColorFilter();
+                mImageView.setLayerType(View.LAYER_TYPE_NONE, null);
             }
 
             int sent = ContextCompat.getColor(context, R.color.sent_bubble);
@@ -284,7 +306,10 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
         @Override
         public void setColor(int color) {
-            mImageView.setColorFilter(color);
+            // Tints only what shows, so a sticker's clear corners stay clear.
+            Paint paint = new Paint();
+            paint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_ATOP));
+            mImageView.setLayerType(View.LAYER_TYPE_HARDWARE, paint);
         }
 
         public void setImage() {
@@ -296,7 +321,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             mImageView.setVisibility(isVoice ? View.GONE : View.VISIBLE);
             if (isVoice) {
                 mVideoLabel.setVisibility(View.GONE);
-                Glide.with(getContext()).clear(mImageView);
+                show(null);
                 return;
             }
             if (attachment.getType() == Attachment.Type.VIDEO){
@@ -304,9 +329,32 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             } else {
                 mVideoLabel.setVisibility(View.GONE);
             }
-            Glide.with(getContext())
-                    .load(getMessage().getAttachment().getUri())
-                    .into(mImageView);
+            show(attachment.getUri());
+        }
+
+        /** Shows a file in the square, or clears it. Showing the same one again keeps it as it is. */
+        private void show(@Nullable Uri uri) {
+            if (uri == null ? mShown == null : uri.equals(mShown)) {
+                return;
+            }
+            mShown = uri;
+            mImageView.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.loading));
+            mImageView.setUri(uri);
+        }
+    }
+
+    /** Rounds a view's corners to a radius, clipping what it draws. */
+    private static final class RoundedCorners extends ViewOutlineProvider {
+        // The corners' radius, in pixels.
+        private final float mRadius;
+
+        RoundedCorners(float radius) {
+            mRadius = radius;
+        }
+
+        @Override
+        public void getOutline(View view, Outline outline) {
+            outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), mRadius);
         }
     }
 
@@ -337,6 +385,8 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
     public MessageAdapter(Context context, Text.TextCursor cursor) {
         mCursor = cursor;
         mContext = context;
+        // A message keeps its bubble when the list changes, so its picture isn't loaded again.
+        setHasStableIds(true);
     }
 
     public void setOnClickListener(MessageAdapter.OnClickListener onClickListener) {
@@ -386,7 +436,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     @Override
     public long getItemId(int position) {
-        return getText(position).getIdAsLong();
+        // SMS and MMS are numbered apart, so one of each can share a number.
+        Text text = getText(position);
+        return text.getIdAsLong() * 2 + (text.isMms() ? 1 : 0);
     }
 
     @Override

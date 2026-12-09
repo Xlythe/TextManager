@@ -148,10 +148,6 @@
         <item name="android:background">@color/black_overlay</item>
     </style>
 
-    <style name="PreviewDialog" parent="@android:style/Theme.Dialog" >
-        <item name="android:windowBackground">@drawable/preview_bg</item>
-    </style>
-
     <!-- A photo waiting in the composer: rounded like the bubbles' photos. -->
     <style name="ComposerPhotoShape">
         <item name="cornerFamily">rounded</item>
