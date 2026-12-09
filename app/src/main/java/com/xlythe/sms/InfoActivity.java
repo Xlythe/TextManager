@@ -12,6 +12,12 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.util.TypedValue;
+import android.view.Gravity;
+
+import com.xlythe.messaging.theme.MessagingTheme;
+import com.xlythe.messaging.theme.MessagingThemePicker;
+import com.xlythe.sms.util.ColorUtils;
 
 import com.xlythe.sms.adapter.MessageAttachmentAdapter;
 import com.xlythe.sms.drawable.ProfileDrawable;
@@ -29,7 +35,7 @@ import java.util.Set;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.graphics.Insets;
 import androidx.core.text.BidiFormatter;
@@ -38,7 +44,7 @@ import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-public class InfoActivity extends AppCompatActivity {
+public class InfoActivity extends ThemedMessagingActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -57,6 +63,30 @@ public class InfoActivity extends AppCompatActivity {
         final TextManager manager =  TextManager.getInstance(this);
 
         Thread thread = getIntent().getParcelableExtra(MessageActivity.EXTRA_THREAD);
+        if (thread == null) {
+            finish();
+            return;
+        }
+        long id = thread.getIdAsLong();
+        useConversationTheme(id);
+        TextView appearance = new TextView(this);
+        appearance.setText(R.string.conversation_appearance);
+        appearance.setTextSize(16);
+        appearance.setGravity(Gravity.CENTER_VERTICAL);
+        float density = getResources().getDisplayMetrics().density;
+        appearance.setPaddingRelative((int) (20 * density), 0, (int) (20 * density), 0);
+        appearance.setMinHeight((int) (56 * density));
+        TypedValue ripple = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+        appearance.setBackgroundResource(ripple.resourceId);
+        appearance.setOnClickListener(view -> MessagingThemePicker.show(this, id, ColorUtils.presets(),
+                ColorUtils.names(), messagingTheme() == null ? ColorUtils.preset(this, id) : -1,
+                index -> ColorUtils.setPreset(this, id, index)));
+        View attachmentsHeading = findViewById(R.id.attachments_heading);
+        ViewGroup sections = (ViewGroup) attachmentsHeading.getParent();
+        sections.addView(appearance, sections.indexOfChild(attachmentsHeading));
+        padSides(appearance);
+
         final Set<Contact> contacts = manager.getMembersExceptMe(thread.getLatestMessage()).get();
 
         final TextView name = findViewById(R.id.name);

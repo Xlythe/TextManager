@@ -36,6 +36,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <queries>
+        <package android:name="com.xlythe.stickers.manager" />
         <!-- Apps that offer their stickers to the sticker panel (Sticker Pack Manager). -->
         <intent>
             <action android:name="com.xlythe.STICKER_PANEL.EXTENSION" />
@@ -50,6 +51,7 @@
         android:largeHeap="true"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+        <meta-data android:name="com.xlythe.messaging.THEME_HOST" android:value="true" />
 
         <receiver android:name=".receiver.MmsPreparationFailureReceiver" android:exported="false">
             <intent-filter>
