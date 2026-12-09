@@ -53,7 +53,6 @@ dependencies {
     implementation 'de.hdodenhof:circleimageview:3.1.0'
     implementation 'com.xlythe:sticky-headers-recyclerview:0.4.3'
     implementation 'com.makeramen:roundedimageview:2.3.0'
-    implementation 'com.davemorrissey.labs:subsampling-scale-image-view:3.10.0'
     implementation 'com.xlythe:swap:1.1.1'
     implementation 'com.xlythe:camera-view:3.1.2'
     // CameraView publishes open ranges. Use its tested stable AndroidX releases in the app.
