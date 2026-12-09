@@ -187,7 +187,16 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
         @Override
         public boolean onLongClick(View v) {
-            return mListener != null && mListener.onItemLongClicked(getMessage());
+            // The row's press ripple would otherwise linger behind the lifted message.
+            v.setPressed(false);
+            v.jumpDrawablesToCurrentState();
+            return mListener != null && mListener.onItemLongClicked(getMessage(), lifted(v));
+        }
+
+        /** What a long-press lifts out of the conversation: the bubble, or else what was pressed. */
+        View[] lifted(View pressed) {
+            return new View[] {pressed == itemView && mFrame != null && mFrame.getVisibility() == View.VISIBLE
+                    ? mFrame : pressed};
         }
 
         public Text getMessage() {
@@ -263,6 +272,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             mImageView = v.findViewById(R.id.image);
             voice = v.findViewById(R.id.voice_playback);
             voice.setOnLongClickListener(this);
+            mImageView.setOnLongClickListener(this);
             mShare = v.findViewById(R.id.share);
             mVideoLabel = v.findViewById(R.id.video_label);
 
@@ -313,6 +323,16 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
             int sent = ContextCompat.getColor(context, R.color.sent_bubble);
             setColorText(selected ? tintColor(sent) : sent);
+        }
+
+        /** A photo lifts with its caption, so the text that Copy takes is shown with it. */
+        @Override
+        View[] lifted(View pressed) {
+            if ((pressed == itemView || pressed == mImageView) && mImageView.getVisibility() == View.VISIBLE) {
+                return mFrame.getVisibility() == View.VISIBLE
+                        ? new View[] {mImageView, mFrame} : new View[] {mImageView};
+            }
+            return super.lifted(pressed);
         }
 
         public void setColorText(int color) {
@@ -698,7 +718,13 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     public interface OnClickListener {
         void onItemClicked(Text text);
-        boolean onItemLongClicked(Text text);
+        /**
+         * A message was long-pressed.
+         *
+         * @param lifted the parts of its row to lift out of the conversation
+         * @return true if the long-press did something
+         */
+        boolean onItemLongClicked(Text text, View... lifted);
         void onAttachmentClicked(Text text);
         /** One of the photos or videos of a message that has several was tapped. */
         void onAttachmentClicked(Text text, Attachment attachment);

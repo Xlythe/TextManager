@@ -171,7 +171,7 @@ public class AttachmentBubbleTest {
             }
 
             @Override
-            public boolean onItemLongClicked(Text text) {
+            public boolean onItemLongClicked(Text text, View... lifted) {
                 heard.add("select");
                 return true;
             }
