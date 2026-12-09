@@ -28,12 +28,15 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content">
 
-            <com.makeramen.roundedimageview.RoundedImageView
+            <com.xlythe.view.camera.viewer.MediaView
                 android:id="@+id/image"
                 android:scaleType="centerCrop"
                 android:layout_width="@dimen/message_attachment_dimen"
                 android:layout_height="@dimen/message_attachment_dimen"
-                app:riv_corner_radius="@dimen/message_attachment_radius"/>
+                android:background="@color/loading"
+                app:tapToPlay="false"
+                app:holdToPlay="false"
+                app:mediaProgressVisible="false" />
 
             <com.xlythe.sms.voice.VoiceMessageView
                 android:id="@+id/voice_playback"

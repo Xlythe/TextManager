@@ -2,9 +2,11 @@ package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
@@ -44,6 +46,8 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.AppBarLayout;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.sms.adapter.ThreadAdapter;
 import com.xlythe.textmanager.text.TestThreads;
@@ -125,6 +129,31 @@ public class MainActivityTest {
 
         assertSame(adapter, list.getAdapter());
         assertEquals(decorations, list.getItemDecorationCount());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void untilFetchIsTheDefaultTheInboxAsksOnOneCard() {
+        roles.removeHeldRole(RoleManager.ROLE_SMS);
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        MaterialCardView card = activity.findViewById(R.id.layout_default_sms);
+
+        assertEquals(View.VISIBLE, card.getVisibility());
+        assertEquals(ContextCompat.getColor(activity, R.color.scheme_secondary_container),
+                card.getCardBackgroundColor().getDefaultColor());
+        assertEquals(activity.getString(R.string.default_sms_title),
+                ((TextView) card.findViewById(R.id.default_sms_title)).getText().toString());
+        MaterialButton set = card.findViewById(R.id.request_default_sms);
+        assertEquals(activity.getString(R.string.default_sms_set), set.getText().toString());
+        // Filled with the brand teal.
+        assertEquals(ContextCompat.getColor(activity, R.color.scheme_primary),
+                set.getBackgroundTintList().getColorForState(set.getDrawableState(), Color.TRANSPARENT));
+        // It's the inbox, under its own app bar, rather than a screen of its own.
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.toolbar).getVisibility());
+
+        set.performClick();
+        assertNotNull("Set as default asked nothing", shadowOf(activity).getNextStartedActivityForResult());
         controller.pause().stop().destroy();
     }
 

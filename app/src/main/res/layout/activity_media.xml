@@ -1,56 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000"
     tools:context="com.xlythe.sms.MediaActivity">
 
-    <com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
-        android:id="@+id/image"
+    <com.xlythe.view.camera.viewer.MediaView
+        android:id="@+id/media"
         android:scaleType="fitCenter"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <VideoView
-        android:id="@+id/video"
-        android:layout_centerInParent="true"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
-    <RelativeLayout
-        android:layout_above="@+id/seek"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-
-        <TextView
-            android:id="@+id/duration"
-            android:textColor="@android:color/white"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_centerVertical="true"
-            android:layout_alignParentRight="true"
-            android:layout_alignParentEnd="true"
-            android:layout_margin="16dp"/>
-
-        <ImageButton
-            android:id="@+id/play"
-            android:src="@drawable/ic_pause"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_centerVertical="true"
-            android:layout_margin="8dp"
-            android:scaleType="fitXY"
-            android:background="?attr/selectableItemBackgroundBorderless"/>
-
-    </RelativeLayout>
-
-    <ProgressBar
-        android:id="@+id/seek"
-        android:progressDrawable="@drawable/progress_drawable"
-        android:layout_alignParentBottom="true"
-        android:layout_width="match_parent"
-        android:layout_height="2dp"
-        style="@android:style/Widget.ProgressBar.Horizontal"/>
-
-</RelativeLayout>
+</FrameLayout>
