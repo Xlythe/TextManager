@@ -2,6 +2,7 @@ package com.xlythe.sms.view;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.RenderEffect;
@@ -20,6 +21,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.xlythe.sms.R;
 import com.xlythe.textmanager.text.Text;
@@ -69,6 +71,13 @@ public final class MessageActions {
             window.getAttributes().layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+        // The veil reaches under the system bars, so their icons take its contrast: dark over the
+        // light theme's veil, light over the dark theme's.
+        boolean lightVeil = (activity.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES;
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
+        bars.setAppearanceLightStatusBars(lightVeil);
+        bars.setAppearanceLightNavigationBars(lightVeil);
 
         View root = dialog.findViewById(R.id.message_actions);
         ImageView lifted = dialog.findViewById(R.id.message_actions_lifted);

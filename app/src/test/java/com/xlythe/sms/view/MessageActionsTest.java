@@ -24,15 +24,20 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
+import com.xlythe.sms.adapter.MessageAdapter;
+import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
@@ -208,6 +213,95 @@ public class MessageActionsTest {
         int expected = ContextCompat.getColor(activity, Build.VERSION.SDK_INT >= 31
                 ? R.color.message_actions_veil : R.color.message_actions_veil_opaque);
         assertEquals(expected, ((ColorDrawable) veil.getBackground()).getColor());
+    }
+
+    @Test
+    public void theSystemBarIconsTurnDarkOverTheLightVeil() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        WindowInsetsControllerCompat conversationBars =
+                WindowCompat.getInsetsController(activity.getWindow(), activity.getWindow().getDecorView());
+        boolean conversationIcons = conversationBars.isAppearanceLightStatusBars();
+
+        activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+
+        WindowInsetsControllerCompat bars = barsOf(ShadowDialog.getLatestDialog());
+        assertTrue(bars.isAppearanceLightStatusBars());
+        assertTrue(bars.isAppearanceLightNavigationBars());
+        // The conversation's own bars are left as they were, for when the card closes.
+        assertEquals(conversationIcons, conversationBars.isAppearanceLightStatusBars());
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    public void theSystemBarIconsStayLightOverTheDarkVeil() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+
+        WindowInsetsControllerCompat bars = barsOf(ShadowDialog.getLatestDialog());
+        assertFalse(bars.isAppearanceLightStatusBars());
+        assertFalse(bars.isAppearanceLightNavigationBars());
+    }
+
+    @Test
+    public void aLongPressedPhotoIsLiftedRatherThanOpened() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        Text photo = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123")
+                .attach(new ImageAttachment(Uri.parse("content://media/external/images/media/1")))
+                .build();
+        View row = LayoutInflater.from(activity).inflate(R.layout.right_attachment_single, null, false);
+        Pressed pressed = new Pressed();
+        MessageAdapter.AttachmentViewHolder holder = new MessageAdapter.AttachmentViewHolder(row, pressed);
+        holder.setMessage(activity, photo, false);
+        View image = row.findViewById(R.id.image);
+
+        assertTrue(image.performLongClick());
+
+        assertEquals(Collections.singletonList(image), pressed.lifted);
+        assertEquals(0, pressed.opened);
+    }
+
+    @Test
+    public void aLongPressLeavesNoPressedRowBehindTheLift() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        View row = LayoutInflater.from(activity).inflate(R.layout.right_single, null, false);
+        MessageAdapter.MessageViewHolder holder = new MessageAdapter.MessageViewHolder(row, new Pressed());
+        holder.setMessage(activity, MESSAGE, false);
+        row.setPressed(true);
+
+        row.performLongClick();
+
+        assertFalse(row.isPressed());
+    }
+
+    private static WindowInsetsControllerCompat barsOf(Dialog dialog) {
+        return WindowCompat.getInsetsController(dialog.getWindow(), dialog.getWindow().getDecorView());
+    }
+
+    /** Records what a row asks of the conversation. */
+    private static final class Pressed implements MessageAdapter.OnClickListener {
+        // The views lifted by long-presses, in order.
+        private final List<View> lifted = new ArrayList<>();
+        // How many times an attachment was asked to open.
+        private int opened;
+
+        @Override
+        public void onItemClicked(Text text) {}
+
+        @Override
+        public boolean onItemLongClicked(Text text, View view) {
+            lifted.add(view);
+            return true;
+        }
+
+        @Override
+        public void onAttachmentClicked(Text text) {
+            opened++;
+        }
+
+        @Override
+        public void onShareClicked(Text text) {}
     }
 
     private MessageActivity open(boolean isDefault) {

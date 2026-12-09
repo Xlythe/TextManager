@@ -177,6 +177,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
         @Override
         public boolean onLongClick(View v) {
+            // The row's press ripple would otherwise linger behind the lifted message.
+            v.setPressed(false);
+            v.jumpDrawablesToCurrentState();
             return mListener != null && mListener.onItemLongClicked(getMessage(), lifted(v));
         }
 
@@ -254,6 +257,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             mImageView = v.findViewById(R.id.image);
             voice = v.findViewById(R.id.voice_playback);
             voice.setOnLongClickListener(this);
+            mImageView.setOnLongClickListener(this);
             mShare = v.findViewById(R.id.share);
             mVideoLabel = v.findViewById(R.id.video_label);
 
