@@ -5,15 +5,17 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 
 import com.xlythe.sms.R;
 import com.xlythe.sms.StickerPanel;
 import com.xlythe.sms.adapter.StickerAdapter;
 import com.xlythe.sms.pojo.Sticker;
-import com.xlythe.sms.view.PreviewDialog;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.Text;
@@ -43,6 +45,12 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
 
     private static final String TAG = StickerFragment.class.getSimpleName();
     private static final boolean DEBUG = false;
+
+    // How long a sticker preview takes to grow in or fade out, in milliseconds.
+    private static final long PREVIEW_MILLIS = 150;
+
+    // How big a sticker preview starts, before it grows to its full size.
+    private static final float PREVIEW_START_SCALE = 0.6f;
 
     public static final String ARG_MESSAGE = "message";
 
@@ -111,9 +119,27 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
         mRoot.addView(builtInStickers(LayoutInflater.from(mRoot.getContext()), mRoot));
     }
 
+    /**
+     * The stickers built into the app, for when no sticker panel is installed. A long-press shows the
+     * sticker bigger over the grid until the finger lifts, or the preview is tapped.
+     */
     private View builtInStickers(LayoutInflater inflater, ViewGroup container) {
         ViewGroup rootView = (ViewGroup) inflater.inflate(R.layout.fragment_sticker, container, false);
         RecyclerView gridView = rootView.findViewById(R.id.content);
+        View preview = rootView.findViewById(R.id.sticker_preview);
+        ImageView previewImage = rootView.findViewById(R.id.sticker_preview_image);
+        preview.setOnClickListener(v -> hidePreview(preview));
+        gridView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+            @Override
+            public boolean onInterceptTouchEvent(@NonNull RecyclerView recyclerView, @NonNull MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    // The finger that long-pressed has lifted.
+                    hidePreview(preview);
+                }
+                return false;
+            }
+        });
         gridView.setAdapter(new StickerAdapter(getContext(), new StickerAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(Sticker sticker) {
@@ -122,11 +148,34 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
 
             @Override
             public void onItemLongClick(Sticker sticker) {
-                new PreviewDialog(getContext(), sticker.getThumbnail()).show();
+                previewImage.setImageResource(sticker.getThumbnail());
+                showPreview(preview, previewImage);
             }
         }));
         gridView.setLayoutManager(new GridAutofitLayoutManager(getContext()));
         return rootView;
+    }
+
+    /** Grows the previewed sticker in over the grid. */
+    private static void showPreview(View preview, View image) {
+        preview.animate().cancel();
+        preview.setAlpha(0f);
+        preview.setVisibility(View.VISIBLE);
+        preview.animate().alpha(1f).setDuration(PREVIEW_MILLIS).start();
+        image.setScaleX(PREVIEW_START_SCALE);
+        image.setScaleY(PREVIEW_START_SCALE);
+        image.animate().scaleX(1f).scaleY(1f).setDuration(PREVIEW_MILLIS)
+                .setInterpolator(new DecelerateInterpolator()).start();
+    }
+
+    /** Fades the preview out, if it's showing. */
+    private static void hidePreview(View preview) {
+        if (preview.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        preview.animate().cancel();
+        preview.animate().alpha(0f).setDuration(PREVIEW_MILLIS)
+                .withEndAction(() -> preview.setVisibility(View.GONE)).start();
     }
 
     private static class GridAutofitLayoutManager extends GridLayoutManager {
