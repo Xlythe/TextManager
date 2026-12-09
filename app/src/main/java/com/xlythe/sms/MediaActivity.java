@@ -29,9 +29,9 @@ import java.util.concurrent.Executors;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
-import androidx.appcompat.app.AppCompatActivity;
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
 
-public class MediaActivity extends AppCompatActivity {
+public class MediaActivity extends ThemedMessagingActivity {
     private static final String TAG = MediaActivity.class.getSimpleName();
 
     public static final String EXTRA_ATTACHMENT = "attachment";

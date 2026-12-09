@@ -1,5 +1,7 @@
 package com.xlythe.sms.adapter;
 
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
+
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.PorterDuff;
@@ -371,6 +373,10 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
         }
 
         holder.title.setText(title);
+        if (mContext instanceof ThemedMessagingActivity) {
+            ThemedMessagingActivity activity = (ThemedMessagingActivity) mContext;
+            if (activity.messagingTheme() != null) holder.title.setTextColor(activity.messagingTheme().color("text"));
+        }
     }
 
     public interface OnClickListener {
