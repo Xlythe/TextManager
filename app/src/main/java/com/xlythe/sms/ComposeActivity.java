@@ -22,14 +22,14 @@ import com.xlythe.textmanager.text.util.MessageUtils;
 import java.util.ArrayList;
 
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import androidx.appcompat.widget.Toolbar;
 
 import static com.xlythe.sms.ContactSearchActivity.EXTRA_CONTACTS;
 import static com.xlythe.sms.ContactSearchActivity.EXTRA_CURSOR;
 import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
 
-public class ComposeActivity extends AppCompatActivity {
+public class ComposeActivity extends ThemedMessagingActivity {
     private static final int REQUEST_CODE_CONTACT = 10001;
 
     private ContactEditText mContacts;

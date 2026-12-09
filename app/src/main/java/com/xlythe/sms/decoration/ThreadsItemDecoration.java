@@ -1,5 +1,7 @@
 package com.xlythe.sms.decoration;
 
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
+
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.graphics.Canvas;
@@ -31,6 +33,12 @@ public class ThreadsItemDecoration extends RecyclerView.ItemDecoration {
      */
     public ThreadsItemDecoration(Context context, int resId) {
         mDivider = ContextCompat.getDrawable(context, resId);
+        if (mDivider != null && context instanceof ThemedMessagingActivity) {
+            ThemedMessagingActivity activity = (ThemedMessagingActivity) context;
+            if (activity.messagingTheme() != null) {
+                mDivider.mutate().setTint(activity.messagingTheme().color("divider"));
+            }
+        }
     }
 
     @Override

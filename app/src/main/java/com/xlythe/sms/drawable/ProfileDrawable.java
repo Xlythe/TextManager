@@ -1,5 +1,8 @@
 package com.xlythe.sms.drawable;
 
+import com.xlythe.messaging.theme.MessagingTheme;
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -163,7 +166,7 @@ public class ProfileDrawable extends Drawable {
     }
 
     private void drawName(Canvas canvas, char initial) {
-        mPaint.setColor(mContext.getResources().getColor(R.color.text));
+        mPaint.setColor(themedColor("onAccent", mContext.getResources().getColor(R.color.text)));
         mPaint.setTextSize(mFontSizeInSp);
         mPaint.setTextAlign(Paint.Align.CENTER);
 
@@ -176,14 +179,22 @@ public class ProfileDrawable extends Drawable {
     }
 
     private void drawNumber(Canvas canvas) {
-        mPaint.setColor(mContext.getResources().getColor(R.color.text));
+        mPaint.setColor(themedColor("onAccent", mContext.getResources().getColor(R.color.text)));
         Bitmap bmp1 = BitmapFactory.decodeResource(mContext.getResources(), R.drawable.ic_profile);
         // The glyph is drawn for the default avatar size, so it's scaled to fill this one.
         canvas.drawBitmap(bmp1, null, new Rect(0, 0, (int) mDrawableSizeInPx, (int) mDrawableSizeInPx), mPaint);
     }
 
+    private int themedColor(String role, int fallback) {
+        if (mContext instanceof ThemedMessagingActivity) {
+            MessagingTheme theme = ((ThemedMessagingActivity) mContext).messagingTheme();
+            if (theme != null) return theme.color(role);
+        }
+        return fallback;
+    }
+
     private void drawBackground(Canvas canvas, Contact contact) {
-        mPaint.setColor(ContactColors.get(mContext, contact.getNumber()));
+        mPaint.setColor(themedColor("accent", ContactColors.get(mContext, contact.getNumber())));
         canvas.drawCircle(mDrawableSizeInPx / 2, mDrawableSizeInPx / 2, mDrawableSizeInPx / 2, mPaint);
     }
 
