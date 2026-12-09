@@ -1,4 +1,29 @@
- <androidx.recyclerview.widget.RecyclerView xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The built-in stickers, and the preview a long-press shows over them until the finger lifts. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/content"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
+
+    <FrameLayout
+        android:id="@+id/sticker_preview"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/sticker_preview_veil"
+        android:clickable="true"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/sticker_preview_image"
+            android:layout_width="@dimen/sticker_preview_size"
+            android:layout_height="@dimen/sticker_preview_size"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no" />
+    </FrameLayout>
+</FrameLayout>
