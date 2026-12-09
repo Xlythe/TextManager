@@ -32,6 +32,10 @@
     <string name="gallery_photo">Photo</string>
     <string name="gallery_video">Video</string>
     <string name="gallery_picked">Picked, %d</string>
+    <plurals name="gallery_send_picks">
+        <item quantity="one">Send %d attachment</item>
+        <item quantity="other">Send %d attachments</item>
+    </plurals>
 
     <string name="message_pending">Sending</string>
     <string name="message_failed_to_send">Not sent. Tap to retry</string>

@@ -325,12 +325,14 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             setColorText(selected ? tintColor(sent) : sent);
         }
 
-        /** A photo lifts with its caption, so the text that Copy takes is shown with it. */
+        /** A photo, or a grid of them, lifts with its caption, so the text that Copy takes is shown with it. */
         @Override
         View[] lifted(View pressed) {
-            if ((pressed == itemView || pressed == mImageView) && mImageView.getVisibility() == View.VISIBLE) {
+            View media = mPhotoGrid.getVisibility() == View.VISIBLE ? mPhotoGrid
+                    : mImageView.getVisibility() == View.VISIBLE ? mImageView : null;
+            if (media != null && (pressed == itemView || pressed == media)) {
                 return mFrame.getVisibility() == View.VISIBLE
-                        ? new View[] {mImageView, mFrame} : new View[] {mImageView};
+                        ? new View[] {media, mFrame} : new View[] {media};
             }
             return super.lifted(pressed);
         }

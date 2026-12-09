@@ -774,6 +774,24 @@ public class MessageActivity extends ThemedMessagingActivity
         }
     }
 
+    @Override
+    public int sendablePicks() {
+        return mManager.isDefaultSmsPackage() ? mTray.getPhotos().size() : 0;
+    }
+
+    @Override
+    public void sendPicks() {
+        send();
+        // Back in the conversation, with the field and its Send button where the panel was.
+        mEditText.hideKeyboard();
+        setAttachmentsShown(false);
+    }
+
+    @Override
+    public int conversationColor() {
+        return ColorUtils.getColor(this, mThread.getIdAsLong());
+    }
+
     /** Lets Send send or not, and shows the gallery panel's picks as they now are. */
     private void onTrayChanged() {
         updateSendable();

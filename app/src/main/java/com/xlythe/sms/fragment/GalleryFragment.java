@@ -2,6 +2,7 @@ package com.xlythe.sms.fragment;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -14,8 +15,11 @@ import android.view.ViewGroup;
 import com.xlythe.sms.R;
 import com.xlythe.sms.adapter.AttachmentAdapter;
 import com.xlythe.sms.decoration.GalleryItemDecoration;
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.loader.app.LoaderManager;
 import androidx.loader.content.CursorLoader;
@@ -38,6 +42,16 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
 
         /** Picks the item for the next message, or takes it back out if it's picked. */
         void togglePick(@NonNull Uri uri);
+
+        /** How many picks a send would send now: 0 while nothing can be sent. */
+        int sendablePicks();
+
+        /** Sends the picks with anything typed, then closes the panel. */
+        void sendPicks();
+
+        /** The conversation's colour. */
+        @ColorInt
+        int conversationColor();
     }
 
 
@@ -76,6 +90,8 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     private RecyclerView mAttachments;
     private View mPermissionPrompt;
     private View mManageSelection;
+    /** Sends the picks from the panel, shown while there are any. */
+    private ExtendedFloatingActionButton mSendPicks;
     /** Whether this screen has asked for where photos were taken, so a refusal isn't asked again in a loop. */
     private boolean mAskedForLocation;
 
@@ -108,6 +124,14 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
 
         mManageSelection = rootView.findViewById(R.id.manage_selection);
         mManageSelection.setOnClickListener(v -> requestMedia());
+
+        mSendPicks = rootView.findViewById(R.id.send_picks);
+        Host host = host();
+        if (host != null) {
+            mSendPicks.setBackgroundTintList(ColorStateList.valueOf(host.conversationColor()));
+            mSendPicks.setOnClickListener(v -> host.sendPicks());
+        }
+        showSendPicks(/* animate= */ false);
         return rootView;
     }
 
@@ -223,10 +247,41 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         return ((Host) requireActivity()).pickOrder(uri);
     }
 
-    /** Shows the picks again after they changed elsewhere, such as a photo taken out of the composer. */
+    /** Shows the picks again after they changed, here or elsewhere, such as a photo taken out of the composer. */
     public void onPicksChanged() {
         if (mAdapter != null) {
             mAdapter.notifyDataSetChanged();
+        }
+        if (mSendPicks != null) {
+            showSendPicks(/* animate= */ true);
+        }
+    }
+
+    /** The screen that holds the picks, or null under a screen that can't send them. */
+    @Nullable
+    private Host host() {
+        return getActivity() instanceof Host ? (Host) getActivity() : null;
+    }
+
+    /** Shows the send button with the number of picks while there are any, and hides it when there are none. */
+    private void showSendPicks(boolean animate) {
+        Host host = host();
+        int picks = host != null ? host.sendablePicks() : 0;
+        if (picks > 0) {
+            mSendPicks.setText(String.valueOf(picks));
+            // It shrinks to its icon when it's attached with no text, and stays shrunk once it has some.
+            mSendPicks.setExtended(true);
+            mSendPicks.setContentDescription(
+                    getResources().getQuantityString(R.plurals.gallery_send_picks, picks, picks));
+            if (animate) {
+                mSendPicks.show();
+            } else {
+                mSendPicks.setVisibility(View.VISIBLE);
+            }
+        } else if (!animate) {
+            mSendPicks.setVisibility(View.GONE);
+        } else {
+            mSendPicks.hide();
         }
     }
 }

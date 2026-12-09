@@ -26,6 +26,10 @@ import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.swap.SwapEditText;
+
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.QueuedSends;
 import com.xlythe.textmanager.text.ShadowTextManager;
@@ -45,6 +49,7 @@ import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowRoleManager;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -174,6 +179,81 @@ public class GalleryPicksTest {
         assertEquals(Attachment.Type.VIDEO, attachments.get(1).getType());
         assertTrue(activity.getTray().isEmpty());
         assertEquals("", badge(activity, 0));
+    }
+
+    @Test
+    public void theFirstPickBringsASendButtonWithTheCount() {
+        MessageActivity activity = openGallery();
+        assertEquals("a send button with nothing to send", View.GONE, sendPicks(activity).getVisibility());
+
+        item(activity, 0).performClick();
+        idle();
+
+        ExtendedFloatingActionButton send = sendPicks(activity);
+        assertEquals(View.VISIBLE, send.getVisibility());
+        assertTrue("the count is hidden", send.isExtended());
+        assertEquals("1", send.getText().toString());
+        assertEquals("Send 1 attachment", send.getContentDescription().toString());
+        // In the conversation's colour.
+        assertEquals(ColorUtils.getColor(activity, 42),
+                send.getBackgroundTintList().getDefaultColor());
+
+        item(activity, 1).performClick();
+        idle();
+
+        assertEquals("2", send.getText().toString());
+        assertEquals("Send 2 attachments", send.getContentDescription().toString());
+
+        item(activity, 0).performClick();
+        item(activity, 1).performClick();
+        // Once it has animated away.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+
+        assertEquals("a send button with nothing to send", View.GONE, send.getVisibility());
+    }
+
+    @Test
+    public void theSendButtonSendsEveryPickAndTheTypedTextThenClosesThePanel() {
+        MessageActivity activity = openGallery();
+        SwapEditText field = activity.findViewById(R.id.edit_text);
+        field.setText("the view from here");
+        item(activity, 0).performClick();
+        item(activity, 1).performClick();
+        idle();
+
+        sendPicks(activity).performClick();
+        idle();
+
+        List<Text> sent = sent(1);
+        assertEquals(1, sent.size());
+        assertEquals("the view from here", sent.get(0).getBody());
+        assertEquals(2, sent.get(0).getAttachments().size());
+        assertTrue(activity.getTray().isEmpty());
+        assertFalse("the panel stayed open", field.getFragmentVisibility());
+        assertEquals("the field didn't come back", View.VISIBLE, field.getVisibility());
+        assertEquals("", field.getText().toString());
+    }
+
+    @Test
+    public void backClosesThePanelAndKeepsThePicksWaiting() {
+        MessageActivity activity = openGallery();
+        item(activity, 0).performClick();
+        idle();
+
+        activity.getOnBackPressedDispatcher().onBackPressed();
+        idle();
+
+        SwapEditText field = activity.findViewById(R.id.edit_text);
+        assertFalse("the panel stayed open", field.getFragmentVisibility());
+        assertEquals(1, activity.getTray().getPhotos().size());
+        assertTrue("back sent the pick", sends.all().isEmpty());
+    }
+
+    /** The gallery panel's send button. */
+    private static ExtendedFloatingActionButton sendPicks(MessageActivity activity) {
+        ExtendedFloatingActionButton send = activity.findViewById(R.id.send_picks);
+        assertNotNull("The gallery isn't showing", send);
+        return send;
     }
 
     /** Opens the conversation, then its gallery panel, and waits for the gallery to list. */
