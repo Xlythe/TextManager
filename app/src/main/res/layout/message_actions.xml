@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A long-pressed message, lifted over the conversation, and the card of what can be done with it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/message_actions"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:importantForAccessibility="no">
+
+    <ImageView
+        android:id="@+id/message_actions_lifted"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:elevation="6dp" />
+
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/message_actions_card"
+        android:layout_width="@dimen/message_actions_width"
+        android:layout_height="wrap_content"
+        app:cardBackgroundColor="@color/scheme_surface_container_high"
+        app:cardCornerRadius="24dp"
+        app:cardElevation="6dp"
+        app:strokeWidth="0dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                android:id="@+id/action_copy"
+                style="@style/MessageAction"
+                android:drawableStart="@drawable/ic_message_action_copy"
+                android:text="@string/action_copy" />
+
+            <TextView
+                android:id="@+id/action_delete"
+                style="@style/MessageAction"
+                android:drawableStart="@drawable/ic_message_action_delete"
+                android:text="@string/action_remove"
+                android:textColor="@color/scheme_error" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+</FrameLayout>

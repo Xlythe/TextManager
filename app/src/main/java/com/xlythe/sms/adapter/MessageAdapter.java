@@ -174,7 +174,13 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
         @Override
         public boolean onLongClick(View v) {
-            return mListener != null && mListener.onItemLongClicked(getMessage());
+            return mListener != null && mListener.onItemLongClicked(getMessage(), lifted(v));
+        }
+
+        /** What a long-press lifts out of the conversation: the bubble, or else what was pressed. */
+        View lifted(View pressed) {
+            return pressed == itemView && mFrame != null && mFrame.getVisibility() == View.VISIBLE
+                    ? mFrame : pressed;
         }
 
         public Text getMessage() {
@@ -273,6 +279,12 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
             int sent = ContextCompat.getColor(context, R.color.sent_bubble);
             setColorText(selected ? tintColor(sent) : sent);
+        }
+
+        @Override
+        View lifted(View pressed) {
+            return pressed == itemView && mImageView.getVisibility() == View.VISIBLE
+                    ? mImageView : super.lifted(pressed);
         }
 
         public void setColorText(int color) {
@@ -601,7 +613,12 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     public interface OnClickListener {
         void onItemClicked(Text text);
-        boolean onItemLongClicked(Text text);
+        /**
+         * A message was long-pressed.
+         *
+         * @param lifted the part of its row to lift out of the conversation
+         */
+        boolean onItemLongClicked(Text text, View lifted);
         void onAttachmentClicked(Text text);
         void onShareClicked(Text text);
     }

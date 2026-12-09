@@ -33,9 +33,8 @@ import android.view.animation.PathInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
 import android.widget.TextView;
-import android.widget.Toast;
 
-import com.google.android.material.appbar.AppBarLayout;
+import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
 import com.xlythe.sms.adapter.MessageAdapter;
 import com.xlythe.sms.fragment.CameraFragment;
@@ -43,6 +42,7 @@ import com.xlythe.sms.fragment.GalleryFragment;
 import com.xlythe.sms.fragment.StickerFragment;
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.sms.util.SystemBars;
+import com.xlythe.sms.view.MessageActions;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Attachment;
@@ -55,7 +55,6 @@ import com.xlythe.textmanager.text.util.MessageUtils;
 import com.xlythe.textmanager.text.util.Utils;
 
 import java.util.Objects;
-import java.util.Set;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.MainThread;
@@ -63,7 +62,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.view.ViewCompat;
@@ -103,8 +101,6 @@ public class MessageActivity extends AppCompatActivity
         return false;
     }
 
-    // The bar's container in a tall window, which scrolls with the list. Null in a short one.
-    @Nullable private AppBarLayout mAppbar;
     // The bar with the conversation's name.
     private Toolbar mToolbar;
     // In a short window, the + that swaps the field for the attachments. Null in a taller one,
@@ -162,9 +158,6 @@ public class MessageActivity extends AppCompatActivity
         }
     };
 
-    private final ActionModeCallback mActionModeCallback = new ActionModeCallback();
-    private ActionMode mActionMode;
-
     private ImageView mGalleryAttachments;
     private ImageView mCameraAttachments;
     private ImageView mStickerAttachments;
@@ -194,8 +187,6 @@ public class MessageActivity extends AppCompatActivity
         });
         mToolbar = findViewById(R.id.toolbar);
         setSupportActionBar(mToolbar);
-
-        mAppbar = findViewById(R.id.appbar);
 
         mEditText = findViewById(R.id.edit_text);
         mSendButton = findViewById(R.id.send);
@@ -572,9 +563,7 @@ public class MessageActivity extends AppCompatActivity
 
     @Override
     public void onItemClicked(Text text) {
-        if (mActionMode != null) {
-            toggleSelection(text);
-        } else if (MessageAdapter.hasFailed(text)) {
+        if (MessageAdapter.hasFailed(text)) {
             if (text.isIncoming()) {
                 mManager.downloadAttachment(text);
             } else {
@@ -617,82 +606,32 @@ public class MessageActivity extends AppCompatActivity
     }
 
     @Override
-    public boolean onItemLongClicked(Text text) {
-        if (mActionMode == null) {
-            mActionMode = startSupportActionMode(mActionModeCallback);
-        }
-        toggleSelection(text);
+    public boolean onItemLongClicked(Text text, View lifted) {
+        MessageActions.show(this, lifted, text, mManager.isDefaultSmsPackage(), new MessageActions.Listener() {
+            @Override
+            public void onCopy(@NonNull Text message) {
+                copy(message);
+            }
+
+            @Override
+            public void onDelete(@NonNull Text message) {
+                mManager.delete(message);
+            }
+        });
         return true;
     }
 
-    private void toggleSelection(Text text) {
-        mAdapter.toggleSelection(text);
-        int count = mAdapter.getSelectedItemCount();
-
-        if (count == 0) {
-            mActionMode.finish();
-        } else {
-            mActionMode.setTitle(getString(R.string.title_selection, count));
-            mActionMode.invalidate();
-        }
-    }
-
-    private class ActionModeCallback implements ActionMode.Callback {
-
-        @Override
-        public boolean onCreateActionMode(ActionMode mode, Menu menu) {
-            mode.getMenuInflater().inflate (R.menu.menu_message, menu);
-            menu.findItem(R.id.menu_remove).setVisible(mManager.isDefaultSmsPackage());
-            SystemBars.setActionModeShowing(getWindow(), true);
-            return true;
-        }
-
-        @Override
-        public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
-            mRecyclerView.setNestedScrollingEnabled(false);
-            if (mAppbar != null) {
-                mAppbar.setExpanded(true);
-            }
-            return false;
-        }
-
-        @Override
-        public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-            Set<Text> texts = mAdapter.getSelectedItems();
-            int itemId = item.getItemId();
-            if (itemId == R.id.menu_remove) {
-                mManager.delete(texts);
-                mAdapter.clearSelection();
-                mode.finish();
-                return true;
-            }
-            if (itemId == R.id.menu_copy) {
-                StringBuilder copy = new StringBuilder();
-                for (Text text : texts) {
-                    if (copy.length() > 0) {
-                        copy.append("\n");
-                    }
-                    if (!TextUtils.isEmpty(text.getBody())) {
-                        copy.append(text.getBody());
-                    }
-                }
-                ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                ClipData clip = ClipData.newPlainText(getString(R.string.app_name), copy);
-                clipboard.setPrimaryClip(clip);
-                Toast.makeText(getBaseContext(), R.string.message_text_copied, Toast.LENGTH_SHORT).show();
-                mode.finish();
-                return true;
-            }
-            return false;
-        }
-
-        @Override
-        public void onDestroyActionMode(ActionMode mode) {
-            mode.finish();
-            mAdapter.clearSelection();
-            mActionMode = null;
-            SystemBars.setActionModeShowing(getWindow(), false);
-            mRecyclerView.setNestedScrollingEnabled(true);
+    /**
+     * Copies a message's text. From Android 13 the system confirms a copy itself, so the app says
+     * so only before that.
+     */
+    private void copy(Text text) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text.getBody()));
+        if (Build.VERSION.SDK_INT < 33) {
+            Snackbar.make(mRecyclerView, R.string.message_text_copied, Snackbar.LENGTH_SHORT)
+                    .setAnchorView(R.id.text_composer)
+                    .show();
         }
     }
 

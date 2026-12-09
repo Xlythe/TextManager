@@ -32,7 +32,7 @@
     <string name="message_failed_to_receive">Failed to download</string>
     <string name="message_tap_to_retry">Tap to retry</string>
 
-    <string name="message_text_copied">Text Copied</string>
+    <string name="message_text_copied">Text copied</string>
 
     <!-- Conversation details: each person's row, and the shared photos below them. -->
     <string name="info_block">Block</string>

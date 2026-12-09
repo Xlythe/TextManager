@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Over the conversation behind a long-pressed message where it can't blur: the surface, mostly opaque. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.85" android:color="@color/scheme_surface" />
+</selector>
