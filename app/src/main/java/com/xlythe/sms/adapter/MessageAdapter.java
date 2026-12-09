@@ -32,6 +32,7 @@ import com.xlythe.sms.R;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.sms.util.DateFormatter;
+import com.xlythe.sms.view.PhotoGridView;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.Status;
@@ -39,6 +40,9 @@ import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.view.camera.viewer.MediaListener;
 import com.xlythe.view.camera.viewer.MediaView;
+
+import java.util.Collections;
+import java.util.List;
 
 public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.MessageViewHolder> {
     private static final int CACHE_SIZE = 50;
@@ -251,6 +255,8 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         private final ImageView mVideoLabel;
         // The picture or video last given to the view, which keeps its state while it stays.
         @Nullable private Uri mShown;
+        /** In the photo's place when the message has several photos or videos. */
+        private final PhotoGridView mPhotoGrid;
 
         public AttachmentViewHolder(View v, MessageAdapter.OnClickListener listener) {
             super(v, listener);
@@ -284,6 +290,14 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                     mListener.onAttachmentClicked(getMessage());
                 }
             });
+
+            mPhotoGrid = v.findViewById(R.id.photo_grid);
+            mPhotoGrid.setListener(part -> {
+                if (mListener != null) {
+                    mListener.onAttachmentClicked(getMessage(), part);
+                }
+            });
+            mPhotoGrid.setOnTileLongClickListener(this);
         }
 
         @Override
@@ -294,6 +308,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                 setColor(context.getResources().getColor(R.color.select_tint));
             } else {
                 mImageView.setLayerType(View.LAYER_TYPE_NONE, null);
+                mPhotoGrid.setTint(Color.TRANSPARENT);
             }
 
             int sent = ContextCompat.getColor(context, R.color.sent_bubble);
@@ -310,9 +325,26 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             Paint paint = new Paint();
             paint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_ATOP));
             mImageView.setLayerType(View.LAYER_TYPE_HARDWARE, paint);
+            mPhotoGrid.setTint(color);
         }
 
         public void setImage() {
+            List<Attachment> photos = PhotoGridView.photosAndVideos(getMessage().getAttachments());
+            if (photos.size() > 1) {
+                voice.bind(null);
+                voice.setVisibility(View.GONE);
+                mImageView.setVisibility(View.GONE);
+                mVideoLabel.setVisibility(View.GONE);
+                show(null);
+                mShare.setVisibility(View.VISIBLE);
+                mPhotoGrid.setVisibility(View.VISIBLE);
+                String id = getMessage().getId();
+                mPhotoGrid.setParts(id != null ? id : getMessage(), photos);
+                return;
+            }
+            mPhotoGrid.setVisibility(View.GONE);
+            mPhotoGrid.setParts(null, Collections.emptyList());
+
             Attachment attachment = getMessage().getAttachment();
             boolean isVoice = attachment.getType() == Attachment.Type.VOICE;
             voice.bind(isVoice ? attachment.getUri() : null);
@@ -668,6 +700,8 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         void onItemClicked(Text text);
         boolean onItemLongClicked(Text text);
         void onAttachmentClicked(Text text);
+        /** One of the photos or videos of a message that has several was tapped. */
+        void onAttachmentClicked(Text text, Attachment attachment);
         void onShareClicked(Text text);
     }
 }

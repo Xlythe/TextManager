@@ -79,4 +79,15 @@
         <item quantity="other">%d hours</item>
     </plurals>
     <string name="conversation_appearance">Conversation appearance</string>
+
+    <!-- A tile in a message with several photos. -->
+    <string name="photo_grid_photo">Photo</string>
+    <string name="photo_grid_video">Video</string>
+    <!-- On the last tile while more parts are hidden: how many. -->
+    <string name="photo_grid_left_over">+%1$d</string>
+    <!-- Read for that last tile, which shows the hidden parts when tapped. -->
+    <plurals name="photo_grid_show_more">
+        <item quantity="one">Show %d more</item>
+        <item quantity="other">Show %d more</item>
+    </plurals>
 </resources>
