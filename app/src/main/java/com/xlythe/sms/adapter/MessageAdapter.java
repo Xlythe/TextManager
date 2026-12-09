@@ -677,8 +677,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             if (theme != null) {
                 activity.styleMessage(holder.itemView, null);
                 boolean outgoing = !(holder instanceof LeftViewHolder || holder instanceof LeftAttachmentViewHolder);
-                ThemedMessagingActivity.setArtworkBackground(holder.mFrame, theme.bubble(mContext, outgoing));
-                holder.mTextView.setTextColor(theme.color(outgoing ? "onOutgoing" : "onIncoming"));
+                activity.styleBubble(holder.mFrame, outgoing);
             }
         }
     }
