@@ -25,93 +25,121 @@
         android:orientation="vertical"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
-        <com.xlythe.swap.SwapEditText
-            android:id="@+id/edit_text"
-            android:paddingTop="16dp"
-            android:paddingBottom="8dp"
-            android:paddingLeft="14dp"
-            android:paddingRight="14dp"
-            android:layout_weight="1"
-            android:background="@android:color/transparent"
-            android:textSize="16sp"
-            android:inputType="textAutoCorrect|textCapSentences|textMultiLine"
-            android:imeOptions="flagNoExtractUi"
-            android:textColorHint="@color/secondaryText"
-            android:hint="@string/compose_msg_hint_long"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textAlignment="viewStart"/>
-        <!-- Attachments line up from the start and Send sits alone at the end, so it reads as the
-             way to submit what's written. The sticker manager's pack row takes this row's place
-             while its panel shows. -->
+        <include layout="@layout/composer_photos" />
+        <!-- + swaps the field for the attachments, as in a short window. The sticker manager's
+             pack row takes this row's place while its panel shows. -->
         <LinearLayout
-            android:id="@+id/attachments"
-            android:gravity="bottom"
-            android:layout_weight="1"
+            android:id="@+id/composer_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/compact_composer_height"
             android:orientation="horizontal">
+
             <ImageView
-                android:id="@+id/gallery"
-                android:src="@drawable/photo"
-                android:onClick="onAttachmentClicked"
+                android:id="@+id/attach"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:minWidth="48dp"
                 android:minHeight="48dp"
                 android:scaleType="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                app:tint="@color/icon_color" />
-            <!-- Not @id/camera, which the camera panel's CameraView goes by. -->
-            <ImageView
-                android:id="@+id/camera_button"
-                android:src="@drawable/camera"
-                android:onClick="onAttachmentClicked"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="48dp"
-                android:minHeight="48dp"
-                android:scaleType="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                app:tint="@color/icon_color" />
-            <ImageView
-                android:id="@+id/sticker"
-                android:src="@drawable/face"
-                android:onClick="onAttachmentClicked"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="48dp"
-                android:minHeight="48dp"
-                android:scaleType="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                app:tint="@color/icon_color" />
-            <ImageView
-                android:id="@+id/mic"
-                android:src="@drawable/voice_mic"
-                android:onClick="onAttachmentClicked"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="48dp"
-                android:minHeight="48dp"
-                android:scaleType="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                app:tint="@color/icon_color" />
-            <Space
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/attach"
+                android:src="@drawable/ic_attach" />
+
+            <!-- The field, or the attachments in its place. -->
+            <FrameLayout
+                android:id="@+id/composer_slot"
                 android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <com.xlythe.swap.SwapEditText
+                    android:id="@+id/edit_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="8dp"
+                    android:background="@android:color/transparent"
+                    android:textSize="16sp"
+                    android:inputType="textAutoCorrect|textCapSentences|textMultiLine"
+                    android:imeOptions="flagNoExtractUi"
+                    android:textColorHint="@color/secondaryText"
+                    android:hint="@string/compose_msg_hint_long"
+                    android:textAlignment="viewStart" />
+
+                <LinearLayout
+                    android:id="@+id/attachments"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical|start"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/gallery"
+                        android:src="@drawable/photo"
+                        android:onClick="onAttachmentClicked"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="48dp"
+                        android:minHeight="48dp"
+                        android:scaleType="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        app:tint="@color/icon_color" />
+                    <!-- Not @id/camera, which the camera panel's CameraView goes by. -->
+                    <ImageView
+                        android:id="@+id/camera_button"
+                        android:src="@drawable/camera"
+                        android:onClick="onAttachmentClicked"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="48dp"
+                        android:minHeight="48dp"
+                        android:scaleType="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        app:tint="@color/icon_color" />
+                    <ImageView
+                        android:id="@+id/sticker"
+                        android:src="@drawable/face"
+                        android:onClick="onAttachmentClicked"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="48dp"
+                        android:minHeight="48dp"
+                        android:scaleType="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        app:tint="@color/icon_color" />
+                    <ImageView
+                        android:id="@+id/mic"
+                        android:src="@drawable/voice_mic"
+                        android:onClick="onAttachmentClicked"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="48dp"
+                        android:minHeight="48dp"
+                        android:scaleType="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        app:tint="@color/icon_color" />
+                </LinearLayout>
+
+            </FrameLayout>
+
             <ImageView
                 android:id="@+id/send"
                 android:src="@drawable/ic_send"
@@ -125,6 +153,7 @@
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 app:tint="@color/button" />
+
         </LinearLayout>
         <FrameLayout
             android:id="@+id/container"

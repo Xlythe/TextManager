@@ -148,17 +148,10 @@
         <item name="android:background">@color/black_overlay</item>
     </style>
 
-    <style name="PreviewDialog" parent="@android:style/Theme.Dialog" >
-        <item name="android:windowBackground">@drawable/preview_bg</item>
-    </style>
-
-    <!-- The sticker preview's look, with the app's flat buttons for an image waiting to be sent. -->
-    <style name="SendImageDialog" parent="Theme.Material3.DayNight.Dialog">
-        <item name="android:windowBackground">@drawable/preview_bg</item>
-        <item name="android:windowMinWidthMajor">0dp</item>
-        <item name="android:windowMinWidthMinor">0dp</item>
-        <item name="colorPrimary">@color/scheme_primary</item>
-        <item name="colorAccent">@color/scheme_primary</item>
+    <!-- A photo waiting in the composer: rounded like the bubbles' photos. -->
+    <style name="ComposerPhotoShape">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">12dp</item>
     </style>
 
     <!--

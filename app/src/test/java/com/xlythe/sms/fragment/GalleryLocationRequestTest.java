@@ -10,7 +10,6 @@ import static org.robolectric.Shadows.shadowOf;
 import android.Manifest;
 import android.app.Application;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.os.Build;
 import android.os.Looper;
 import android.view.View;
@@ -18,8 +17,6 @@ import android.view.View;
 import androidx.fragment.app.FragmentActivity;
 
 import com.xlythe.sms.R;
-import com.xlythe.textmanager.text.ShadowContact;
-import com.xlythe.textmanager.text.Text;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -126,8 +123,7 @@ public class GalleryLocationRequestTest {
     }
 
     private GalleryFragment open() {
-        Text conversation = new Text.Builder().addRecipient(ShadowContact.getInstance("+15550100190")).build();
-        GalleryFragment gallery = GalleryFragment.newInstance(conversation, Color.BLUE);
+        GalleryFragment gallery = GalleryFragment.newInstance();
         activity.getSupportFragmentManager().beginTransaction()
                 .add(android.R.id.content, gallery).commitNow();
         shadowOf(Looper.getMainLooper()).idle();

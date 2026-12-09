@@ -6,7 +6,13 @@
     <dimen name="inbox_band_height">12dp</dimen>
     <dimen name="inbox_sheet_corner">24dp</dimen>
 
+    <!-- The widest the default-app card's text runs, which keeps it a card on a wide window. -->
+    <dimen name="default_sms_text_width">480dp</dimen>
+
     <dimen name="keyboard_height">263.3333dp</dimen>
+
+    <!-- A photo waiting in the composer to go with the next message. -->
+    <dimen name="composer_photo_size">72dp</dimen>
 
     <!-- A short window's conversation bar, and its one-row composer. -->
     <dimen name="compact_toolbar_height">48dp</dimen>
@@ -15,6 +21,8 @@
     <dimen name="message_profile_dimen">40dp</dimen>
     <dimen name="message_attachment_dimen">133dp</dimen>
     <dimen name="message_attachment_radius">8dp</dimen>
+    <!-- Between the tiles of a message with several photos. -->
+    <dimen name="message_photo_grid_gap">2dp</dimen>
     <dimen name="message_attachment_margin_left">48dp</dimen>
     <dimen name="message_attachment_margin_right">8dp</dimen>
     <dimen name="message_date_margin_left">56dp</dimen>
@@ -25,6 +33,8 @@
 
     <dimen name="sticker_dialog_width">150dp</dimen>
     <dimen name="sticker_dialog_height">150dp</dimen>
+    <!-- How big a long-pressed sticker shows over the sticker grid. -->
+    <dimen name="sticker_preview_size">160dp</dimen>
 
     <!-- Default screen margins, per the Android Design guidelines. -->
     <dimen name="activity_horizontal_margin">16dp</dimen>

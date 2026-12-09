@@ -10,18 +10,11 @@ import android.provider.MediaStore;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 
 import com.xlythe.sms.R;
 import com.xlythe.sms.adapter.AttachmentAdapter;
 import com.xlythe.sms.decoration.GalleryItemDecoration;
-import com.xlythe.textmanager.text.Attachment;
-import com.xlythe.textmanager.text.ImageAttachment;
-import com.xlythe.textmanager.text.Text;
-import com.xlythe.textmanager.text.TextManager;
-import com.xlythe.textmanager.text.VideoAttachment;
 
-import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.loader.app.LoaderManager;
@@ -32,9 +25,21 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
 
+/**
+ * The composer's gallery panel: the phone's photos and videos, newest first. Tapping one picks it
+ * for the next message, where it waits in the composer with anything else picked or pasted, and
+ * tapping it again takes it back out. The composer's screen holds the picks.
+ */
 public class GalleryFragment extends Fragment implements AttachmentAdapter.OnItemClickListener, LoaderManager.LoaderCallbacks<Cursor> {
-    public static final String ARG_COLOR = "color";
-    public static final String ARG_MESSAGE = "message";
+    /** The screen that holds the picks: the conversation, whose composer shows them. */
+    public interface Host {
+        /** The item's place among the picks, from 1, or 0 if it isn't picked. */
+        int pickOrder(@NonNull Uri uri);
+
+        /** Picks the item for the next message, or takes it back out if it's picked. */
+        void togglePick(@NonNull Uri uri);
+    }
+
 
     static String[] mediaPermissions() {
         if (Build.VERSION.SDK_INT >= 34) {
@@ -62,20 +67,12 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
 
     private static final int REQUEST_MEDIA = 2;
 
-    public static GalleryFragment newInstance(Text text, int color) {
-        GalleryFragment fragment = new GalleryFragment();
-        Bundle args = new Bundle();
-        args.putParcelable(ARG_MESSAGE, text);
-        args.putInt(ARG_COLOR, color);
-        fragment.setArguments(args);
-        return fragment;
+    public static GalleryFragment newInstance() {
+        return new GalleryFragment();
     }
 
-    @ColorInt private int mColor;
-    private Text mText;
     private Cursor mCursor;
     private AttachmentAdapter mAdapter;
-    private ViewGroup mContainer;
     private RecyclerView mAttachments;
     private View mPermissionPrompt;
     private View mManageSelection;
@@ -95,24 +92,11 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        mContainer = container;
         final ViewGroup rootView = (ViewGroup) inflater.inflate(R.layout.fragment_gallery, container, false);
-
-        mColor = getArguments().getInt(ARG_COLOR);
-        mText = getArguments().getParcelable(ARG_MESSAGE);
 
         mAttachments = (RecyclerView) rootView.findViewById(R.id.attachments);
         mAttachments.setLayoutManager(new LinearLayoutManager(getContext(), LinearLayoutManager.HORIZONTAL, false));
         mAttachments.addItemDecoration(new GalleryItemDecoration(getResources().getDrawable(R.drawable.divider_attach)));
-        mAttachments.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
-                if (newState > 0 && mAdapter != null) {
-                    mAdapter.clearSelection();
-                    mAdapter.notifyDataSetChanged();
-                }
-            }
-        });
 
         mPermissionPrompt = rootView.findViewById(R.id.layout_permissions);
         mPermissionPrompt.findViewById(R.id.request_permissions).setOnClickListener(new View.OnClickListener() {
@@ -209,7 +193,7 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     @Override
     public void onLoadFinished(@NonNull Loader<Cursor> loader, Cursor cursor) {
         mCursor = cursor;
-        mAdapter = cursor == null ? null : new AttachmentAdapter(requireContext(), cursor, mColor, this);
+        mAdapter = cursor == null ? null : new AttachmentAdapter(requireContext(), cursor, this);
         mAttachments.setAdapter(mAdapter);
     }
 
@@ -227,22 +211,22 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     }
 
     @Override
-    public void onItemClick(final int position, ImageView button) {
-        if (position == RecyclerView.NO_POSITION || mCursor == null || !mCursor.moveToPosition(position)) {
+    public void onItemClick(int position) {
+        if (mCursor == null || !mCursor.moveToPosition(position)) {
             return;
         }
-        Uri uri = AttachmentAdapter.getMediaUri(mCursor);
-        boolean isVideo = AttachmentAdapter.isVideo(mCursor);
-        Attachment attachment = isVideo ? new VideoAttachment(uri) : new ImageAttachment(uri);
-        if (mAdapter.isSelected(position)) {
-            mAdapter.toggleSelection(position);
-        } else {
-            mAdapter.clearSelection();
-            mAdapter.toggleSelection(position);
+        ((Host) requireActivity()).togglePick(AttachmentAdapter.getMediaUri(mCursor));
+    }
+
+    @Override
+    public int pickOrder(@NonNull Uri uri) {
+        return ((Host) requireActivity()).pickOrder(uri);
+    }
+
+    /** Shows the picks again after they changed elsewhere, such as a photo taken out of the composer. */
+    public void onPicksChanged() {
+        if (mAdapter != null) {
+            mAdapter.notifyDataSetChanged();
         }
-        button.setOnClickListener(v -> {
-            TextManager.getInstance(getContext()).send(attachment).to(mText);
-            mContainer.setVisibility(View.GONE);
-        });
     }
 }

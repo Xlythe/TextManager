@@ -11,31 +11,55 @@
     tools:showIn="@layout/activity_main"
     tools:context=".MainActivity">
 
-    <LinearLayout
+    <!-- Until Fetch is the default SMS app, the inbox says what that role is for and asks for it.
+         The text caps the card's width, so a wide window doesn't stretch it edge to edge. -->
+    <com.google.android.material.card.MaterialCardView
         android:id="@+id/layout_default_sms"
+        style="@style/Widget.Material3.CardView.Filled"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:orientation="vertical"
-        android:visibility="gone">
+        android:layout_gravity="top|center_horizontal"
+        android:layout_margin="16dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="?attr/colorSecondaryContainer">
 
-        <TextView
-            android:text="@string/msg_not_set_as_default"
-            android:textSize="18sp"
-            android:gravity="center"
-            android:maxWidth="300dp"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content" />
-
-        <Button
-            android:id="@+id/request_default_sms"
-            android:text="@string/btn_change"
-            android:layout_marginTop="8dp"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"/>
+            android:orientation="vertical"
+            android:padding="16dp">
 
-    </LinearLayout>
+            <TextView
+                android:id="@+id/default_sms_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxWidth="@dimen/default_sms_text_width"
+                android:text="@string/default_sms_title"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:textColor="?attr/colorOnSecondaryContainer" />
+
+            <TextView
+                android:id="@+id/default_sms_description"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:maxWidth="@dimen/default_sms_text_width"
+                android:text="@string/default_sms_description"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorOnSecondaryContainer" />
+
+            <Button
+                android:id="@+id/request_default_sms"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginTop="12dp"
+                android:text="@string/default_sms_set" />
+
+        </LinearLayout>
+
+    </com.google.android.material.card.MaterialCardView>
 
     <LinearLayout
         android:id="@+id/layout_permissions"
