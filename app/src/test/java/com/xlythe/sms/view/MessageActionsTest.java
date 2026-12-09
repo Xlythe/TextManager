@@ -185,7 +185,7 @@ public class MessageActionsTest {
         idle();
 
         assertFalse(card.isShowing());
-        assertEquals(Collections.singletonList(Uri.parse("content://sms/0")), deleted);
+        assertEquals(Collections.singletonList(Uri.parse("content://sms/" + MESSAGE.getId())), deleted);
     }
 
     @Test
