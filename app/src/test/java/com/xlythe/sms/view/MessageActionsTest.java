@@ -102,6 +102,12 @@ public class MessageActionsTest {
             .setThreadId(42).setSender("+16505550123").message("look at this")
             .attach(new ImageAttachment(PHOTO)).build();
 
+    // Two photos sent with a caption, which show as a grid.
+    private static final Text CAPTIONED_PHOTOS = new Text.DebugBuilder()
+            .setThreadId(42).setSender("+16505550123").message("look at these")
+            .attach(new ImageAttachment(PHOTO))
+            .addAttachment(new ImageAttachment(Uri.parse("content://media/external/images/media/2"))).build();
+
     // A video sent on its own, with no text.
     private static final Text VIDEO_ONLY = new Text.DebugBuilder()
             .setThreadId(42).setSender("+16505550123")
@@ -410,6 +416,22 @@ public class MessageActionsTest {
 
         assertEquals(Collections.singletonList(Arrays.asList(row.findViewById(R.id.image), row.findViewById(R.id.frame))),
                 pressed.lifted);
+    }
+
+    @Test
+    public void aLongPressedPhotoGridLiftsWithItsCaption() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        View row = LayoutInflater.from(activity).inflate(R.layout.right_attachment_single, null, false);
+        Pressed pressed = new Pressed();
+        MessageAdapter.AttachmentViewHolder holder = new MessageAdapter.AttachmentViewHolder(row, pressed);
+        holder.setMessage(activity, CAPTIONED_PHOTOS, false);
+        ViewGroup grid = row.findViewById(R.id.photo_grid);
+        assertEquals(View.VISIBLE, grid.getVisibility());
+
+        assertTrue(grid.getChildAt(1).performLongClick());
+
+        assertEquals(Collections.singletonList(Arrays.asList(grid, row.findViewById(R.id.frame))), pressed.lifted);
+        assertEquals(0, pressed.opened);
     }
 
     @Test
