@@ -26,6 +26,7 @@
     <!-- The + that swaps the field for the attachments in a short window, and back. -->
     <string name="attach">Attach</string>
     <string name="attach_close">Back to the message</string>
+    <string name="composer_photo_remove">Remove photo</string>
 
     <string name="message_pending">Sending</string>
     <string name="message_failed_to_send">Not sent. Tap to retry</string>

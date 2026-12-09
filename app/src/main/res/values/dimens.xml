@@ -11,6 +11,9 @@
 
     <dimen name="keyboard_height">263.3333dp</dimen>
 
+    <!-- A photo waiting in the composer to go with the next message. -->
+    <dimen name="composer_photo_size">72dp</dimen>
+
     <!-- A short window's conversation bar, and its one-row composer. -->
     <dimen name="compact_toolbar_height">48dp</dimen>
     <dimen name="compact_composer_height">52dp</dimen>
