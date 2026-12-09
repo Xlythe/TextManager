@@ -158,6 +158,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         // sides of the window and pad their content instead, so no band of background shows beside
         // them in landscape. The headers are laid out once, so they're redone when the sides change.
         SystemBars.pad(mToolbar, false);
+        SystemBars.pad(findViewById(R.id.layout_default_sms), true);
         SystemBars.padRows(mRecyclerView, () -> {
             if (mHeaders != null) {
                 mHeaders.invalidateHeaders();
@@ -296,6 +297,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mToolbar.setLayoutParams(params);
 
         mFab.setEnabled(true);
+        mFab.show();
         updateEmptyState();
     }
 
@@ -319,7 +321,9 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         params.setScrollFlags(0);
         mToolbar.setLayoutParams(params);
 
+        // Nothing can be sent until then, so there's no button to start a conversation.
         mFab.setEnabled(false);
+        mFab.hide();
         mRecyclerView.setVisibility(View.GONE);
         mEmptyState.setVisibility(View.GONE);
     }
