@@ -47,6 +47,13 @@
                     app:holdToPlay="false"
                     app:mediaProgressVisible="false" />
 
+                <!-- In the photo's place when the message has several. -->
+                <com.xlythe.sms.view.PhotoGridView
+                    android:id="@+id/photo_grid"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
+
                 <com.xlythe.sms.voice.VoiceMessageView
                     android:id="@+id/voice_playback"
                     android:layout_width="wrap_content"

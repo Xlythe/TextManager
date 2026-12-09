@@ -182,6 +182,11 @@ public class AttachmentBubbleTest {
             }
 
             @Override
+            public void onAttachmentClicked(Text text, Attachment attachment) {
+                heard.add("open one");
+            }
+
+            @Override
             public void onShareClicked(Text text) {
                 heard.add("share");
             }
