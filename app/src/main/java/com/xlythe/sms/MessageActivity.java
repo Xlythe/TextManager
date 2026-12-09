@@ -64,7 +64,7 @@ import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
-import androidx.appcompat.app.AppCompatActivity;
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
@@ -74,7 +74,7 @@ import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-public class MessageActivity extends AppCompatActivity
+public class MessageActivity extends ThemedMessagingActivity
         implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener, StickerFragment.Host,
         GalleryFragment.Host {
     /** How long the attachment row takes to leave for the sticker manager's pack row, or come back. */
@@ -95,6 +95,8 @@ public class MessageActivity extends AppCompatActivity
     private static final String KEY_ATTACHMENTS_SHOWN = "attachments_shown";
     // The key for the photos waiting in the composer.
     private static final String KEY_TRAY = "tray";
+
+    private int conversationColorPreset;
 
     public static final String EXTRA_THREAD = "thread";
     /* ChooserTargetService cannot send Parcelables, so we make do with just the id */
@@ -267,6 +269,8 @@ public class MessageActivity extends AppCompatActivity
             finish();
             return;
         }
+        useConversationTheme(mThread.getIdAsLong());
+        conversationColorPreset = ColorUtils.preset(this, mThread.getIdAsLong());
         if (DEBUG) {
             Log.d(TAG, "Opening Activity for thread " + mThread);
         }
@@ -276,7 +280,7 @@ public class MessageActivity extends AppCompatActivity
         getSupportActionBar().setTitle(name);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
 
-        int statusBarColor = ColorUtils.getDarkColor(mThread.getIdAsLong());
+        int statusBarColor = ColorUtils.getDarkColor(this, mThread.getIdAsLong());
         getWindow().setStatusBarColor(statusBarColor);
         // From Android 15 the window reaches under a transparent status bar, so the layout draws the
         // conversation's colour there itself. Before that it has no status bar to draw.
@@ -412,7 +416,7 @@ public class MessageActivity extends AppCompatActivity
     public void setSendable(boolean sendable){
         mSendButton.setEnabled(sendable && mManager.isDefaultSmsPackage());
         if (sendable && mManager.isDefaultSmsPackage()) {
-            mSendButton.setColorFilter(ColorUtils.getColor(mThread.getIdAsLong()), PorterDuff.Mode.SRC_ATOP);
+            mSendButton.setColorFilter(ColorUtils.getColor(this, mThread.getIdAsLong()), PorterDuff.Mode.SRC_ATOP);
         } else {
             mSendButton.clearColorFilter();
             int color = getResources().getColor(R.color.button);
@@ -435,7 +439,7 @@ public class MessageActivity extends AppCompatActivity
         if (!mAttachmentsShown) {
             showAttachments(true, /* animate= */ true);
         }
-        int color = ColorUtils.getColor(mThread.getIdAsLong());
+        int color = ColorUtils.getColor(this, mThread.getIdAsLong());
         ((ImageView) view).setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
         Text text = mThread.getLatestMessage();
 
@@ -723,6 +727,10 @@ public class MessageActivity extends AppCompatActivity
     @Override
     protected void onResume() {
         super.onResume();
+        if (mThread != null && conversationColorPreset != ColorUtils.preset(this, mThread.getIdAsLong())) {
+            recreate();
+            return;
+        }
         // A bubble lasts only as long as its notification, so a conversation open in a bubble leaves
         // the notification posted. Android keeps it out of the shade while the bubble is open.
         if (!isInBubble()) {

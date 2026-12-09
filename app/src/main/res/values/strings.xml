@@ -77,4 +77,5 @@
         <item quantity="one">%d hour</item>
         <item quantity="other">%d hours</item>
     </plurals>
+    <string name="conversation_appearance">Conversation appearance</string>
 </resources>

@@ -1,6 +1,9 @@
 package com.xlythe.sms.adapter;
 
 import com.xlythe.sms.voice.VoiceMessageView;
+import com.xlythe.messaging.theme.MessagingTheme;
+import com.xlythe.messaging.theme.ThemedMessagingActivity;
+
 import android.content.Context;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -202,9 +205,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public void setMessage(Context context, Text text, boolean selected) {
             super.setMessage(context, text, selected);
             if (selected) {
-                setColor(tintColor(ColorUtils.getColor(text.getThreadIdAsLong())));
+                setColor(tintColor(ColorUtils.getColor(context, text.getThreadIdAsLong())));
             } else {
-                setColor(ColorUtils.getColor(text.getThreadIdAsLong()));
+                setColor(ColorUtils.getColor(context, text.getThreadIdAsLong()));
             }
 
             // This is if a message failed to download
@@ -319,9 +322,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public void setMessage(Context context, Text text, boolean selected) {
             super.setMessage(context, text, selected);
             if (selected) {
-                setColorText(tintColor(ColorUtils.getColor(text.getThreadIdAsLong())));
+                setColorText(tintColor(ColorUtils.getColor(context, text.getThreadIdAsLong())));
             } else {
-                setColorText(ColorUtils.getColor(text.getThreadIdAsLong()));
+                setColorText(ColorUtils.getColor(context, text.getThreadIdAsLong()));
             }
 
             if (mProfile != null) {
@@ -562,6 +565,16 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
     public void onBindViewHolder(MessageViewHolder holder, int position) {
         boolean selected = isSelected(getText(position));
         holder.setMessage(mContext, getText(position), selected);
+        if (mContext instanceof ThemedMessagingActivity) {
+            ThemedMessagingActivity activity = (ThemedMessagingActivity) mContext;
+            MessagingTheme theme = activity.messagingTheme();
+            if (theme != null) {
+                activity.styleMessage(holder.itemView, null);
+                boolean outgoing = !(holder instanceof LeftViewHolder || holder instanceof LeftAttachmentViewHolder);
+                ThemedMessagingActivity.setArtworkBackground(holder.mFrame, theme.bubble(mContext, outgoing));
+                holder.mTextView.setTextColor(theme.color(outgoing ? "onOutgoing" : "onIncoming"));
+            }
+        }
     }
 
     @Override
