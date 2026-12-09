@@ -23,8 +23,6 @@ import android.widget.EditText;
 
 import androidx.core.view.ContentInfoCompat;
 import androidx.core.view.ViewCompat;
-import androidx.work.Configuration;
-import androidx.work.testing.WorkManagerTestInitHelper;
 
 import com.xlythe.textmanager.text.QueuedSends;
 import com.xlythe.textmanager.text.ShadowTextManager;
@@ -69,6 +67,9 @@ public class ComposerTrayTest {
     // on screen keeps its notifications from posting in the tests that follow.
     private ActivityController<MessageActivity> controller;
 
+    // The texts the conversation queued to send.
+    private QueuedSends sends;
+
     @Before
     public void setUp() {
         ShadowApplication app = Shadow.extract(context);
@@ -88,9 +89,8 @@ public class ComposerTrayTest {
         ShadowContentResolver resolver = shadowOf(context.getContentResolver());
         resolver.registerInputStream(BEACH, new ByteArrayInputStream(new byte[] {(byte) 0xFF, (byte) 0xD8, 1}));
         resolver.registerInputStream(HARBOUR, new ByteArrayInputStream(new byte[] {(byte) 0xFF, (byte) 0xD8, 2}));
-        // What's sent is queued and never run, so the test can read it back.
-        WorkManagerTestInitHelper.initializeTestWorkManager(
-                context, new Configuration.Builder().setExecutor(work -> {}).build());
+        // What's queued is caught and never sent.
+        sends = QueuedSends.install(context);
     }
 
     @After
@@ -99,7 +99,7 @@ public class ComposerTrayTest {
     }
 
     @Test
-    public void aPastedPhotoWaitsAsAThumbnailAndSendTakesItWithTheText() throws Exception {
+    public void aPastedPhotoWaitsAsAThumbnailAndSendTakesItWithTheText() {
         MessageActivity activity = open();
 
         paste(activity, BEACH);
@@ -108,13 +108,13 @@ public class ComposerTrayTest {
         assertEquals(View.VISIBLE, activity.findViewById(R.id.composer_photos_scroll).getVisibility());
         assertEquals(1, thumbnails(activity).getChildCount());
         assertTrue("A photo alone can be sent", activity.findViewById(R.id.send).isEnabled());
-        assertTrue("Nothing went out before Send", QueuedSends.all(context).isEmpty());
+        assertTrue("Nothing went out before Send", sends.all().isEmpty());
         Uri copy = activity.getTray().getPhotos().get(0);
 
         field(activity).setText("look at this");
         activity.send();
 
-        List<Text> sent = QueuedSends.all(context);
+        List<Text> sent = sends.all();
         assertEquals(1, sent.size());
         assertEquals("look at this", sent.get(0).getBody());
         assertEquals(1, sent.get(0).getAttachments().size());
@@ -125,7 +125,7 @@ public class ComposerTrayTest {
     }
 
     @Test
-    public void twoPhotosGoOutInOneMessage() throws Exception {
+    public void twoPhotosGoOutInOneMessage() {
         MessageActivity activity = open();
 
         paste(activity, BEACH);
@@ -133,7 +133,7 @@ public class ComposerTrayTest {
         assertEquals(2, thumbnails(activity).getChildCount());
         activity.send();
 
-        List<Text> sent = QueuedSends.all(context);
+        List<Text> sent = sends.all();
         assertEquals(1, sent.size());
         assertTrue(TextUtils.isEmpty(sent.get(0).getBody()));
         assertEquals(2, sent.get(0).getAttachments().size());

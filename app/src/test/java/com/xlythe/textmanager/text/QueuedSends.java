@@ -2,33 +2,57 @@ package com.xlythe.textmanager.text;
 
 import android.content.Context;
 
-import androidx.work.WorkInfo;
-import androidx.work.WorkManager;
-import androidx.work.impl.WorkManagerImpl;
-import androidx.work.impl.model.WorkSpec;
-import androidx.work.impl.model.WorkSpecDao;
+import androidx.annotation.NonNull;
+import androidx.work.Configuration;
+import androidx.work.ListenableWorker;
+import androidx.work.Worker;
+import androidx.work.WorkerFactory;
+import androidx.work.WorkerParameters;
+import androidx.work.testing.SynchronousExecutor;
+import androidx.work.testing.WorkManagerTestInitHelper;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /**
- * The texts the app queued to send, read back from WorkManager's queue. The test must have set up
- * the test WorkManager with an executor that runs nothing, so the queue keeps what was sent.
+ * Catches the texts the app queues to send. Installed as the test WorkManager's worker factory, it
+ * keeps each queued text and stands in for the worker that would send it, so nothing is sent.
  */
-public final class QueuedSends {
+public final class QueuedSends extends WorkerFactory {
+    // The texts queued so far, in order. Work runs on the calling thread, but the list is guarded
+    // anyway, in case WorkManager hands it to a thread of its own.
+    private final List<Text> texts = new ArrayList<>();
+
     private QueuedSends() {}
 
+    /** Sets up the test WorkManager to catch what's queued from now on. */
+    public static QueuedSends install(Context context) {
+        QueuedSends sends = new QueuedSends();
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, new Configuration.Builder()
+                .setExecutor(new SynchronousExecutor()).setWorkerFactory(sends).build());
+        return sends;
+    }
+
     /** Every text queued so far. */
-    public static List<Text> all(Context context) throws Exception {
-        List<WorkInfo> work = WorkManager.getInstance(context).getWorkInfosByTag(SendService.WORK_TAG)
-                .get(5, TimeUnit.SECONDS);
-        WorkSpecDao specs = WorkManagerImpl.getInstance(context).getWorkDatabase().workSpecDao();
-        List<Text> texts = new ArrayList<>();
-        for (WorkInfo info : work) {
-            WorkSpec spec = specs.getWorkSpec(info.getId().toString());
-            texts.add(Text.fromBytes(spec.input.getByteArray("text")));
+    public synchronized List<Text> all() {
+        return new ArrayList<>(texts);
+    }
+
+    @Override
+    public ListenableWorker createWorker(@NonNull Context appContext, @NonNull String workerClassName,
+                                         @NonNull WorkerParameters params) {
+        byte[] bytes = params.getInputData().getByteArray("text");
+        if (bytes != null) {
+            synchronized (this) {
+                texts.add(Text.fromBytes(bytes));
+            }
         }
-        return texts;
+        return new Worker(appContext, params) {
+            @NonNull
+            @Override
+            public Result doWork() {
+                return Result.success();
+            }
+        };
     }
 }
