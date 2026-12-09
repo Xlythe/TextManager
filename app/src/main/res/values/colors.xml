@@ -16,6 +16,8 @@
     <color name="scheme_tertiary_container">#CBE6FF</color>
     <color name="scheme_on_tertiary_container">#2D4A60</color>
     <color name="scheme_error">#BA1A1A</color>
+    <!-- The red the conversation theme keeps on text, shaded to read on the theme's surface. -->
+    <color name="messaging_theme_error">@color/scheme_error</color>
     <color name="scheme_on_error">#FFFFFF</color>
     <color name="scheme_error_container">#FFDAD6</color>
     <color name="scheme_on_error_container">#93000A</color>

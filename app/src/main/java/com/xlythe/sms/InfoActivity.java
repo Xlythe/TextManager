@@ -46,6 +46,12 @@ import androidx.recyclerview.widget.RecyclerView;
 
 public class InfoActivity extends ThemedMessagingActivity {
     @Override
+    protected long conversationIn(Intent intent) {
+        Thread thread = intent.getParcelableExtra(MessageActivity.EXTRA_THREAD);
+        return thread == null ? -1 : thread.getIdAsLong();
+    }
+
+    @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_info);

@@ -141,6 +141,11 @@ public final class MessagingTheme {
 
     public Drawable cover(Context context) { return drawable(context, cover); }
 
+    /** True if the theme has artwork for the role, found without loading it. */
+    public boolean hasImage(String role) {
+        return artwork != null && !artwork.optString(role).isEmpty();
+    }
+
     public Drawable image(Context context, String role) {
         return drawable(context, artwork == null ? "" : artwork.optString(role));
     }

@@ -16,6 +16,9 @@ import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import com.xlythe.sms.R;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -33,6 +36,12 @@ public class ThemeSurfaceTest {
   private static final int BEIGE = 0xfff5e7c6;
   // The dark app's card surface
   private static final int DARK_CARD = 0xff232323;
+  // A light blue status bar over a white bar, as Rascal Laundry's
+  private static final int LIGHT_BLUE = 0xff92d2e4;
+  // A navy bar, as Bugcat Capoo - Lucky's
+  private static final int NAVY = 0xff263c60;
+  // A dark theme's surface
+  private static final int NEAR_BLACK = 0xff11140f;
 
   private final Context context = RuntimeEnvironment.getApplication();
 
@@ -120,5 +129,63 @@ public class ThemeSurfaceTest {
     ThemedMessagingActivity.recolorText(card);
 
     assertEquals(Color.WHITE, title.getCurrentTextColor());
+  }
+
+  @Test
+  public void aConversationIsLightOrDarkAsItsThemeIs() {
+    assertEquals(AppCompatDelegate.MODE_NIGHT_NO, ThemedMessagingActivity.nightModeOn(BEIGE));
+    assertEquals(AppCompatDelegate.MODE_NIGHT_NO, ThemedMessagingActivity.nightModeOn(Color.WHITE));
+    assertEquals(AppCompatDelegate.MODE_NIGHT_YES, ThemedMessagingActivity.nightModeOn(NEAR_BLACK));
+    assertEquals("no theme leaves the app's own mode",
+        AppCompatDelegate.MODE_NIGHT_UNSPECIFIED, ThemedMessagingActivity.nightMode(null));
+  }
+
+  @Test
+  public void statusBarIconsAreDarkOnALightBarAndLightOnADarkOne() {
+    assertTrue(ThemedMessagingActivity.darkReadsBetterOn(LIGHT_BLUE));
+    assertTrue(ThemedMessagingActivity.darkReadsBetterOn(BEIGE));
+    assertFalse(ThemedMessagingActivity.darkReadsBetterOn(NAVY));
+  }
+
+  @Test
+  public void aFailedSendStaysRedAndReadsOnTheThemesSurface() {
+    FrameLayout root = new FrameLayout(context);
+    root.setTag(R.id.messaging_theme_surface, new ThemedMessagingActivity.Surface(NAVY, Color.WHITE, Color.WHITE));
+    TextView status = new TextView(context);
+    status.setTextColor(ContextCompat.getColor(context, R.color.messaging_theme_error));
+    root.addView(status);
+
+    ThemedMessagingActivity.colorText(status, /* secondary= */ true);
+
+    int shown = status.getCurrentTextColor();
+    assertTrue(ColorUtils.calculateContrast(shown, NAVY) >= 4.5);
+    assertTrue("still red", Color.red(shown) > Color.green(shown) && Color.red(shown) > Color.blue(shown));
+  }
+
+  @Test
+  public void textTheAppTurnsRedOrBackIsColouredForWhatItIsNow() {
+    FrameLayout root = new FrameLayout(context);
+    root.setTag(R.id.messaging_theme_surface, new ThemedMessagingActivity.Surface(BEIGE, BROWN, BROWN));
+    TextView status = new TextView(context);
+    root.addView(status);
+    ThemedMessagingActivity.colorText(status, /* secondary= */ true);
+    assertEquals(BROWN, status.getCurrentTextColor());
+
+    // The send fails and the adapter rebinds the row in place.
+    status.setTextColor(ContextCompat.getColor(context, R.color.messaging_theme_error));
+    ThemedMessagingActivity.recolorText(root);
+    int failed = status.getCurrentTextColor();
+    assertTrue(Color.red(failed) > Color.green(failed));
+    assertTrue(ColorUtils.calculateContrast(failed, BEIGE) >= 4.5);
+
+    // A retry goes through, and the status turns back to the app's grey.
+    status.setTextColor(0xffa8a8a8);
+    ThemedMessagingActivity.recolorText(root);
+    assertEquals(BROWN, status.getCurrentTextColor());
+  }
+
+  @Test
+  public void aColourThatReadsIsKeptWhenShaded() {
+    assertEquals(BROWN, ThemedMessagingActivity.legible(BROWN, BEIGE));
   }
 }
