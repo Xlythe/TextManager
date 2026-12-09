@@ -51,10 +51,12 @@ import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.Thread;
+import com.xlythe.textmanager.text.VideoAttachment;
 import com.xlythe.textmanager.text.util.MessageUtils;
 import com.xlythe.textmanager.text.util.Utils;
 
-import java.util.Objects;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import androidx.activity.OnBackPressedCallback;
@@ -67,12 +69,14 @@ import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.view.ViewCompat;
+import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 public class MessageActivity extends ThemedMessagingActivity
-        implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener, StickerFragment.Host {
+        implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener, StickerFragment.Host,
+        GalleryFragment.Host {
     /** How long the attachment row takes to leave for the sticker manager's pack row, or come back. */
     private static final long ROW_SWAP_MS = 300;
 
@@ -87,8 +91,10 @@ public class MessageActivity extends ThemedMessagingActivity
     @VisibleForTesting
     static final int COMPACT_HEIGHT_DP = 480;
 
-    // The key for whether a short window's composer shows the attachments in the field's place.
+    // The key for whether the composer shows the attachments in the field's place.
     private static final String KEY_ATTACHMENTS_SHOWN = "attachments_shown";
+    // The key for the photos waiting in the composer.
+    private static final String KEY_TRAY = "tray";
 
     private int conversationColorPreset;
 
@@ -109,16 +115,16 @@ public class MessageActivity extends ThemedMessagingActivity
     @Nullable private AppBarLayout mAppbar;
     // The bar with the conversation's name.
     private Toolbar mToolbar;
-    // In a short window, the + that swaps the field for the attachments. Null in a taller one,
-    // which shows both at once.
-    @Nullable private ImageView mAttachButton;
-    // In a short window, the attachment icons, which take the field's place while
-    // mAttachmentsShown. Null in a taller one.
-    @Nullable private View mAttachments;
+    // The + that swaps the field for the attachments.
+    private ImageView mAttachButton;
+    // The attachment icons, which take the field's place while mAttachmentsShown.
+    private View mAttachments;
     // In a short window, the conversation's name, shown in place of the bar while the keyboard or a
     // panel is open. Null in a taller one.
     @Nullable private TextView mNamePill;
-    // True while a short window's composer shows the attachments instead of the field.
+    // The photos waiting in the composer to go with the next message.
+    private ComposerTray mTray;
+    // True while the composer shows the attachments instead of the field.
     private boolean mAttachmentsShown;
     // True once the name pill was tapped to bring the bar back while typing. Cleared when the
     // keyboard and the panel close.
@@ -221,7 +227,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                setSendable(TextUtils.getTrimmedLength(s) > 0);
+                updateSendable();
             }
 
             @Override
@@ -241,15 +247,15 @@ public class MessageActivity extends ThemedMessagingActivity
         });
 
         mAttachButton = findViewById(R.id.attach);
-        mAttachments = mAttachButton != null ? findViewById(R.id.attachments) : null;
+        mAttachments = findViewById(R.id.attachments);
         mNamePill = findViewById(R.id.name_pill);
-        if (mAttachButton != null) {
-            mAttachButton.setOnClickListener(v -> setAttachmentsShown(!mAttachmentsShown));
-        }
+        mAttachButton.setOnClickListener(v -> setAttachmentsShown(!mAttachmentsShown));
+        mTray = new ComposerTray(findViewById(R.id.composer_photos_scroll), findViewById(R.id.composer_photos),
+                this::onTrayChanged);
 
-        // Keyboard stickers and GIFs go out at once; pasted or dropped images are confirmed first.
+        // Keyboard stickers and GIFs go out at once; pasted or dropped images wait in the composer.
         ViewCompat.setOnReceiveContentListener(mEditText, ComposerImages.MIME_TYPES, new ComposerImages(this,
-                image -> mManager.send(new ImageAttachment(image, Attachment.Type.HIGH_RES_IMAGE)).to(mThread)));
+                image -> mManager.send(photo(image)).to(mThread), mTray::add));
 
         mManager = TextManager.getInstance(getBaseContext());
         mThread = getIntent().getParcelableExtra(EXTRA_THREAD);
@@ -351,16 +357,23 @@ public class MessageActivity extends ThemedMessagingActivity
                 mEditText.setText(Drafts.get(this, mThread.getId()));
                 mEditText.setSelection(mEditText.length());
             }
-        } else if (mAttachButton != null && savedInstanceState.getBoolean(KEY_ATTACHMENTS_SHOWN)) {
-            showAttachments(true, /* animate= */ false);
+        } else {
+            ArrayList<Uri> photos = savedInstanceState.getParcelableArrayList(KEY_TRAY);
+            if (photos != null) {
+                mTray.restore(photos);
+            }
+            if (savedInstanceState.getBoolean(KEY_ATTACHMENTS_SHOWN)) {
+                showAttachments(true, /* animate= */ false);
+            }
         }
     }
 
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
-        // A panel that reopens in a short window does so with the attachments beside it.
+        // A panel that reopens does so with the attachments beside it.
         outState.putBoolean(KEY_ATTACHMENTS_SHOWN, mAttachmentsShown || mEditText.getFragmentVisibility());
+        outState.putParcelableArrayList(KEY_TRAY, mTray.save());
     }
 
     /** Whether a window of this size gets the compact conversation. */
@@ -375,9 +388,7 @@ public class MessageActivity extends ThemedMessagingActivity
         super.onStart();
         clearAttachmentSelection();
         mEditText.setEnabled(mManager.isDefaultSmsPackage());
-        if (mAttachButton != null) {
-            mAttachButton.setEnabled(mManager.isDefaultSmsPackage());
-        }
+        mAttachButton.setEnabled(mManager.isDefaultSmsPackage());
     }
 
     @Override
@@ -388,6 +399,18 @@ public class MessageActivity extends ThemedMessagingActivity
         if (!isChangingConfigurations()) {
             mEditText.hideKeyboard();
         }
+    }
+
+    /** The photos waiting in the composer. */
+    @VisibleForTesting
+    ComposerTray getTray() {
+        return mTray;
+    }
+
+    /** Lets Send send once there's text or a photo waiting. */
+    private void updateSendable() {
+        boolean photos = mTray != null && !mTray.isEmpty();
+        setSendable(photos || TextUtils.getTrimmedLength(mEditText.getText()) > 0);
     }
 
     public void setSendable(boolean sendable){
@@ -413,7 +436,7 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         clearAttachmentSelection();
         // The panel opens below the attachments, which stay in the field's place to switch between.
-        if (mAttachButton != null && !mAttachmentsShown) {
+        if (!mAttachmentsShown) {
             showAttachments(true, /* animate= */ true);
         }
         int color = ColorUtils.getColor(this, mThread.getIdAsLong());
@@ -423,7 +446,7 @@ public class MessageActivity extends ThemedMessagingActivity
         view.setEnabled(false);
         int viewId = view.getId();
         if (viewId == R.id.gallery) {
-            mEditText.showFragment(GalleryFragment.newInstance(text, color));
+            mEditText.showFragment(GalleryFragment.newInstance());
         } else if (viewId == R.id.camera_button) {
             mEditText.showFragment(CameraFragment.newInstance(text));
         } else if (viewId == R.id.sticker) {
@@ -434,7 +457,7 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     /**
-     * In a short window, swaps the field for the attachments, or back. The field slides out to the
+     * Swaps the field for the attachments, or back. The field slides out to the
      * start as the attachments slide in from the end. Nothing is typed into a field that isn't
      * there, so the keyboard closes as the attachments come; coming back from a panel opens it in
      * the panel's place.
@@ -442,7 +465,7 @@ public class MessageActivity extends ThemedMessagingActivity
     @MainThread
     @VisibleForTesting
     void setAttachmentsShown(boolean shown) {
-        if (mAttachButton == null || shown == mAttachmentsShown) {
+        if (shown == mAttachmentsShown) {
             return;
         }
         boolean panelOpen = mEditText.getFragmentVisibility();
@@ -458,23 +481,21 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @MainThread
     private void showAttachments(boolean shown, boolean animate) {
-        ImageView attachButton = Objects.requireNonNull(mAttachButton);
-        View attachments = Objects.requireNonNull(mAttachments);
         mAttachmentsShown = shown;
         if (animate) {
             TransitionManager.beginDelayedTransition((ViewGroup) findViewById(R.id.composer_row),
                     new TransitionSet()
                             .addTransition(new Slide(Gravity.START).addTarget(mEditText))
-                            .addTransition(new Slide(Gravity.END).addTarget(attachments))
+                            .addTransition(new Slide(Gravity.END).addTarget(mAttachments))
                             .addTransition(new Fade().addTarget(mSendButton))
                             .addTransition(new ChangeBounds()));
-            attachButton.animate().rotation(shown ? 45f : 0f);
+            mAttachButton.animate().rotation(shown ? 45f : 0f);
         } else {
-            attachButton.setRotation(shown ? 45f : 0f);
+            mAttachButton.setRotation(shown ? 45f : 0f);
         }
-        attachButton.setContentDescription(getString(shown ? R.string.attach_close : R.string.attach));
+        mAttachButton.setContentDescription(getString(shown ? R.string.attach_close : R.string.attach));
         mEditText.setVisibility(shown ? View.GONE : View.VISIBLE);
-        attachments.setVisibility(shown ? View.VISIBLE : View.GONE);
+        mAttachments.setVisibility(shown ? View.VISIBLE : View.GONE);
         mSendButton.setVisibility(shown ? View.GONE : View.VISIBLE);
     }
 
@@ -508,9 +529,8 @@ public class MessageActivity extends ThemedMessagingActivity
     public void setAttachmentRowHidden(boolean hidden) {
         if (mAttachmentRowHidden == hidden) return;
         mAttachmentRowHidden = hidden;
-        // In a short window the attachments stand in the field's place beside +, so that whole row
-        // gives way.
-        View row = findViewById(mAttachButton != null ? R.id.composer_row : R.id.attachments);
+        // The attachments stand in the field's place beside +, so that whole row gives way.
+        View row = findViewById(R.id.composer_row);
         ViewGroup composer = findViewById(R.id.text_composer);
         // A swap still running, such as a panel that gave up as it opened, would put its own end
         // state back when it finished.
@@ -567,6 +587,10 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onDestroy() {
         getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(mCompactChromeUpdater);
+        // Photos left waiting when the conversation closes aren't kept; a rotation keeps them.
+        if (mTray != null && isFinishing()) {
+            mTray.discard();
+        }
         if (mAdapter != null) {
             mAdapter.destroy();
             mManager.unregisterObserver(mMessageObserver);
@@ -765,8 +789,56 @@ public class MessageActivity extends ThemedMessagingActivity
 
     protected void send() {
         final String message = mEditText.getText().toString();
-        mManager.send(message).to(mThread);
+        List<Uri> photos = mTray.getPhotos();
+        if (photos.isEmpty()) {
+            mManager.send(message).to(mThread);
+        } else {
+            // One message carries the text and every photo waiting, as MMS allows.
+            TextManager.Builder builder = TextUtils.getTrimmedLength(message) > 0
+                    ? mManager.send(message, photo(photos.get(0)))
+                    : mManager.send(photo(photos.get(0)));
+            for (int i = 1; i < photos.size(); i++) {
+                builder.addAttachment(photo(photos.get(i)));
+            }
+            builder.to(mThread);
+            mTray.clearSent();
+        }
         mEditText.setText(null);
+    }
+
+    /**
+     * A photo or video waiting in the composer, as an attachment the send path compresses for MMS.
+     * Pasted photos are copies in the cache, which have no type and are always photos.
+     */
+    private Attachment photo(Uri media) {
+        String type = getContentResolver().getType(media);
+        return type != null && type.startsWith("video/")
+                ? new VideoAttachment(media)
+                : new ImageAttachment(media, Attachment.Type.HIGH_RES_IMAGE);
+    }
+
+    @Override
+    public int pickOrder(@NonNull Uri uri) {
+        return mTray.orderOf(uri);
+    }
+
+    @Override
+    public void togglePick(@NonNull Uri uri) {
+        if (mTray.orderOf(uri) > 0) {
+            mTray.remove(uri);
+        } else {
+            mTray.add(uri);
+        }
+    }
+
+    /** Lets Send send or not, and shows the gallery panel's picks as they now are. */
+    private void onTrayChanged() {
+        updateSendable();
+        for (Fragment fragment : getSupportFragmentManager().getFragments()) {
+            if (fragment instanceof GalleryFragment) {
+                ((GalleryFragment) fragment).onPicksChanged();
+            }
+        }
     }
 
     @Override

@@ -96,15 +96,34 @@ public class CompactConversationTest {
         assertFalse(MessageActivity.isCompact(configuration));
     }
 
+    /**
+     * A taller window has the same one-row composer: + swaps the field for the attachments and
+     * brings it back with its draft. With no name pill, the bar stays while a panel is open.
+     */
     @Test
     @Config(qualifiers = "w411dp-h891dp-port")
-    public void aTallWindowKeepsTheFieldAboveTheAttachments() {
+    public void aTallWindowSwapsTheFieldForTheAttachmentsToo() {
         MessageActivity activity = open();
-
-        assertNull(activity.findViewById(R.id.attach));
         assertNull(activity.findViewById(R.id.name_pill));
-        assertEquals(View.VISIBLE, activity.findViewById(R.id.edit_text).getVisibility());
-        assertTrue(bottomOf(activity.findViewById(R.id.edit_text)) <= topOf(activity.findViewById(R.id.gallery)));
+        SwapEditText field = activity.findViewById(R.id.edit_text);
+        field.setText("On my way");
+
+        activity.findViewById(R.id.attach).performClick();
+        settle();
+        assertEquals(View.GONE, field.getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.send).getVisibility());
+
+        activity.findViewById(R.id.attach).performClick();
+        settle();
+        assertEquals(View.VISIBLE, field.getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.attachments).getVisibility());
+        assertEquals("On my way", String.valueOf(field.getText()));
+
+        activity.findViewById(R.id.sticker).performClick();
+        settle();
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.toolbar).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
     }
 
     @Test

@@ -78,6 +78,8 @@
             android:background="@color/composer"
             android:orientation="vertical">
 
+            <include layout="@layout/composer_photos" />
+
             <LinearLayout
                 android:id="@+id/composer_row"
                 android:layout_width="match_parent"

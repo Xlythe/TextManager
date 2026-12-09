@@ -118,25 +118,41 @@ public class MessageActivityTest {
     }
 
     @Test
-    public void theKeyboardTakingOverBringsTheAttachmentRowBackWithSend() {
-        // A tap on the field, while the manager's pack row stands in for the attachment row.
+    public void theKeyboardTakingOverBringsTheRowBack() {
+        // The keyboard, while the manager's pack row stands in for the composer's row.
         ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
         MessageActivity activity = controller.get();
         activity.findViewById(R.id.sticker).performClick();
         ShadowLooper.idleMainLooper();
         activity.setAttachmentRowHidden(true);
-        assertEquals(View.GONE, activity.findViewById(R.id.attachments).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.composer_row).getVisibility());
 
         composer(controller).showKeyboard();
         ShadowLooper.idleMainLooper();
 
-        assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
-        assertTrue(activity.findViewById(R.id.send).isShown());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.composer_row).getVisibility());
         controller.pause().stop().destroy();
     }
 
     @Test
-    public void closingTheStickersBringsTheAttachmentRowBack() {
+    public void plusBringsTheFieldAndSendBackFromAPanel() {
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        MessageActivity activity = controller.get();
+        activity.findViewById(R.id.sticker).performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.GONE, activity.findViewById(R.id.edit_text).getVisibility());
+
+        activity.findViewById(R.id.attach).performClick();
+        ShadowLooper.idleMainLooper();
+
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.edit_text).getVisibility());
+        assertTrue(activity.findViewById(R.id.send).isShown());
+        assertEquals(View.GONE, activity.findViewById(R.id.attachments).getVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void closingTheStickersBringsTheRowBack() {
         // The manager's back arrow.
         ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
         MessageActivity activity = controller.get();
@@ -148,6 +164,7 @@ public class MessageActivityTest {
         ShadowLooper.idleMainLooper();
 
         assertFalse(composer(controller).getFragmentVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.composer_row).getVisibility());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
         controller.pause().stop().destroy();
     }
