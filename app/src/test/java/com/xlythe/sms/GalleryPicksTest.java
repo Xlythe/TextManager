@@ -164,7 +164,7 @@ public class GalleryPicksTest {
 
         activity.send();
 
-        List<Text> sent = sends.all();
+        List<Text> sent = sent(1);
         assertEquals(1, sent.size());
         List<Attachment> attachments = sent.get(0).getAttachments();
         assertEquals(2, attachments.size());
@@ -200,11 +200,32 @@ public class GalleryPicksTest {
         return activity;
     }
 
+    /** The gallery's list. The composer's attachment row has the same id, and comes first. */
     private static RecyclerView list(MessageActivity activity) {
-        return activity.findViewById(R.id.attachments);
+        RecyclerView list = findList(activity.getWindow().getDecorView());
+        assertNotNull("The gallery isn't showing", list);
+        return list;
     }
 
+    private static RecyclerView findList(View view) {
+        if (view instanceof RecyclerView && view.getId() == R.id.attachments) {
+            return (RecyclerView) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                RecyclerView list = findList(group.getChildAt(i));
+                if (list != null) {
+                    return list;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The gallery's item at position, once the list has laid out what the last pick changed. */
     private static View item(MessageActivity activity, int position) {
+        idle();
         RecyclerView.ViewHolder holder = list(activity).findViewHolderForAdapterPosition(position);
         assertNotNull("The gallery's item " + position + " isn't on screen", holder);
         return holder.itemView;
@@ -219,6 +240,20 @@ public class GalleryPicksTest {
         info.authority = authority;
         provider.attachInfo(context, info);
         ShadowContentResolver.registerProviderInternal(authority, provider);
+    }
+
+    /**
+     * What's been queued, once count texts have been or a few seconds have passed. A send looks up
+     * who's in the conversation on a background thread before it queues the text.
+     */
+    private List<Text> sent(int count) {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (sends.all().size() < count && System.currentTimeMillis() < deadline) {
+            idle();
+            Thread.yield();
+        }
+        idle();
+        return sends.all();
     }
 
     private static void idle() {
