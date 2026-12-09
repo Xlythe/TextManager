@@ -4,6 +4,7 @@ import android.content.res.ColorStateList;
 import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
@@ -12,18 +13,23 @@ import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.DrawableWrapper;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.CompoundButton;
 import android.widget.TextView;
 
+import androidx.annotation.ColorInt;
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
@@ -42,9 +48,15 @@ import com.xlythe.sms.R;
 import java.util.Objects;
 
 public class ThemedMessagingActivity extends AppCompatActivity {
+    // The least contrast text gets against the surface behind it; a theme colour that reads worse
+    // gives way to black or white
+    private static final double MIN_TEXT_CONTRAST = 4.5;
+
     private long conversation = -1;
     private boolean watching;
     private MessagingTheme messagingTheme;
+    // Whether the window puts the theme's colours back on its text after each layout
+    private boolean recoloringText;
     private final ContentObserver selectionObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
         @Override public void onChange(boolean selfChange) { updateSelectedTheme(); }
     };
@@ -106,12 +118,36 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         if (theme == null || content == null || content.getChildCount() == 0) return;
         View root = content.getChildAt(0);
         root.setBackgroundColor(theme.color("background"));
+        markSurface(root, theme, "background");
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), root);
         bars.setAppearanceLightStatusBars(ColorUtils.calculateLuminance(theme.color("statusBar")) > .44);
         bars.setAppearanceLightNavigationBars(ColorUtils.calculateLuminance(theme.color("surface")) > .44);
         getWindow().setStatusBarColor(theme.color("statusBar"));
         getWindow().setNavigationBarColor(theme.color("surface"));
         decorate(root, theme);
+        if (!recoloringText) {
+            recoloringText = true;
+            getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                ViewGroup current = findViewById(android.R.id.content);
+                if (messagingTheme != null && current != null) recolorText(current);
+            });
+        }
+    }
+
+    /**
+     * Puts the theme's colour back on text that the app has recoloured since, as an adapter does when
+     * it rebinds a row in place: the row isn't attached again, so it isn't decorated again.
+     */
+    @VisibleForTesting
+    static void recolorText(View view) {
+        Object secondary = view.getTag(R.id.messaging_theme_text);
+        if (secondary instanceof Boolean && view instanceof TextView) {
+            colorText((TextView) view, (Boolean) secondary);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) recolorText(group.getChildAt(i));
+        }
     }
 
     private String name(View view) {
@@ -122,6 +158,27 @@ public class ThemedMessagingActivity extends AppCompatActivity {
 
     private void decorate(View view, MessagingTheme theme) {
         String name = name(view);
+        // Surfaces first, so the text on them is coloured for them.
+        if (name.equals("text_composer") || name.equals("voice_container")) {
+            Drawable composer = theme.image(this, "composer");
+            if (composer != null) setArtworkBackground(view, composer);
+            else view.setBackgroundColor(theme.color("composer"));
+            markSurface(view, theme, "composer");
+        } else if (name.equals("name_pill") || name.equals("composer_slot")) {
+            view.setBackgroundTintList(ColorStateList.valueOf(theme.color("composer")));
+            markSurface(view, theme, "composer");
+        } else if (name.equals("attachments") || name.equals("composer_row")) {
+            view.setBackgroundColor(theme.color("composer"));
+            markSurface(view, theme, "composer");
+        } else if (name.equals("status_bar_space")) {
+            view.setBackgroundColor(theme.color("statusBar"));
+        } else if (name.equals("band")) {
+            view.setBackgroundColor(theme.color("primary"));
+            markSurface(view, theme, "primary");
+        } else if (name.equals("card") || name.equals("sheet") || name.equals("navigation_scrim")) {
+            view.setBackgroundTintList(ColorStateList.valueOf(theme.color("surface")));
+            markSurface(view, theme, "surface");
+        }
         if (view instanceof CoordinatorLayout) {
             ((CoordinatorLayout) view).setStatusBarBackgroundColor(theme.color("statusBar"));
         }
@@ -129,6 +186,7 @@ public class ThemedMessagingActivity extends AppCompatActivity {
             AppBarLayout appBar = (AppBarLayout) view;
             appBar.setStatusBarForegroundColor(theme.color("statusBar"));
             appBar.setBackgroundColor(theme.color("primary"));
+            markSurface(appBar, theme, "primary");
         }
         if (view instanceof Toolbar) {
             Toolbar bar = (Toolbar) view;
@@ -136,7 +194,7 @@ public class ThemedMessagingActivity extends AppCompatActivity {
             if (header == null) header = theme.image(this, "header");
             if (header != null) setArtworkBackground(bar, header);
             else bar.setBackgroundColor(theme.color("primary"));
-            int onBar = theme.color("onPrimary");
+            int onBar = readable(theme.color("onPrimary"), theme.color("primary"));
             bar.setTitleTextColor(onBar);
             bar.setSubtitleTextColor(onBar);
             if (bar.getNavigationIcon() != null) bar.getNavigationIcon().mutate().setTint(onBar);
@@ -154,28 +212,28 @@ public class ThemedMessagingActivity extends AppCompatActivity {
                 list.setBackground(art instanceof BitmapDrawable
                         ? new ChatWallpaper(((BitmapDrawable) art).getBitmap(), theme.color("chatBackground"))
                         : new ColorDrawable(theme.color("chatBackground")));
+                markSurface(list, theme, "chatBackground");
             } else {
                 list.setBackgroundColor(theme.color("surface"));
+                markSurface(list, theme, "surface");
             }
             if (list.getTag(R.id.messaging_theme_list) != this) {
                 list.setTag(R.id.messaging_theme_list, this);
+                // A row is bound before it's in the list, when the surface behind its text isn't
+                // known yet, so every row is decorated again as it's attached.
                 list.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
                     @Override public void onChildViewAttachedToWindow(View child) {
-                        if (child.getTag(R.id.messaging_theme_message_direction) instanceof Boolean
-                                || !name.equals("list") || conversation < 0) {
-                            decorate(child, theme);
-                            decorateMessage(child, theme);
-                        }
+                        if (messagingTheme == null) return;
+                        decorateMessage(child, messagingTheme);
+                        decorate(child, messagingTheme);
                     }
                     @Override public void onChildViewDetachedFromWindow(View child) {}
                 });
             }
             for (int i = 0; i < list.getChildCount(); i++) {
                 View child = list.getChildAt(i);
-                if (child.getTag(R.id.messaging_theme_message_direction) instanceof Boolean || !name.equals("list") || conversation < 0) {
-                    decorate(child, theme);
-                    decorateMessage(child, theme);
-                }
+                decorateMessage(child, theme);
+                decorate(child, theme);
             }
             return;
         }
@@ -183,42 +241,47 @@ public class ThemedMessagingActivity extends AppCompatActivity {
             MaterialCardView card = (MaterialCardView) view;
             card.setCardBackgroundColor(theme.color("surface"));
             card.setStrokeColor(theme.color("divider"));
+            markSurface(card, theme, "surface");
         }
         if (view instanceof TabLayout) {
             TabLayout tabs = (TabLayout) view;
             tabs.setBackgroundColor(theme.color("surface"));
-            tabs.setTabTextColors(theme.color("secondaryText"), theme.color("text"));
+            tabs.setTabTextColors(readable(theme.color("secondaryText"), theme.color("surface")),
+                    readable(theme.color("text"), theme.color("surface")));
             tabs.setSelectedTabIndicatorColor(theme.color("accent"));
             return;
         }
         if (view instanceof FloatingActionButton) {
             FloatingActionButton button = (FloatingActionButton) view;
             button.setBackgroundTintList(ColorStateList.valueOf(theme.color("accent")));
-            button.setImageTintList(ColorStateList.valueOf(theme.color("onAccent")));
+            button.setImageTintList(ColorStateList.valueOf(readable(theme.color("onAccent"), theme.color("accent"))));
         } else if (view instanceof EditText) {
             EditText field = (EditText) view;
-            field.setTextColor(theme.color(conversation >= 0 ? "composerText" : "text"));
-            field.setHintTextColor(theme.color("secondaryText"));
+            // A field's own background is its underline, so the surface is what it sits on.
+            Surface surface = field.getParent() instanceof View ? surfaceBehind((View) field.getParent()) : null;
+            if (surface != null) {
+                field.setTextColor(readable(surface.text, surface.color));
+                field.setHintTextColor(readable(surface.secondary, surface.color));
+            }
             field.setBackgroundTintList(ColorStateList.valueOf(theme.color("accent")));
         } else if (view instanceof Chip) {
             Chip chip = (Chip) view;
             chip.setChipBackgroundColor(ColorStateList.valueOf(theme.color("surface")));
             chip.setChipStrokeColor(ColorStateList.valueOf(theme.color("divider")));
-            chip.setTextColor(theme.color("text"));
+            chip.setTextColor(readable(theme.color("text"), theme.color("surface")));
         } else if (view instanceof MaterialButton) {
             MaterialButton button = (MaterialButton) view;
-            button.setTextColor(theme.color("onAccent"));
-            button.setIconTint(ColorStateList.valueOf(theme.color("onAccent")));
+            int onAccent = readable(theme.color("onAccent"), theme.color("accent"));
+            button.setTextColor(onAccent);
+            button.setIconTint(ColorStateList.valueOf(onAccent));
             button.setBackgroundTintList(ColorStateList.valueOf(theme.color("accent")));
         } else if (view instanceof CompoundButton) {
             CompoundButton button = (CompoundButton) view;
-            button.setTextColor(theme.color("text"));
+            colorText(button, /* secondary= */ false);
             button.setButtonTintList(ColorStateList.valueOf(theme.color("accent")));
-        } else if (view instanceof Button) {
-            ((Button) view).setTextColor(theme.color("text"));
         } else if (view instanceof TextView) {
-            ((TextView) view).setTextColor(theme.color(name.contains("date") || name.contains("time")
-                    || name.contains("subtitle") || name.contains("status") ? "secondaryText" : "text"));
+            colorText((TextView) view, name.contains("date") || name.contains("time")
+                    || name.contains("subtitle") || name.contains("status"));
         } else if (view instanceof ImageButton || view instanceof ImageView && isAction(name)) {
             ImageView icon = (ImageView) view;
             Drawable replacement = theme.image(this, iconRole(name));
@@ -229,21 +292,6 @@ public class ThemedMessagingActivity extends AppCompatActivity {
             } else {
                 icon.setColorFilter(theme.color("accent"));
             }
-        }
-        if (name.equals("text_composer") || name.equals("voice_container")) {
-            Drawable composer = theme.image(this, "composer");
-            if (composer != null) setArtworkBackground(view, composer);
-            else view.setBackgroundColor(theme.color("composer"));
-        } else if (name.equals("name_pill") || name.equals("composer_slot")) {
-            view.setBackgroundTintList(ColorStateList.valueOf(theme.color("composer")));
-        } else if (name.equals("attachments") || name.equals("composer_row")) {
-            view.setBackgroundColor(theme.color("composer"));
-        } else if (name.equals("status_bar_space")) {
-            view.setBackgroundColor(theme.color("statusBar"));
-        } else if (name.equals("band")) {
-            view.setBackgroundColor(theme.color("primary"));
-        } else if (name.equals("card") || name.equals("sheet") || name.equals("navigation_scrim")) {
-            view.setBackgroundTintList(ColorStateList.valueOf(theme.color("surface")));
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -266,8 +314,19 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     public final void styleMessage(View row, Boolean outgoing) {
         row.setTag(R.id.messaging_theme_message_direction, outgoing);
         if (messagingTheme == null) return;
-        decorate(row, messagingTheme);
         decorateMessage(row, messagingTheme);
+        decorate(row, messagingTheme);
+    }
+
+    /**
+     * Paints a message's bubble with the theme's art for its direction, then colours the text in it
+     * for the bubble, for an app that draws its own bubbles rather than naming them for the theme.
+     */
+    public final void styleBubble(View bubble, boolean outgoing) {
+        if (messagingTheme == null) return;
+        setArtworkBackground(bubble, messagingTheme.bubble(this, outgoing));
+        markSurface(bubble, messagingTheme, outgoing ? "outgoing" : "incoming");
+        decorate(bubble, messagingTheme);
     }
 
     private void decorateMessage(View row, MessagingTheme theme) {
@@ -282,15 +341,119 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             String id = name(child);
-            if (id.equals("message") || id.equals("body") || id.equals("text") || id.equals("bubble")) {
-                if (child instanceof TextView) {
-                    ((TextView) child).setTextColor(theme.color(outgoing ? "onOutgoing" : "onIncoming"));
-                }
-                if (child.getBackground() != null) {
-                    setArtworkBackground(child, theme.bubble(this, outgoing));
-                }
+            if ((id.equals("message") || id.equals("body") || id.equals("text") || id.equals("bubble"))
+                    && child.getBackground() != null) {
+                setArtworkBackground(child, theme.bubble(this, outgoing));
+                markSurface(child, theme, outgoing ? "outgoing" : "incoming");
             }
             if (child instanceof ViewGroup) tintBubble((ViewGroup) child, theme, outgoing);
+        }
+    }
+
+    /**
+     * Records that the theme painted a view with one of its surface colours, so the text on it takes
+     * the theme's colours for that surface.
+     */
+    private static void markSurface(View view, MessagingTheme theme, String role) {
+        int color = theme.color(role);
+        switch (role) {
+            case "primary":
+                view.setTag(R.id.messaging_theme_surface, new Surface(color, theme.color("onPrimary"), theme.color("onPrimary")));
+                break;
+            case "incoming":
+                view.setTag(R.id.messaging_theme_surface, new Surface(color, theme.color("onIncoming"), theme.color("onIncoming")));
+                break;
+            case "outgoing":
+                view.setTag(R.id.messaging_theme_surface, new Surface(color, theme.color("onOutgoing"), theme.color("onOutgoing")));
+                break;
+            case "composer":
+                view.setTag(R.id.messaging_theme_surface, new Surface(color, theme.color("composerText"), theme.color("secondaryText")));
+                break;
+            default:
+                view.setTag(R.id.messaging_theme_surface, new Surface(color, theme.color("text"), theme.color("secondaryText")));
+        }
+    }
+
+    /**
+     * Colours text for the surface behind it. On a surface the theme painted, the text takes the
+     * theme's colour for it; on one the app painted, it keeps the app's colour, which was chosen for
+     * that surface, so a theme never puts its text on a surface it didn't choose.
+     */
+    @VisibleForTesting
+    static void colorText(TextView view, boolean secondary) {
+        Surface surface = surfaceBehind(view);
+        if (surface != null) {
+            view.setTextColor(readable(secondary ? surface.secondary : surface.text, surface.color));
+        }
+        view.setTag(R.id.messaging_theme_text, surface != null ? secondary : null);
+    }
+
+    /**
+     * The theme's surface the view shows on: the nearest the view or one of its parents that the
+     * theme painted, or null if a surface the app painted comes first.
+     */
+    @VisibleForTesting
+    @Nullable
+    static Surface surfaceBehind(View view) {
+        for (View at = view; at != null; at = at.getParent() instanceof View ? (View) at.getParent() : null) {
+            Object surface = at.getTag(R.id.messaging_theme_surface);
+            if (surface instanceof Surface) return (Surface) surface;
+            if (paints(at.getBackground())) return null;
+        }
+        return null;
+    }
+
+    /**
+     * True if a background hides what's behind it, rather than being clear, an outline or only a
+     * press ripple.
+     */
+    @VisibleForTesting
+    static boolean paints(@Nullable Drawable background) {
+        if (background == null) return false;
+        Drawable shown = background.getCurrent();
+        if (shown == null) return false;
+        if (shown instanceof ColorDrawable) return Color.alpha(((ColorDrawable) shown).getColor()) > 0;
+        if (shown instanceof LayerDrawable) {
+            // A ripple's mask only bounds the ripple, so it's never seen.
+            LayerDrawable layers = (LayerDrawable) shown;
+            for (int i = 0; i < layers.getNumberOfLayers(); i++) {
+                if (layers.getId(i) != android.R.id.mask && paints(layers.getDrawable(i))) return true;
+            }
+            return false;
+        }
+        if (shown instanceof DrawableWrapper) return paints(((DrawableWrapper) shown).getDrawable());
+        if (shown instanceof GradientDrawable) {
+            GradientDrawable shape = (GradientDrawable) shown;
+            ColorStateList fill = shape.getColor();
+            return fill != null ? Color.alpha(fill.getDefaultColor()) > 0 : shape.getColors() != null;
+        }
+        return true;
+    }
+
+    /** The colour, or black or white if it would read at less than 4.5:1 on the surface. */
+    @VisibleForTesting
+    @ColorInt
+    static int readable(@ColorInt int color, @ColorInt int surface) {
+        int behind = ColorUtils.setAlphaComponent(surface, 255);
+        if (ColorUtils.calculateContrast(color, behind) >= MIN_TEXT_CONTRAST) return color;
+        return ColorUtils.calculateContrast(Color.BLACK, behind) >= ColorUtils.calculateContrast(Color.WHITE, behind)
+                ? Color.BLACK : Color.WHITE;
+    }
+
+    /** A surface the theme painted, and the colours of the text on it. */
+    @VisibleForTesting
+    static final class Surface {
+        // The surface's colour, which the text's contrast is checked against
+        @ColorInt final int color;
+        // The colour of text on it
+        @ColorInt final int text;
+        // The colour of quieter text on it, such as a time
+        @ColorInt final int secondary;
+
+        Surface(@ColorInt int color, @ColorInt int text, @ColorInt int secondary) {
+            this.color = color;
+            this.text = text;
+            this.secondary = secondary;
         }
     }
 
