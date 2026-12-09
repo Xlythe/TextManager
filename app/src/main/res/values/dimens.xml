@@ -6,6 +6,9 @@
     <dimen name="inbox_band_height">12dp</dimen>
     <dimen name="inbox_sheet_corner">24dp</dimen>
 
+    <!-- The widest the default-app card's text runs, which keeps it a card on a wide window. -->
+    <dimen name="default_sms_text_width">480dp</dimen>
+
     <dimen name="keyboard_height">263.3333dp</dimen>
 
     <!-- A short window's conversation bar, and its one-row composer. -->
