@@ -19,6 +19,7 @@ import com.google.android.material.floatingactionbutton.ExtendedFloatingActionBu
 
 import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.loader.app.LoaderManager;
 import androidx.loader.content.CursorLoader;
@@ -125,8 +126,11 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         mManageSelection.setOnClickListener(v -> requestMedia());
 
         mSendPicks = rootView.findViewById(R.id.send_picks);
-        mSendPicks.setBackgroundTintList(ColorStateList.valueOf(((Host) requireActivity()).conversationColor()));
-        mSendPicks.setOnClickListener(v -> ((Host) requireActivity()).sendPicks());
+        Host host = host();
+        if (host != null) {
+            mSendPicks.setBackgroundTintList(ColorStateList.valueOf(host.conversationColor()));
+            mSendPicks.setOnClickListener(v -> host.sendPicks());
+        }
         showSendPicks(/* animate= */ false);
         return rootView;
     }
@@ -253,9 +257,16 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         }
     }
 
+    /** The screen that holds the picks, or null under a screen that can't send them. */
+    @Nullable
+    private Host host() {
+        return getActivity() instanceof Host ? (Host) getActivity() : null;
+    }
+
     /** Shows the send button with the number of picks while there are any, and hides it when there are none. */
     private void showSendPicks(boolean animate) {
-        int picks = ((Host) requireActivity()).sendablePicks();
+        Host host = host();
+        int picks = host != null ? host.sendablePicks() : 0;
         if (picks > 0) {
             mSendPicks.setText(String.valueOf(picks));
             // It shrinks to its icon when it's attached with no text, and stays shrunk once it has some.
