@@ -610,19 +610,23 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     @Override
-    public boolean onItemLongClicked(Text text, View lifted) {
-        MessageActions.show(this, lifted, text, mManager.isDefaultSmsPackage(), new MessageActions.Listener() {
+    public boolean onItemLongClicked(Text text, View... lifted) {
+        return MessageActions.show(this, lifted, text, mManager.isDefaultSmsPackage(), new MessageActions.Listener() {
             @Override
             public void onCopy(@NonNull Text message) {
                 copy(message);
             }
 
             @Override
+            public void onShare(@NonNull Text message) {
+                onShareClicked(message);
+            }
+
+            @Override
             public void onDelete(@NonNull Text message) {
                 mManager.delete(message);
             }
-        });
-        return true;
+        }) != null;
     }
 
     /**

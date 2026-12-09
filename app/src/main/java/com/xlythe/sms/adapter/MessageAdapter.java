@@ -184,9 +184,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
 
         /** What a long-press lifts out of the conversation: the bubble, or else what was pressed. */
-        View lifted(View pressed) {
-            return pressed == itemView && mFrame != null && mFrame.getVisibility() == View.VISIBLE
-                    ? mFrame : pressed;
+        View[] lifted(View pressed) {
+            return new View[] {pressed == itemView && mFrame != null && mFrame.getVisibility() == View.VISIBLE
+                    ? mFrame : pressed};
         }
 
         public Text getMessage() {
@@ -288,10 +288,14 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             setColorText(selected ? tintColor(sent) : sent);
         }
 
+        /** A photo lifts with its caption, so the text that Copy takes is shown with it. */
         @Override
-        View lifted(View pressed) {
-            return pressed == itemView && mImageView.getVisibility() == View.VISIBLE
-                    ? mImageView : super.lifted(pressed);
+        View[] lifted(View pressed) {
+            if ((pressed == itemView || pressed == mImageView) && mImageView.getVisibility() == View.VISIBLE) {
+                return mFrame.getVisibility() == View.VISIBLE
+                        ? new View[] {mImageView, mFrame} : new View[] {mImageView};
+            }
+            return super.lifted(pressed);
         }
 
         public void setColorText(int color) {
@@ -633,9 +637,10 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         /**
          * A message was long-pressed.
          *
-         * @param lifted the part of its row to lift out of the conversation
+         * @param lifted the parts of its row to lift out of the conversation
+         * @return true if the long-press did something
          */
-        boolean onItemLongClicked(Text text, View lifted);
+        boolean onItemLongClicked(Text text, View... lifted);
         void onAttachmentClicked(Text text);
         void onShareClicked(Text text);
     }

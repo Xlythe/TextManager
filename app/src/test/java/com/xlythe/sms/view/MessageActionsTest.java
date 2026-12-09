@@ -41,6 +41,7 @@ import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
+import com.xlythe.textmanager.text.VoiceAttachment;
 
 import org.junit.After;
 import org.junit.Before;
@@ -58,6 +59,7 @@ import org.robolectric.shadows.ShadowRoleManager;
 import org.robolectric.shadows.ShadowToast;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -71,6 +73,18 @@ public class MessageActionsTest {
     // The message long-pressed: one sent as SMS, with text.
     private static final Text MESSAGE = new Text.DebugBuilder()
             .setThreadId(42).setSender("+16505550123").message("see you at noon").build();
+
+    // A photo the tests send.
+    private static final Uri PHOTO = Uri.parse("content://media/external/images/media/1");
+
+    // A photo sent on its own, with no text.
+    private static final Text PHOTO_ONLY = new Text.DebugBuilder()
+            .setThreadId(42).setSender("+16505550123").attach(new ImageAttachment(PHOTO)).build();
+
+    // A photo sent with a caption.
+    private static final Text CAPTIONED_PHOTO = new Text.DebugBuilder()
+            .setThreadId(42).setSender("+16505550123").message("look at this")
+            .attach(new ImageAttachment(PHOTO)).build();
 
     // The application the activity runs in.
     private final Application context = RuntimeEnvironment.getApplication();
@@ -122,6 +136,95 @@ public class MessageActionsTest {
         assertTrue("The card is under the message", onScreen(actions)[1] >= onScreen(lifted)[1] + lifted.getHeight());
         assertEquals("A sent message's card lines up with its end",
                 onScreen(lifted)[0] + lifted.getWidth(), onScreen(actions)[0] + actions.getWidth());
+    }
+
+    @Test
+    public void aTextOffersCopyAndDeleteButNotShare() {
+        MessageActivity activity = open(/* isDefault= */ true);
+
+        activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+
+        Dialog card = ShadowDialog.getLatestDialog();
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_copy).getVisibility());
+        assertEquals(View.GONE, card.findViewById(R.id.action_share).getVisibility());
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_delete).getVisibility());
+    }
+
+    @Test
+    public void aPhotoWithNoTextOffersShareAndDeleteButNotCopy() {
+        MessageActivity activity = open(/* isDefault= */ true);
+
+        activity.onItemLongClicked(PHOTO_ONLY, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+
+        Dialog card = ShadowDialog.getLatestDialog();
+        assertEquals(View.GONE, card.findViewById(R.id.action_copy).getVisibility());
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_share).getVisibility());
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_delete).getVisibility());
+    }
+
+    @Test
+    public void aCaptionedPhotoOffersCopyShareAndDelete() {
+        MessageActivity activity = open(/* isDefault= */ true);
+
+        activity.onItemLongClicked(CAPTIONED_PHOTO, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+
+        Dialog card = ShadowDialog.getLatestDialog();
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_copy).getVisibility());
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_share).getVisibility());
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_delete).getVisibility());
+    }
+
+    @Test
+    public void shareSendsThePhotoToTheShareSheet() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        activity.onItemLongClicked(PHOTO_ONLY, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+        Dialog card = ShadowDialog.getLatestDialog();
+
+        card.findViewById(R.id.action_share).performClick();
+        idle();
+
+        assertFalse(card.isShowing());
+        Intent chooser = shadowOf(activity).getNextStartedActivity();
+        assertEquals(Intent.ACTION_CHOOSER, chooser.getAction());
+        Intent share = chooser.getParcelableExtra(Intent.EXTRA_INTENT);
+        assertEquals(Intent.ACTION_SEND, share.getAction());
+        assertEquals(PHOTO, share.getParcelableExtra(Intent.EXTRA_STREAM));
+    }
+
+    @Test
+    public void aMessageWithNothingToDoIsntLifted() {
+        MessageActivity activity = open(/* isDefault= */ false);
+        Text voiceNote = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123")
+                .attach(new VoiceAttachment(Uri.parse("content://media/external/audio/media/1"))).build();
+
+        assertFalse(activity.onItemLongClicked(voiceNote, bubble(activity, Gravity.TOP | Gravity.END)));
+        idle();
+
+        assertNull(ShadowDialog.getLatestDialog());
+    }
+
+    @Test
+    public void aPhotoAndItsCaptionLiftTogether() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        View photo = bubble(activity, Gravity.TOP | Gravity.START);
+        View caption = bubble(activity, Gravity.TOP | Gravity.START);
+        caption.setTranslationY(200);
+        caption.getLayoutParams().width = 400;
+        caption.requestLayout();
+        idle();
+
+        activity.onItemLongClicked(CAPTIONED_PHOTO, photo, caption);
+        idle();
+
+        View lifted = ShadowDialog.getLatestDialog().findViewById(R.id.message_actions_lifted);
+        assertEquals(onScreen(photo)[0], onScreen(lifted)[0]);
+        assertEquals(onScreen(photo)[1], onScreen(lifted)[1]);
+        assertEquals(photo.getWidth(), lifted.getWidth());
+        assertEquals(onScreen(caption)[1] + caption.getHeight() - onScreen(photo)[1], lifted.getHeight());
     }
 
     @Test
@@ -258,19 +361,30 @@ public class MessageActionsTest {
     @Test
     public void aLongPressedPhotoIsLiftedRatherThanOpened() {
         MessageActivity activity = open(/* isDefault= */ true);
-        Text photo = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123")
-                .attach(new ImageAttachment(Uri.parse("content://media/external/images/media/1")))
-                .build();
         View row = LayoutInflater.from(activity).inflate(R.layout.right_attachment_single, null, false);
         Pressed pressed = new Pressed();
         MessageAdapter.AttachmentViewHolder holder = new MessageAdapter.AttachmentViewHolder(row, pressed);
-        holder.setMessage(activity, photo, false);
+        holder.setMessage(activity, PHOTO_ONLY, false);
         View image = row.findViewById(R.id.image);
 
         assertTrue(image.performLongClick());
 
-        assertEquals(Collections.singletonList(image), pressed.lifted);
+        assertEquals(Collections.singletonList(Collections.singletonList(image)), pressed.lifted);
         assertEquals(0, pressed.opened);
+    }
+
+    @Test
+    public void aLongPressedPhotoLiftsWithItsCaption() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        View row = LayoutInflater.from(activity).inflate(R.layout.right_attachment_single, null, false);
+        Pressed pressed = new Pressed();
+        MessageAdapter.AttachmentViewHolder holder = new MessageAdapter.AttachmentViewHolder(row, pressed);
+        holder.setMessage(activity, CAPTIONED_PHOTO, false);
+
+        assertTrue(row.findViewById(R.id.image).performLongClick());
+
+        assertEquals(Collections.singletonList(Arrays.asList(row.findViewById(R.id.image), row.findViewById(R.id.frame))),
+                pressed.lifted);
     }
 
     @Test
@@ -292,8 +406,8 @@ public class MessageActionsTest {
 
     /** Records what a row asks of the conversation. */
     private static final class Pressed implements MessageAdapter.OnClickListener {
-        // The views lifted by long-presses, in order.
-        private final List<View> lifted = new ArrayList<>();
+        // The views each long-press lifted, in order.
+        private final List<List<View>> lifted = new ArrayList<>();
         // How many times an attachment was asked to open.
         private int opened;
 
@@ -301,8 +415,8 @@ public class MessageActionsTest {
         public void onItemClicked(Text text) {}
 
         @Override
-        public boolean onItemLongClicked(Text text, View view) {
-            lifted.add(view);
+        public boolean onItemLongClicked(Text text, View... views) {
+            lifted.add(Arrays.asList(views));
             return true;
         }
 

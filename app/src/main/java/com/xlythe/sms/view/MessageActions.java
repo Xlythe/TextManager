@@ -5,6 +5,7 @@ import android.app.Dialog;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
 import android.os.Build;
@@ -18,18 +19,20 @@ import android.widget.ImageView;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.xlythe.sms.R;
+import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Text;
 
 /**
  * What a long-press on a message opens: the message lifted above the conversation, which blurs
  * behind it (or fades, before Android 12, which can't blur), and a card of what can be done with it.
- * A tap anywhere else, or back, closes it.
+ * The card offers only what applies to the message. A tap anywhere else, or back, closes it.
  */
 @MainThread
 public final class MessageActions {
@@ -37,6 +40,9 @@ public final class MessageActions {
     public interface Listener {
         /** Copies the message's text. */
         void onCopy(@NonNull Text text);
+
+        /** Shares the message's photo or video. */
+        void onShare(@NonNull Text text);
 
         /** Deletes the message. */
         void onDelete(@NonNull Text text);
@@ -56,11 +62,19 @@ public final class MessageActions {
     /**
      * Lifts the message out of the conversation and shows what can be done with it.
      *
-     * @param bubble the message as the conversation draws it, where it is on screen
+     * @param parts the message as the conversation draws it, where it is on screen: its bubble, or
+     *              a photo and its caption
      * @param canDelete true if the message can be deleted, which only the default SMS app can do
+     * @return the card, or null if nothing can be done with the message, in which case nothing lifts
      */
-    public static Dialog show(@NonNull Activity activity, @NonNull View bubble, @NonNull Text text,
+    @Nullable
+    public static Dialog show(@NonNull Activity activity, @NonNull View[] parts, @NonNull Text text,
                               boolean canDelete, @NonNull Listener listener) {
+        boolean canCopy = !TextUtils.isEmpty(text.getBody());
+        boolean canShare = canShare(text);
+        if (!canCopy && !canShare && !canDelete) {
+            return null;
+        }
         Dialog dialog = new Dialog(activity, R.style.MessageActions);
         dialog.setContentView(R.layout.message_actions);
         Window window = dialog.getWindow();
@@ -83,16 +97,23 @@ public final class MessageActions {
         ImageView lifted = dialog.findViewById(R.id.message_actions_lifted);
         View card = dialog.findViewById(R.id.message_actions_card);
         View copy = dialog.findViewById(R.id.action_copy);
+        View share = dialog.findViewById(R.id.action_share);
         View delete = dialog.findViewById(R.id.action_delete);
 
-        lifted.setImageBitmap(snapshot(bubble));
+        Rect bounds = boundsOnScreen(parts);
+        lifted.setImageBitmap(snapshot(parts, bounds));
         lifted.setContentDescription(text.getBody());
-        lifted.setLayoutParams(new FrameLayout.LayoutParams(bubble.getWidth(), bubble.getHeight()));
+        lifted.setLayoutParams(new FrameLayout.LayoutParams(bounds.width(), bounds.height()));
 
-        copy.setVisibility(TextUtils.isEmpty(text.getBody()) ? View.GONE : View.VISIBLE);
+        copy.setVisibility(canCopy ? View.VISIBLE : View.GONE);
         copy.setOnClickListener(v -> {
             dialog.dismiss();
             listener.onCopy(text);
+        });
+        share.setVisibility(canShare ? View.VISIBLE : View.GONE);
+        share.setOnClickListener(v -> {
+            dialog.dismiss();
+            listener.onShare(text);
         });
         delete.setVisibility(canDelete ? View.VISIBLE : View.GONE);
         delete.setOnClickListener(v -> {
@@ -110,18 +131,47 @@ public final class MessageActions {
             @Override
             public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
                 root.removeOnLayoutChangeListener(this);
-                place(root, lifted, card, bubble, !text.isIncoming());
+                place(root, lifted, card, boundsOnScreen(parts), !text.isIncoming());
             }
         });
         dialog.show();
         return dialog;
     }
 
-    /** Draws the message as it looks now, to lift it out of the conversation. */
-    private static Bitmap snapshot(View bubble) {
+    /** True for what the bubble's own share button sends: a photo or a video. */
+    private static boolean canShare(Text text) {
+        Attachment attachment = text.getAttachment();
+        return attachment != null && (attachment.getType() == Attachment.Type.IMAGE
+                || attachment.getType() == Attachment.Type.VIDEO);
+    }
+
+    /** Where the message's parts are on screen, taken together. */
+    private static Rect boundsOnScreen(View[] parts) {
+        Rect bounds = new Rect();
+        int[] onScreen = new int[2];
+        for (View part : parts) {
+            part.getLocationOnScreen(onScreen);
+            bounds.union(onScreen[0], onScreen[1], onScreen[0] + part.getWidth(), onScreen[1] + part.getHeight());
+        }
+        return bounds;
+    }
+
+    /**
+     * Draws the message as it looks now, to lift it out of the conversation. Each part is drawn where
+     * it is within the bounds; what lies between them, like the share button, is left out.
+     */
+    private static Bitmap snapshot(View[] parts, Rect bounds) {
         Bitmap bitmap = Bitmap.createBitmap(
-                Math.max(1, bubble.getWidth()), Math.max(1, bubble.getHeight()), Bitmap.Config.ARGB_8888);
-        bubble.draw(new Canvas(bitmap));
+                Math.max(1, bounds.width()), Math.max(1, bounds.height()), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        int[] onScreen = new int[2];
+        for (View part : parts) {
+            part.getLocationOnScreen(onScreen);
+            int saved = canvas.save();
+            canvas.translate(onScreen[0] - bounds.left, onScreen[1] - bounds.top);
+            part.draw(canvas);
+            canvas.restoreToCount(saved);
+        }
         return bitmap;
     }
 
@@ -148,13 +198,11 @@ public final class MessageActions {
      * the start for messages received.
      */
     @VisibleForTesting
-    static void place(View root, View lifted, View card, View bubble, boolean sent) {
+    static void place(View root, View lifted, View card, Rect message, boolean sent) {
         int[] rootOnScreen = new int[2];
-        int[] bubbleOnScreen = new int[2];
         root.getLocationOnScreen(rootOnScreen);
-        bubble.getLocationOnScreen(bubbleOnScreen);
-        float x = bubbleOnScreen[0] - rootOnScreen[0];
-        float y = bubbleOnScreen[1] - rootOnScreen[1];
+        float x = message.left - rootOnScreen[0];
+        float y = message.top - rootOnScreen[1];
         lifted.setX(x);
         lifted.setY(y);
 
@@ -165,9 +213,9 @@ public final class MessageActions {
         int height = root.getHeight();
         boolean rtl = root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         boolean alignRight = sent != rtl;
-        float cardX = alignRight ? x + bubble.getWidth() - card.getWidth() : x;
+        float cardX = alignRight ? x + message.width() - card.getWidth() : x;
         card.setX(clamp(cardX, margin, width - margin - card.getWidth()));
-        float below = y + bubble.getHeight() + gap;
+        float below = y + message.height() + gap;
         float above = y - gap - card.getHeight();
         float cardY;
         if (below + card.getHeight() <= height - margin) {
