@@ -437,7 +437,7 @@ public class MessageBubblePhotosTest {
         public void onItemClicked(Text text) {}
 
         @Override
-        public boolean onItemLongClicked(Text text) {
+        public boolean onItemLongClicked(Text text, View... lifted) {
             return false;
         }
 
