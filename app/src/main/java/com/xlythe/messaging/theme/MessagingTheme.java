@@ -275,8 +275,11 @@ public final class MessagingTheme {
         synchronized (LOCK) {
             if (Objects.equals(current, revision)) return catalog;
         }
-        List<MessagingTheme> themes = current == null ? Collections.emptyList()
-                : parse(app, read(app, CATALOG, MAX_CATALOG_BYTES));
+        byte[] json = current == null ? null : read(app, CATALOG, MAX_CATALOG_BYTES);
+        // A catalog the manager can't serve just now, as while it starts, is asked for again next
+        // time rather than remembered as none.
+        if (current != null && json == null) return Collections.emptyList();
+        List<MessagingTheme> themes = current == null ? Collections.emptyList() : parse(app, json);
         // An update between the check and the read could have served another app's catalog, so
         // what was read is kept only if the trusted install is still the one there.
         if (current != null && !current.equals(trustedRevision(app))) return Collections.emptyList();
@@ -407,11 +410,14 @@ public final class MessagingTheme {
         return true;
     }
 
-    /** A file the manager serves, or null if it's missing, unreadable or longer than the limit. */
+    /**
+     * A file the manager serves. Empty if it's not one the manager may serve or it's longer than the
+     * limit, which reading again won't change; null if it can't be read now.
+     */
     @WorkerThread
     @Nullable
     private static byte[] read(Context context, String path, int limit) {
-        if (!servable(path)) return null;
+        if (!servable(path)) return new byte[0];
         Uri uri = new Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT).authority(ASSETS)
                 .path("/" + path).build();
         try (InputStream input = context.getContentResolver().openInputStream(uri)) {
@@ -419,7 +425,7 @@ public final class MessagingTheme {
             ByteArrayOutputStream data = new ByteArrayOutputStream();
             byte[] buffer = new byte[8192];
             for (int size; (size = input.read(buffer)) != -1; ) {
-                if (data.size() + size > limit) return null;
+                if (data.size() + size > limit) return new byte[0];
                 data.write(buffer, 0, size);
             }
             return data.toByteArray();

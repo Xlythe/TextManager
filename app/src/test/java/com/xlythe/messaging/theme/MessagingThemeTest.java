@@ -30,6 +30,8 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
@@ -135,6 +137,20 @@ public class MessagingThemeTest {
     colourless.remove("colors");
     serveCatalog(new JSONArray().put(colourless));
     assertTrue(MessagingTheme.installed(context).isEmpty());
+  }
+
+  @Test
+  public void aCatalogTheManagerCantServeYetIsAskedForAgain() throws Exception {
+    installManager(APP_CERT);
+    selections.appWide = CAPOO;
+    // The manager fails partway through the catalog, as it can while it starts.
+    serveBroken("messaging-themes/catalog.json");
+    assertTrue(MessagingTheme.installed(context).isEmpty());
+
+    serveCatalog(new JSONArray().put(theme(CAPOO)));
+    MessagingTheme theme = MessagingTheme.selected(context, -1);
+    assertNotNull(theme);
+    assertEquals(CAPOO, theme.id);
   }
 
   @Test
@@ -332,6 +348,16 @@ public class MessagingThemeTest {
       if (Looper.myLooper() == Looper.getMainLooper()) readOnMain.set(true);
       if (path.endsWith("catalog.json")) catalogReads.incrementAndGet();
       return new ByteArrayInputStream(data);
+    });
+  }
+
+  /** Has the manager fail partway through serving the path. */
+  private void serveBroken(String path) {
+    Uri uri = Uri.parse("content://" + MessagingTheme.MANAGER + ".FileProvider/" + path);
+    shadowOf(context.getContentResolver()).registerInputStreamSupplier(uri, () -> new InputStream() {
+      @Override public int read() throws IOException {
+        throw new IOException("The manager stopped");
+      }
     });
   }
 
