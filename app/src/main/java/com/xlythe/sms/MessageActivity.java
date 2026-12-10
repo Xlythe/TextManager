@@ -216,9 +216,6 @@ public class MessageActivity extends ThemedMessagingActivity
 
         mEditText = findViewById(R.id.edit_text);
         mSendButton = findViewById(R.id.send);
-        getOnBackPressedDispatcher().addCallback(this, mComposerBack);
-        getSupportFragmentManager().addOnBackStackChangedListener(this::updateComposer);
-        updateComposer();
 
         setSendable(false);
         mSendButton.setOnClickListener(v -> send());
@@ -348,6 +345,9 @@ public class MessageActivity extends ThemedMessagingActivity
         mCameraAttachments = findViewById(R.id.camera_button);
         mStickerAttachments = findViewById(R.id.sticker);
         mMicAttachments = findViewById(R.id.mic);
+        getOnBackPressedDispatcher().addCallback(this, mComposerBack);
+        getSupportFragmentManager().addOnBackStackChangedListener(this::updateComposer);
+        updateComposer();
 
         // Hide the camera fragment if the device has no camera
         mCameraAttachments.setVisibility(getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) ? View.VISIBLE : View.GONE);
