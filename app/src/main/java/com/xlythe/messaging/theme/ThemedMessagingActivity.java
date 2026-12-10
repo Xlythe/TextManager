@@ -56,6 +56,10 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     // The least contrast text gets against the surface behind it; a theme colour that reads worse
     // gives way to black or white
     private static final double MIN_TEXT_CONTRAST = 4.5;
+    // How far the composer's field stands apart from the band behind it on a light band and on a
+    // dark one: the design kit's field against its page in light and dark mode
+    private static final double FIELD_CONTRAST_LIGHT = 1.17;
+    private static final double FIELD_CONTRAST_DARK = 1.29;
 
     private long conversation = -1;
     private boolean watching;
@@ -222,9 +226,15 @@ public class ThemedMessagingActivity extends AppCompatActivity {
             if (composer != null) setArtworkBackground(view, composer);
             else view.setBackgroundColor(theme.color("composer"));
             markSurface(view, theme, "composer");
-        } else if (name.equals("name_pill") || name.equals("composer_slot")) {
+        } else if (name.equals("name_pill")) {
             view.setBackgroundTintList(ColorStateList.valueOf(theme.color("composer")));
             markSurface(view, theme, "composer");
+        } else if (name.equals("composer_slot")) {
+            // The field sits on the composer's band, so it takes a shade of the band to show.
+            int field = field(theme.color("composer"));
+            view.setBackgroundTintList(ColorStateList.valueOf(field));
+            view.setTag(R.id.messaging_theme_surface,
+                    new Surface(field, theme.color("composerText"), theme.color("secondaryText")));
         } else if (name.equals("attachments") || name.equals("composer_row")) {
             view.setBackgroundColor(theme.color("composer"));
             markSurface(view, theme, "composer");
@@ -502,6 +512,24 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         int behind = ColorUtils.setAlphaComponent(surface, 255);
         if (ColorUtils.calculateContrast(color, behind) >= MIN_TEXT_CONTRAST) return color;
         return darkReadsBetterOn(behind) ? Color.BLACK : Color.WHITE;
+    }
+
+    /**
+     * The composer's field on a band of the given colour: the band shaded toward black on a light
+     * band, or toward white on a dark one, until it stands apart as the design kit's field does.
+     */
+    @VisibleForTesting
+    @ColorInt
+    static int field(@ColorInt int band) {
+        int behind = ColorUtils.setAlphaComponent(band, 255);
+        boolean light = darkReadsBetterOn(behind);
+        int toward = light ? Color.BLACK : Color.WHITE;
+        double target = light ? FIELD_CONTRAST_LIGHT : FIELD_CONTRAST_DARK;
+        for (int step = 1; step <= 50; step++) {
+            int shade = ColorUtils.blendARGB(behind, toward, step / 100f);
+            if (ColorUtils.calculateContrast(shade, behind) >= target) return shade;
+        }
+        return ColorUtils.blendARGB(behind, toward, .5f);
     }
 
     /**

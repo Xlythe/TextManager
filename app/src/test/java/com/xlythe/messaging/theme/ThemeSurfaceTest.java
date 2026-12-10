@@ -188,4 +188,20 @@ public class ThemeSurfaceTest {
   public void aColourThatReadsIsKeptWhenShaded() {
     assertEquals(BROWN, ThemedMessagingActivity.legible(BROWN, BEIGE));
   }
+
+  @Test
+  public void theComposersFieldStandsApartFromItsBandButOnlyJust() {
+    for (int band : new int[] {Color.WHITE, BEIGE, LIGHT_BLUE}) {
+      int field = ThemedMessagingActivity.field(band);
+      double contrast = ColorUtils.calculateContrast(field, band);
+      assertTrue("a light band's field is darker", ColorUtils.calculateLuminance(field) < ColorUtils.calculateLuminance(band));
+      assertTrue(contrast >= 1.17 && contrast < 1.3);
+    }
+    for (int band : new int[] {NAVY, NEAR_BLACK}) {
+      int field = ThemedMessagingActivity.field(band);
+      double contrast = ColorUtils.calculateContrast(field, band);
+      assertTrue("a dark band's field is lighter", ColorUtils.calculateLuminance(field) > ColorUtils.calculateLuminance(band));
+      assertTrue(contrast >= 1.29 && contrast < 1.45);
+    }
+  }
 }
