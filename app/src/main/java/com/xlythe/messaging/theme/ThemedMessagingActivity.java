@@ -1,5 +1,6 @@
 package com.xlythe.messaging.theme;
 
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.database.ContentObserver;
 import android.graphics.Bitmap;
@@ -21,6 +22,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -31,10 +33,14 @@ import androidx.annotation.ColorInt;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -51,25 +57,80 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     // The least contrast text gets against the surface behind it; a theme colour that reads worse
     // gives way to black or white
     private static final double MIN_TEXT_CONTRAST = 4.5;
+    // How far the composer's field stands apart from the band behind it on a light band and on a
+    // dark one: the design kit's field against its page in light and dark mode
+    private static final double FIELD_CONTRAST_LIGHT = 1.17;
+    private static final double FIELD_CONTRAST_DARK = 1.29;
 
     private long conversation = -1;
     private boolean watching;
     private MessagingTheme messagingTheme;
     // Whether the window puts the theme's colours back on its text after each layout
     private boolean recoloringText;
+    // The theme's status-bar colour over the strip behind the status bar. From Android 15 the
+    // window reaches behind the status bar, so the screen's own colour would show there instead
+    private final ColorDrawable statusBarStrip = new ColorDrawable();
+    // Whether the strip is on the window yet
+    private boolean stripShown;
+    // Whether the screen has asked to be recreated, so a second ask before it goes is dropped
+    private boolean recreating;
+    // Whether the theme has set the system bars' icons. A recreated screen keeps the window, so
+    // they go back to the app's when this screen goes
+    private boolean barsSet;
+    // Whether the app had dark status bar icons before the theme set them
+    private boolean appLightStatusBars;
+    // Whether the app had dark navigation bar icons before the theme set them
+    private boolean appLightNavigationBars;
+    // Puts the theme's colours back on the text, and refits the strip, after each layout
+    private final ViewTreeObserver.OnGlobalLayoutListener recolorAfterLayout = () -> {
+        ViewGroup current = findViewById(android.R.id.content);
+        if (messagingTheme != null && current != null) recolorText(current);
+        if (messagingTheme != null) fitStatusBarStrip();
+    };
     private final ContentObserver selectionObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
         @Override public void onChange(boolean selfChange) { updateSelectedTheme(); }
     };
 
     @Override protected void onCreate(Bundle state) {
+        conversation = conversationIn(getIntent());
         messagingTheme = MessagingTheme.selected(this, conversation);
+        // A themed conversation is light or dark as its theme is, whatever the system's mode, so the
+        // app's own colours around the theme suit it. Setting it before super.onCreate inflates the
+        // screen in that mode rather than recreating it.
+        if (conversation >= 0) getDelegate().setLocalNightMode(nightMode(messagingTheme));
         super.onCreate(state);
+    }
+
+    /**
+     * The conversation the screen shows, from the intent that starts it, or -1 if it shows none. A
+     * screen that says so starts in its theme's mode; one that doesn't is recreated in it.
+     */
+    protected long conversationIn(Intent intent) {
+        return -1;
     }
 
     protected final void useConversationTheme(long thread) {
         conversation = thread;
         messagingTheme = MessagingTheme.selected(this, thread);
+        // Recreates the screen if the mode changes, which it doesn't when conversationIn said this.
+        getDelegate().setLocalNightMode(nightMode(messagingTheme));
         applyMessagingTheme();
+    }
+
+    /**
+     * The night mode for a conversation under the theme: light or dark as the theme's conversation
+     * is, so its wallpaper's colour, or its surface without one. The app's own mode without a theme.
+     */
+    @VisibleForTesting
+    static int nightMode(@Nullable MessagingTheme theme) {
+        if (theme == null) return AppCompatDelegate.MODE_NIGHT_UNSPECIFIED;
+        return nightModeOn(theme.color(theme.hasImage("background") ? "chatBackground" : "surface"));
+    }
+
+    /** Light mode on a colour dark text reads better on, else dark. */
+    @VisibleForTesting
+    static int nightModeOn(@ColorInt int color) {
+        return darkReadsBetterOn(color) ? AppCompatDelegate.MODE_NIGHT_NO : AppCompatDelegate.MODE_NIGHT_YES;
     }
 
     public final MessagingTheme messagingTheme() { return messagingTheme; }
@@ -93,7 +154,8 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         updateSelectedTheme();
-        applyMessagingTheme();
+        // A screen on its way out keeps its look rather than show the new theme for a frame.
+        if (!recreating) applyMessagingTheme();
     }
 
     @Override protected void onStop() {
@@ -108,8 +170,34 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         MessagingTheme next = MessagingTheme.selected(this, conversation);
         if (!Objects.equals(next == null ? null : next.id, messagingTheme == null ? null : messagingTheme.id)) {
             messagingTheme = next;
-            if (!isFinishing() && !isDestroyed()) recreate();
+            if (isFinishing() || isDestroyed()) return;
+            // AppCompat hands this screen's mode to the new one, which is inflated in it, so the
+            // mode is set first. AppCompat recreates the screen itself if the mode changes what
+            // shows, and the ask below is then dropped.
+            if (conversation >= 0) getDelegate().setLocalNightMode(nightMode(next));
+            recreate();
         }
+    }
+
+    @Override protected void onDestroy() {
+        // A recreated screen keeps the window, so what the theme put on it goes with this screen.
+        View decor = getWindow().getDecorView();
+        if (stripShown) decor.getOverlay().remove(statusBarStrip);
+        ViewTreeObserver observer = decor.getViewTreeObserver();
+        if (recoloringText && observer.isAlive()) observer.removeOnGlobalLayoutListener(recolorAfterLayout);
+        if (barsSet) {
+            WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), decor);
+            bars.setAppearanceLightStatusBars(appLightStatusBars);
+            bars.setAppearanceLightNavigationBars(appLightNavigationBars);
+        }
+        super.onDestroy();
+    }
+
+    /** Recreates the screen once, however often it's asked to before it goes. */
+    @Override public void recreate() {
+        if (recreating) return;
+        recreating = true;
+        super.recreate();
     }
 
     protected final void applyMessagingTheme() {
@@ -119,30 +207,48 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         View root = content.getChildAt(0);
         root.setBackgroundColor(theme.color("background"));
         markSurface(root, theme, "background");
+        int statusBar = theme.color("statusBar");
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), root);
-        bars.setAppearanceLightStatusBars(ColorUtils.calculateLuminance(theme.color("statusBar")) > .44);
+        if (!barsSet) {
+            barsSet = true;
+            appLightStatusBars = bars.isAppearanceLightStatusBars();
+            appLightNavigationBars = bars.isAppearanceLightNavigationBars();
+        }
+        bars.setAppearanceLightStatusBars(darkReadsBetterOn(statusBar));
         bars.setAppearanceLightNavigationBars(ColorUtils.calculateLuminance(theme.color("surface")) > .44);
-        getWindow().setStatusBarColor(theme.color("statusBar"));
+        getWindow().setStatusBarColor(statusBar);
         getWindow().setNavigationBarColor(theme.color("surface"));
+        statusBarStrip.setColor(statusBar);
+        if (!stripShown) {
+            stripShown = true;
+            getWindow().getDecorView().getOverlay().add(statusBarStrip);
+        }
+        fitStatusBarStrip();
         decorate(root, theme);
         if (!recoloringText) {
             recoloringText = true;
-            getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-                ViewGroup current = findViewById(android.R.id.content);
-                if (messagingTheme != null && current != null) recolorText(current);
-            });
+            getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(recolorAfterLayout);
         }
     }
 
+    /** Sizes the status-bar strip to the status bar, or to nothing while it's hidden. */
+    private void fitStatusBarStrip() {
+        View decor = getWindow().getDecorView();
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(decor);
+        int top = insets == null ? 0 : insets.getInsets(WindowInsetsCompat.Type.statusBars()).top;
+        statusBarStrip.setBounds(0, 0, decor.getWidth(), top);
+    }
+
     /**
-     * Puts the theme's colour back on text that the app has recoloured since, as an adapter does when
-     * it rebinds a row in place: the row isn't attached again, so it isn't decorated again.
+     * Colours text again where the app has recoloured it since, as an adapter does when it rebinds a
+     * row in place: the row isn't attached again, so it isn't decorated again.
      */
     @VisibleForTesting
     static void recolorText(View view) {
-        Object secondary = view.getTag(R.id.messaging_theme_text);
-        if (secondary instanceof Boolean && view instanceof TextView) {
-            colorText((TextView) view, (Boolean) secondary);
+        Object role = view.getTag(R.id.messaging_theme_text);
+        if (role instanceof TextRole && view instanceof TextView
+                && ((TextView) view).getCurrentTextColor() != ((TextRole) role).color) {
+            colorText((TextView) view, ((TextRole) role).secondary);
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -164,9 +270,15 @@ public class ThemedMessagingActivity extends AppCompatActivity {
             if (composer != null) setArtworkBackground(view, composer);
             else view.setBackgroundColor(theme.color("composer"));
             markSurface(view, theme, "composer");
-        } else if (name.equals("name_pill") || name.equals("composer_slot")) {
+        } else if (name.equals("name_pill")) {
             view.setBackgroundTintList(ColorStateList.valueOf(theme.color("composer")));
             markSurface(view, theme, "composer");
+        } else if (name.equals("composer_slot")) {
+            // The field sits on the composer's band, so it takes a shade of the band to show.
+            int field = field(theme.color("composer"));
+            view.setBackgroundTintList(ColorStateList.valueOf(field));
+            view.setTag(R.id.messaging_theme_surface,
+                    new Surface(field, theme.color("composerText"), theme.color("secondaryText")));
         } else if (name.equals("attachments") || name.equals("composer_row")) {
             view.setBackgroundColor(theme.color("composer"));
             markSurface(view, theme, "composer");
@@ -382,10 +494,17 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     @VisibleForTesting
     static void colorText(TextView view, boolean secondary) {
         Surface surface = surfaceBehind(view);
-        if (surface != null) {
-            view.setTextColor(readable(secondary ? surface.secondary : surface.text, surface.color));
+        if (surface == null) {
+            view.setTag(R.id.messaging_theme_text, null);
+            return;
         }
-        view.setTag(R.id.messaging_theme_text, surface != null ? secondary : null);
+        // Text in the app's error red, such as a failed send's status, stays red, shaded until it reads.
+        int error = ContextCompat.getColor(view.getContext(), R.color.messaging_theme_error);
+        int color = view.getCurrentTextColor() == error
+                ? legible(error, surface.color)
+                : readable(secondary ? surface.secondary : surface.text, surface.color);
+        view.setTextColor(color);
+        view.setTag(R.id.messaging_theme_text, new TextRole(secondary, color));
     }
 
     /**
@@ -436,8 +555,62 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     static int readable(@ColorInt int color, @ColorInt int surface) {
         int behind = ColorUtils.setAlphaComponent(surface, 255);
         if (ColorUtils.calculateContrast(color, behind) >= MIN_TEXT_CONTRAST) return color;
-        return ColorUtils.calculateContrast(Color.BLACK, behind) >= ColorUtils.calculateContrast(Color.WHITE, behind)
-                ? Color.BLACK : Color.WHITE;
+        return darkReadsBetterOn(behind) ? Color.BLACK : Color.WHITE;
+    }
+
+    /**
+     * The composer's field on a band of the given colour: the band shaded toward black on a light
+     * band, or toward white on a dark one, until it stands apart as the design kit's field does.
+     */
+    @VisibleForTesting
+    @ColorInt
+    static int field(@ColorInt int band) {
+        int behind = ColorUtils.setAlphaComponent(band, 255);
+        boolean light = darkReadsBetterOn(behind);
+        int toward = light ? Color.BLACK : Color.WHITE;
+        double target = light ? FIELD_CONTRAST_LIGHT : FIELD_CONTRAST_DARK;
+        for (int step = 1; step <= 50; step++) {
+            int shade = ColorUtils.blendARGB(behind, toward, step / 100f);
+            if (ColorUtils.calculateContrast(shade, behind) >= target) return shade;
+        }
+        return ColorUtils.blendARGB(behind, toward, .5f);
+    }
+
+    /**
+     * The colour, shaded toward black or white until it reads at 4.5:1 on the surface, so it keeps
+     * its hue where it can.
+     */
+    @VisibleForTesting
+    @ColorInt
+    static int legible(@ColorInt int color, @ColorInt int surface) {
+        int behind = ColorUtils.setAlphaComponent(surface, 255);
+        int toward = darkReadsBetterOn(behind) ? Color.BLACK : Color.WHITE;
+        for (int step = 0; step <= 20; step++) {
+            int shade = ColorUtils.blendARGB(color, toward, step / 20f);
+            if (ColorUtils.calculateContrast(shade, behind) >= MIN_TEXT_CONTRAST) return shade;
+        }
+        return toward;
+    }
+
+    /** True if black reads better than white on the colour, as text or as the status bar's icons. */
+    @VisibleForTesting
+    static boolean darkReadsBetterOn(@ColorInt int color) {
+        int behind = ColorUtils.setAlphaComponent(color, 255);
+        return ColorUtils.calculateContrast(Color.BLACK, behind) >= ColorUtils.calculateContrast(Color.WHITE, behind);
+    }
+
+    /** How the theme coloured a piece of text, so a later change by the app can be told apart. */
+    @VisibleForTesting
+    static final class TextRole {
+        // Whether it's quieter text, such as a time
+        final boolean secondary;
+        // The colour the theme gave it
+        @ColorInt final int color;
+
+        TextRole(boolean secondary, @ColorInt int color) {
+            this.secondary = secondary;
+            this.color = color;
+        }
     }
 
     /** A surface the theme painted, and the colours of the text on it. */

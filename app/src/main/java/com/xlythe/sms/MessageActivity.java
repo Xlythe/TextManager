@@ -172,6 +172,19 @@ public class MessageActivity extends ThemedMessagingActivity
     private ImageView mMicAttachments;
 
     @Override
+    protected long conversationIn(Intent intent) {
+        Thread thread = intent.getParcelableExtra(EXTRA_THREAD);
+        if (thread != null) return thread.getIdAsLong();
+        String id = intent.getStringExtra(EXTRA_THREAD_ID);
+        try {
+            return id == null ? -1 : Long.parseLong(id);
+        } catch (NumberFormatException notANumber) {
+            // Then the theme is found once the thread is, which recreates the screen if its mode changes.
+            return -1;
+        }
+    }
+
+    @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(isCompact(getResources().getConfiguration())
