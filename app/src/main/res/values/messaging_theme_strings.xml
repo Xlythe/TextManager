@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The title of the sheet that picks a conversation's theme or colour. -->
+    <string name="messaging_theme_picker_title">Conversation appearance</string>
+    <!-- Under the sheet's title: a choice here changes only this conversation. -->
+    <string name="messaging_theme_picker_subtitle">Changes apply to this conversation.</string>
+    <!-- The choice that gives the conversation the theme the whole app uses. -->
+    <string name="messaging_theme_use_app_theme">Use app theme</string>
+    <!-- A choice that's chosen: a check, then the choice. The spaces part the check from the words. -->
+    <string name="messaging_theme_chosen" translatable="false">"✓   %1$s"</string>
+    <!-- The heading over the conversation colours. -->
+    <string name="messaging_theme_colors_heading">Conversation color</string>
+    <!-- The heading over the themes from the theme manager. -->
+    <string name="messaging_theme_themes_heading">LINE themes</string>
+    <!-- The hint in the field that searches the themes by name or artist. -->
+    <string name="messaging_theme_search_hint">Find a theme</string>
+    <!-- The check on the chosen colour or theme. -->
+    <string name="messaging_theme_selected_mark" translatable="false">✓</string>
+    <!-- The dot, in a theme's accent colour, beside a theme that isn't chosen. -->
+    <string name="messaging_theme_unselected_mark" translatable="false">●</string>
+</resources>

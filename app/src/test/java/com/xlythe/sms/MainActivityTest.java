@@ -37,6 +37,7 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
+import androidx.appcompat.view.ActionMode;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
@@ -52,7 +53,9 @@ import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
+import com.xlythe.messaging.theme.MessagingTheme;
 import com.xlythe.sms.adapter.ThreadAdapter;
+import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.Thread;
@@ -426,6 +429,28 @@ public class MainActivityTest {
         assertNull(header.getBackground());
         assertEquals(ContextCompat.getColor(activity, R.color.inbox_header_text),
                 ((TextView) header.findViewById(R.id.section_text)).getCurrentTextColor());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void deletingAConversationForgetsItsThemeAndColour() {
+        MessagingTheme.chooseConversation(context, 42, "capoo");
+        ColorUtils.setPreset(context, 42, 5);
+        MessagingTheme.chooseConversation(context, 43, "capoo");
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        com.xlythe.textmanager.text.Thread thread = TestThreads.of(42, latest);
+
+        activity.onItemLongClicked(thread);
+        ActionMode mode = ReflectionHelpers.getField(activity, "mActionMode");
+        ActionMode.Callback selection = ReflectionHelpers.getField(activity, "mActionModeCallback");
+        assertTrue(selection.onActionItemClicked(mode, mode.getMenu().findItem(R.id.menu_remove)));
+
+        assertNull(MessagingTheme.conversationChoice(context, 42));
+        assertFalse(context.getSharedPreferences("conversation_colors", Context.MODE_PRIVATE).contains("42"));
+        // Only the deleted conversation's.
+        assertEquals("capoo", MessagingTheme.conversationChoice(context, 43));
         controller.pause().stop().destroy();
     }
 

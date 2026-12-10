@@ -30,6 +30,7 @@ import android.widget.CompoundButton;
 import android.widget.TextView;
 
 import androidx.annotation.ColorInt;
+import androidx.annotation.MainThread;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
@@ -62,9 +63,14 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     private static final double FIELD_CONTRAST_LIGHT = 1.17;
     private static final double FIELD_CONTRAST_DARK = 1.29;
 
+    // The conversation whose theme the screen shows, or -1 for the app-wide theme
     private long conversation = -1;
+    // Whether the screen is watching the manager for a change of the app-wide theme
     private boolean watching;
-    private MessagingTheme messagingTheme;
+    // The theme the screen shows, or null for the app's own look
+    @Nullable private MessagingTheme messagingTheme;
+    // How many loads the screen has asked for, so only the latest one's theme is shown
+    private int loads;
     // Whether the window puts the theme's colours back on its text after each layout
     private boolean recoloringText;
     // The theme's status-bar colour over the strip behind the status bar. From Android 15 the
@@ -87,13 +93,16 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         if (messagingTheme != null && current != null) recolorText(current);
         if (messagingTheme != null) fitStatusBarStrip();
     };
+    // Loads the theme again when the manager says the app-wide theme changed
     private final ContentObserver selectionObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
-        @Override public void onChange(boolean selfChange) { updateSelectedTheme(); }
+        @Override public void onChange(boolean selfChange) { loadSelectedTheme(); }
     };
 
     @Override protected void onCreate(Bundle state) {
         conversation = conversationIn(getIntent());
-        messagingTheme = MessagingTheme.selected(this, conversation);
+        // The theme as far as it's known in memory, so a screen opened again shows it from its first
+        // frame without waiting on the manager. Otherwise the load at onResume brings it.
+        messagingTheme = MessagingTheme.cached(this, conversation);
         // A themed conversation is light or dark as its theme is, whatever the system's mode, so the
         // app's own colours around the theme suit it. Setting it before super.onCreate inflates the
         // screen in that mode rather than recreating it.
@@ -109,12 +118,15 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         return -1;
     }
 
+    /** Shows the conversation's theme as far as it's known in memory, and loads it to be sure. */
+    @MainThread
     protected final void useConversationTheme(long thread) {
         conversation = thread;
-        messagingTheme = MessagingTheme.selected(this, thread);
+        messagingTheme = MessagingTheme.cached(this, thread);
         // Recreates the screen if the mode changes, which it doesn't when conversationIn said this.
         getDelegate().setLocalNightMode(nightMode(messagingTheme));
         applyMessagingTheme();
+        loadSelectedTheme();
     }
 
     /**
@@ -153,7 +165,7 @@ public class ThemedMessagingActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        updateSelectedTheme();
+        loadSelectedTheme();
         // A screen on its way out keeps its look rather than show the new theme for a frame.
         if (!recreating) applyMessagingTheme();
     }
@@ -166,18 +178,51 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         super.onStop();
     }
 
-    private void updateSelectedTheme() {
-        MessagingTheme next = MessagingTheme.selected(this, conversation);
-        if (!Objects.equals(next == null ? null : next.id, messagingTheme == null ? null : messagingTheme.id)) {
-            messagingTheme = next;
-            if (isFinishing() || isDestroyed()) return;
-            // AppCompat hands this screen's mode to the new one, which is inflated in it, so the
-            // mode is set first. AppCompat recreates the screen itself if the mode changes what
-            // shows, and the ask below is then dropped.
-            if (conversation >= 0) getDelegate().setLocalNightMode(nightMode(next));
-            recreate();
-        }
+    /** Asks the manager for the screen's theme off the main thread, and shows it if it changed. */
+    @MainThread
+    private void loadSelectedTheme() {
+        int load = ++loads;
+        long thread = conversation;
+        MessagingTheme.load(this, thread, next -> {
+            // Only the latest load counts, and only while the screen still shows its conversation.
+            if (load != loads || thread != conversation || isFinishing() || isDestroyed() || recreating) return;
+            showSelectedTheme(next);
+        });
     }
+
+    @MainThread
+    private void showSelectedTheme(@Nullable MessagingTheme next) {
+        if (Objects.equals(next == null ? null : next.id, messagingTheme == null ? null : messagingTheme.id)) {
+            onMessagingThemesChecked();
+            return;
+        }
+        boolean late = messagingTheme == null;
+        messagingTheme = next;
+        // AppCompat hands this screen's mode to the new one, which is inflated in it, so the
+        // mode is set first. AppCompat recreates the screen itself if the mode changes what
+        // shows, and the ask below is then dropped.
+        if (conversation >= 0) getDelegate().setLocalNightMode(nightMode(next));
+        if (recreating) return;
+        if (late) onLateMessagingTheme();
+        else recreate();
+    }
+
+    /**
+     * Shows a theme the manager gave after the screen was built without one, as on the first screen
+     * a process opens. The screen is recreated, so whatever it built from messagingTheme() is built
+     * again. A screen that can't stop for that, such as a call, applies the theme in place instead.
+     */
+    @MainThread
+    protected void onLateMessagingTheme() {
+        recreate();
+    }
+
+    /**
+     * Called when the manager confirms the theme the screen shows, so a screen that offers the
+     * installed themes can show them once they're known.
+     */
+    @MainThread
+    protected void onMessagingThemesChecked() {}
 
     @Override protected void onDestroy() {
         // A recreated screen keeps the window, so what the theme put on it goes with this screen.
@@ -200,6 +245,7 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         super.recreate();
     }
 
+    @MainThread
     protected final void applyMessagingTheme() {
         MessagingTheme theme = messagingTheme;
         ViewGroup content = findViewById(android.R.id.content);

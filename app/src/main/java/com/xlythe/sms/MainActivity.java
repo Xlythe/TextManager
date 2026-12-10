@@ -42,6 +42,7 @@ import com.xlythe.sms.decoration.HeadersDecoration;
 import com.xlythe.sms.decoration.ThreadsItemDecoration;
 import com.xlythe.sms.service.FetchChooserTargetService;
 import com.xlythe.sms.util.ArrayUtils;
+import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.sms.util.ShortcutUtils;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.MessageObserver;
@@ -442,6 +443,10 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
                 List<String> shortcutIds = new ArrayList<>();
                 for (Thread thread : threads) {
                     Drafts.remove(MainActivity.this, thread.getId());
+                    // A conversation later given the same thread id starts with a theme and colour
+                    // of its own, not the deleted one's.
+                    MessagingTheme.chooseConversation(MainActivity.this, thread.getIdAsLong(), "");
+                    ColorUtils.clearPreset(MainActivity.this, thread.getIdAsLong());
                     shortcutIds.add(thread.getId());
                 }
                 // The shortcuts are long-lived, so the system may hold cached copies of them for
