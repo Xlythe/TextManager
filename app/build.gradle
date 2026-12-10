@@ -54,7 +54,7 @@ dependencies {
     implementation 'com.xlythe:sticky-headers-recyclerview:0.4.3'
     implementation 'com.makeramen:roundedimageview:2.3.0'
     implementation 'com.xlythe:swap:1.1.1'
-    implementation 'com.xlythe:camera-view:3.1.2'
+    implementation 'com.xlythe:camera-view:3.2.0'
     // CameraView publishes open ranges. Use its tested stable AndroidX releases in the app.
     implementation 'androidx.media3:media3-transformer:1.11.1'
     implementation 'androidx.media3:media3-effect:1.11.1'
