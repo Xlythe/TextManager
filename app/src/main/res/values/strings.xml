@@ -3,6 +3,7 @@
     <string name="activity_info">Info</string>
 
     <string name="action_search">Search</string>
+    <string name="action_compose">New message</string>
     <string name="action_info">Info</string>
     <string name="action_send">Send</string>
     <string name="action_remove">Delete</string>

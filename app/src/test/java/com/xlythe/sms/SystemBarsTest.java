@@ -71,6 +71,30 @@ public class SystemBarsTest {
     }
 
     @Test
+    @Config(minSdk = 35, qualifiers = "w360dp-h340dp")
+    public void theCoverComposeAndContactListKeepClearOfTheKeyboard() {
+        ActivityController<ComposeActivity> compose = Robolectric.buildActivity(ComposeActivity.class).setup();
+        ActivityController<ContactSearchActivity> contacts =
+                Robolectric.buildActivity(ContactSearchActivity.class).setup();
+        int keyboard = 160;
+        WindowInsetsCompat typing = new WindowInsetsCompat.Builder(barAlongTheBottom())
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build();
+
+        layOutUnder(compose.get(), typing);
+        layOutUnder(contacts.get(), typing);
+        assertEquals(keyboard, compose.get().findViewById(R.id.compose_fields).getPaddingBottom());
+        assertEquals(keyboard, contacts.get().findViewById(R.id.list).getPaddingBottom());
+        layOutUnder(compose.get(), barAlongTheBottom());
+        layOutUnder(contacts.get(), barAlongTheBottom());
+        assertEquals(NAVIGATION_BAR, compose.get().findViewById(R.id.compose_fields).getPaddingBottom());
+        assertEquals(NAVIGATION_BAR, contacts.get().findViewById(R.id.list).getPaddingBottom());
+        contacts.pause().stop().destroy();
+        compose.pause().stop().destroy();
+    }
+
+    @Test
     public void theContactSearchFieldSitsBelowTheStatusBar() {
         ActivityController<ContactSearchActivity> controller =
                 Robolectric.buildActivity(ContactSearchActivity.class).setup();

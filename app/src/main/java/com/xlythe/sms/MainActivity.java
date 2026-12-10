@@ -43,6 +43,7 @@ import com.xlythe.sms.decoration.ThreadsItemDecoration;
 import com.xlythe.sms.service.FetchChooserTargetService;
 import com.xlythe.sms.util.ArrayUtils;
 import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.ShortcutUtils;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.MessageObserver;
@@ -106,6 +107,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private ViewGroup mEmptyState;
     private Toolbar mToolbar;
     private FloatingActionButton mFab;
+    private boolean mComposeInToolbar;
     private RecyclerView mRecyclerView;
     private ThreadAdapter mAdapter;
     /** The list's section headers, once the list is built; null before that. */
@@ -141,6 +143,13 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mManager = TextManager.getInstance(getApplicationContext());
 
         mToolbar = findViewById(R.id.toolbar);
+        mComposeInToolbar = CompactWindow.isCoverSized(getResources().getConfiguration());
+        if (mComposeInToolbar) {
+            mToolbar.getLayoutParams().height = getResources().getDimensionPixelSize(R.dimen.compact_toolbar_height);
+            findViewById(R.id.band).setVisibility(View.GONE);
+            findViewById(R.id.empty_illustration).setVisibility(View.GONE);
+            findViewById(R.id.empty_text).setPadding(0, 0, 0, 0);
+        }
         setSupportActionBar(mToolbar);
         ((AppBarLayout) findViewById(R.id.appbar)).addOnOffsetChangedListener((appBarLayout, verticalOffset) -> mActionBarCollapsed = verticalOffset < 0);
 
@@ -153,6 +162,10 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mRecyclerView.setLayoutManager(new LinearLayoutManager(this));
 
         mFab = findViewById(R.id.fab);
+        if (mComposeInToolbar) {
+            mFab.setVisibility(View.GONE);
+        }
+        mFab.setEnabled(false);
         mFab.setOnClickListener(v -> startActivity(new Intent(this, ComposeActivity.class)));
 
         // From Android 15 the window reaches under the system bars. The app bar pads itself for the
@@ -295,12 +308,23 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         }
 
         AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
-        params.setScrollFlags(TOOLBAR_SCROLL_FLAGS);
+        params.setScrollFlags(mComposeInToolbar ? 0 : TOOLBAR_SCROLL_FLAGS);
         mToolbar.setLayoutParams(params);
 
-        mFab.setEnabled(true);
-        mFab.show();
+        setComposeAvailable(true);
         updateEmptyState();
+    }
+
+    private void setComposeAvailable(boolean available) {
+        boolean changed = mFab.isEnabled() != available;
+        mFab.setEnabled(available);
+        if (mComposeInToolbar) {
+            if (changed) invalidateOptionsMenu();
+        } else if (available) {
+            mFab.show();
+        } else {
+            mFab.hide();
+        }
     }
 
     private void updateEmptyState() {
@@ -324,8 +348,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mToolbar.setLayoutParams(params);
 
         // Nothing can be sent until then, so there's no button to start a conversation.
-        mFab.setEnabled(false);
-        mFab.hide();
+        setComposeAvailable(false);
         mRecyclerView.setVisibility(View.GONE);
         mEmptyState.setVisibility(View.GONE);
     }
@@ -344,7 +367,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         params.setScrollFlags(0);
         mToolbar.setLayoutParams(params);
 
-        mFab.setEnabled(false);
+        setComposeAvailable(false);
         mRecyclerView.setVisibility(View.GONE);
         mEmptyState.setVisibility(View.GONE);
     }
@@ -468,7 +491,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             SystemBars.setActionModeShowing(getWindow(), false);
             setBandColor(R.color.inbox_band);
             AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
-            params.setScrollFlags(TOOLBAR_SCROLL_FLAGS);
+            params.setScrollFlags(mComposeInToolbar ? 0 : TOOLBAR_SCROLL_FLAGS);
             mToolbar.setLayoutParams(params);
             mRecyclerView.setNestedScrollingEnabled(true);
         }
@@ -478,6 +501,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     public boolean onCreateOptionsMenu(Menu menu) {
         // Inflate the menu; this adds items to the action bar if it is present.
         getMenuInflater().inflate(R.menu.menu_main, menu);
+        menu.findItem(R.id.action_compose).setVisible(mComposeInToolbar && mFab.isEnabled());
         return true;
     }
 
@@ -485,6 +509,10 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
 
+        if (id == R.id.action_compose && mFab.isEnabled()) {
+            startActivity(new Intent(this, ComposeActivity.class));
+            return true;
+        }
         if (id == R.id.action_search) {
             Snackbar.make(findViewById(R.id.list), "Search not yet added", Snackbar.LENGTH_LONG)
                     .setAction("Action", null).show();

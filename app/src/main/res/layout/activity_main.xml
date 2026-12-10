@@ -57,6 +57,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"/>
         <ImageView
+            android:id="@+id/empty_illustration"
             android:src="@drawable/empty"
             android:layout_centerHorizontal="true"
             android:layout_above="@+id/empty_text"
@@ -80,6 +81,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_margin="@dimen/fab_margin"
+        android:contentDescription="@string/action_compose"
         android:src="@drawable/ic_message"
         app:backgroundTint="@color/app_bar"
         app:tint="@color/on_app_bar" />

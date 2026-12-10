@@ -5,10 +5,12 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 
 import com.xlythe.sms.adapter.ContactAdapter;
 import com.xlythe.sms.decoration.DividerItemDecoration;
+import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.ContactEditText;
 import com.xlythe.textmanager.text.Contact;
@@ -78,7 +80,13 @@ public class ContactSearchActivity extends ThemedMessagingActivity implements Co
         });
 
         mRecyclerView = findViewById(R.id.list);
-        SystemBars.pad(mRecyclerView, true);
+        if (CompactWindow.isCoverSized(getResources().getConfiguration())) {
+            getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            SystemBars.padForIme(mRecyclerView);
+        } else {
+            SystemBars.pad(mRecyclerView, true);
+        }
         mRecyclerView.setHasFixedSize(true);
         mRecyclerView.setLayoutManager(new LinearLayoutManager(this));
         mAdapter = new ContactAdapter(this, mManager.getContactCursor(""));
