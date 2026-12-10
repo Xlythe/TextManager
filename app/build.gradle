@@ -46,6 +46,7 @@ dependencies {
     implementation 'androidx.legacy:legacy-support-v4:1.0.0'
     implementation 'com.google.android.material:material:1.14.0'
     implementation 'androidx.exifinterface:exifinterface:1.4.2'
+    implementation 'androidx.window:window-java:1.5.1'
     implementation project(':android-text-manager')
     implementation 'com.github.bumptech.glide:glide:5.0.10'
     implementation 'org.lucasr.twowayview:twowayview:0.1.4'

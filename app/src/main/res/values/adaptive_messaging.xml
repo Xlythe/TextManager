@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="messaging_panes" type="id" />
+    <item name="navigation_messages" type="id" />
+    <string name="navigation_messages">Messages</string>
+    <string name="open_conversation_hint">Select a conversation</string>
+    <string name="start_conversation">New message</string>
+</resources>
