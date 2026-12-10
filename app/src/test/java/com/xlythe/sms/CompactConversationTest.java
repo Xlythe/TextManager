@@ -179,14 +179,17 @@ public class CompactConversationTest {
     @Test
     public void backBringsTheFieldBackBeforeLeaving() {
         MessageActivity activity = open();
+        assertFalse(activity.getOnBackPressedDispatcher().hasEnabledCallbacks());
         activity.findViewById(R.id.attach).performClick();
         settle();
+        assertTrue(activity.getOnBackPressedDispatcher().hasEnabledCallbacks());
 
         activity.getOnBackPressedDispatcher().onBackPressed();
         settle();
 
         assertEquals(View.VISIBLE, activity.findViewById(R.id.edit_text).getVisibility());
         assertFalse(activity.isFinishing());
+        assertFalse(activity.getOnBackPressedDispatcher().hasEnabledCallbacks());
         activity.getOnBackPressedDispatcher().onBackPressed();
         assertTrue(activity.isFinishing());
     }
