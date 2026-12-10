@@ -102,6 +102,10 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     /** Package-scoped broadcast when an outgoing MMS cannot be prepared for its carrier. */
     public static final String ACTION_MMS_PREPARATION_FAILED = "com.xlythe.textmanager.MMS_PREPARATION_FAILED";
+    /** Package-scoped notice that a tracked send has a row in the system message provider. */
+    public static final String ACTION_OUTGOING_MESSAGE_STORED = "com.xlythe.textmanager.OUTGOING_MESSAGE_STORED";
+    public static final String EXTRA_SEND_TOKEN = "com.xlythe.textmanager.SEND_TOKEN";
+    public static final String EXTRA_MESSAGE_URI = "com.xlythe.textmanager.MESSAGE_URI";
 
     private volatile MmsVideoEncoder videoEncoder;
 
@@ -225,6 +229,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         private boolean mSeparateParts;
         private boolean mDeliveryReports = true;
         private boolean explicitSubscription;
+        @Nullable private String sendToken;
         private int mSubscriptionId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
 
         private Builder(Context context, @NonNull String message) {
@@ -259,7 +264,14 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
             for (Attachment attachment : additionalAttachments) builder.addAttachment(attachment);
             builder.subscriptionId(subscription);
 
-            SendService.schedule(mContext, builder.build(), mSeparateParts, mDeliveryReports, mSubject, mMmsDeliveryReport, mMmsReadReport);
+            SendService.schedule(mContext, builder.build(), mSeparateParts, mDeliveryReports,
+                    mSubject, mMmsDeliveryReport, mMmsReadReport, sendToken);
+        }
+
+        /** Echoes this token with the stored row URI if the send writes a row. */
+        public Builder notifyWhenStored(@Nullable String token) {
+            sendToken = token;
+            return this;
         }
 
         public Builder addAttachment(Attachment attachment) {

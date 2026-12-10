@@ -67,16 +67,17 @@ public class SendService extends Worker {
     }
 
     static void schedule(Context context, Text text, boolean separateParts, boolean deliveryReports) {
-        schedule(context, text, separateParts, deliveryReports, null, false, false);
+        schedule(context, text, separateParts, deliveryReports, null, false, false, null);
     }
 
     static void schedule(Context context, Text text, boolean separateParts, boolean deliveryReports,
-            String subject, boolean mmsDeliveryReport, boolean mmsReadReport) {
+            String subject, boolean mmsDeliveryReport, boolean mmsReadReport, @Nullable String sendToken) {
         Data.Builder options = new Data.Builder()
                 .putBoolean("mms_delivery_report", mmsDeliveryReport)
                 .putBoolean("mms_read_report", mmsReadReport)
                 .putBoolean(SEPARATE_PARTS, separateParts)
-                .putBoolean(DELIVERY_REPORTS, deliveryReports);
+                .putBoolean(DELIVERY_REPORTS, deliveryReports)
+                .putString(TextManager.EXTRA_SEND_TOKEN, sendToken);
         enqueue(context, options, text.toBytes(), subject);
     }
 
@@ -189,6 +190,7 @@ public class SendService extends Worker {
             if (data == null || data.length == 0 || data.length > MmsMedia.forSubscription(subscription).maxBytes) return Result.failure();
             messageUri = storeMMS(id, subscription, request);
             if (messageUri == null) return Result.failure();
+            notifyStored(messageUri);
             if (Build.VERSION.SDK_INT < 21) {
                 SendConf confirmation = verifyConfirmation(request.getTransactionId(), LegacyMmsTransport.transfer(context, null, data));
                 finishMms(context, messageUri, true, confirmation.getMessageId());
@@ -268,6 +270,7 @@ public class SendService extends Worker {
                 Log.e(TAG, "Failed to persist outgoing SMS " + request.getMessageId());
                 return false;
             }
+            notifyStored(uri);
             SmsSendRequest persistedRequest =
                     new SmsSendRequest(
                             uri.getLastPathSegment(),
@@ -320,6 +323,20 @@ public class SendService extends Worker {
         new SmsSendCoordinator<>(gateway, uri == null ? null : callbackFactory).send(request,
                 getInputData().getBoolean(SEPARATE_PARTS, false),
                 deliveryReports);
+    }
+
+    private void notifyStored(Uri row) {
+        String token = getInputData().getString(TextManager.EXTRA_SEND_TOKEN);
+        if (token == null) return;
+        Context context = getApplicationContext();
+        try {
+            context.sendBroadcast(new Intent(TextManager.ACTION_OUTGOING_MESSAGE_STORED)
+                    .setPackage(context.getPackageName())
+                    .putExtra(TextManager.EXTRA_SEND_TOKEN, token)
+                    .putExtra(TextManager.EXTRA_MESSAGE_URI, row));
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "Could not notify the composer about the stored message", failure);
+        }
     }
 
     private void markSmsFailed(Uri uri) {

@@ -4,10 +4,12 @@ import com.xlythe.textmanager.text.VoiceAttachment;
 import android.net.Uri;
 import java.io.File;
 import com.xlythe.sms.voice.VoiceNoteComposer;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.PorterDuff;
@@ -43,6 +45,7 @@ import com.xlythe.sms.fragment.StickerFragment;
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.MessageActions;
+import com.xlythe.sms.view.SentBubbleMotion;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Attachment;
@@ -67,6 +70,7 @@ import androidx.annotation.VisibleForTesting;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
@@ -140,6 +144,16 @@ public class MessageActivity extends ThemedMessagingActivity
     private TextManager mManager;
     private RecyclerView mRecyclerView;
     private MessageAdapter mAdapter;
+    @Nullable private SentBubbleMotion mSendMotion;
+    private final BroadcastReceiver mStoredMessage = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (mSendMotion != null) {
+                mSendMotion.onStored(intent.getStringExtra(TextManager.EXTRA_SEND_TOKEN),
+                        intent.getParcelableExtra(TextManager.EXTRA_MESSAGE_URI));
+            }
+        }
+    };
     private final MessageObserver mMessageObserver = new MessageObserver() {
         @Override
         public void notifyDataChanged() {
@@ -315,6 +329,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
         mRecyclerView = (RecyclerView) findViewById(R.id.list);
         mRecyclerView.setHasFixedSize(false);
+        mSendMotion = new SentBubbleMotion(findViewById(android.R.id.content), mRecyclerView);
 
         final LinearLayoutManager layoutManager = new LinearLayoutManager(this);
         layoutManager.setStackFromEnd(true);
@@ -395,11 +410,16 @@ public class MessageActivity extends ThemedMessagingActivity
         clearAttachmentSelection();
         mEditText.setEnabled(mManager.isDefaultSmsPackage());
         mAttachButton.setEnabled(mManager.isDefaultSmsPackage());
+        if (mSendMotion != null) {
+            ContextCompat.registerReceiver(this, mStoredMessage,
+                    new IntentFilter(TextManager.ACTION_OUTGOING_MESSAGE_STORED), ContextCompat.RECEIVER_NOT_EXPORTED);
+        }
     }
 
     @Override
     protected void onStop() {
         super.onStop();
+        if (mSendMotion != null) unregisterReceiver(mStoredMessage);
         // A rotation or a fold recreates the conversation, and the field reopens the keyboard or the
         // panel in the new one.
         if (!isChangingConfigurations()) {
@@ -568,7 +588,8 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override public boolean sendVoiceNote(File note) {
         if (!mManager.isDefaultSmsPackage()) return false;
-        mManager.send(new VoiceAttachment(Uri.fromFile(note))).to(mThread);
+        mManager.send(new VoiceAttachment(Uri.fromFile(note)))
+                .notifyWhenStored(captureSend(findViewById(R.id.voice_send))).to(mThread);
         return true;
     }
 
@@ -592,6 +613,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     protected void onDestroy() {
+        if (mSendMotion != null) mSendMotion.destroy();
         getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(mCompactChromeUpdater);
         // Photos left waiting when the conversation closes aren't kept; a rotation keeps them.
         if (mTray != null && isFinishing()) {
@@ -751,6 +773,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     protected void onPause() {
+        if (mSendMotion != null) mSendMotion.clear();
         sActiveThread = null;
         super.onPause();
     }
@@ -762,10 +785,15 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     protected void send() {
+        send(mSendButton);
+    }
+
+    private void send(@Nullable View origin) {
+        String token = captureSend(origin);
         final String message = mEditText.getText().toString();
         List<Uri> photos = mTray.getPhotos();
         if (photos.isEmpty()) {
-            mManager.send(message).to(mThread);
+            mManager.send(message).notifyWhenStored(token).to(mThread);
         } else {
             // One message carries the text and every photo waiting, as MMS allows.
             TextManager.Builder builder = TextUtils.getTrimmedLength(message) > 0
@@ -774,10 +802,15 @@ public class MessageActivity extends ThemedMessagingActivity
             for (int i = 1; i < photos.size(); i++) {
                 builder.addAttachment(photo(photos.get(i)));
             }
-            builder.to(mThread);
+            builder.notifyWhenStored(token).to(mThread);
             mTray.clearSent();
         }
         mEditText.setText(null);
+    }
+
+    @Nullable
+    private String captureSend(@Nullable View origin) {
+        return mSendMotion == null ? null : mSendMotion.capture(origin);
     }
 
     /**
@@ -812,7 +845,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public void sendPicks() {
-        send();
+        send(findViewById(R.id.send_picks));
         // Back in the conversation, with the field and its Send button where the panel was.
         mEditText.hideKeyboard();
         setAttachmentsShown(false);

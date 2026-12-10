@@ -42,7 +42,9 @@ import org.robolectric.shadows.ShadowRoleManager;
 import org.robolectric.shadows.ShadowSmsManager;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, manifest = Config.NONE)
@@ -159,6 +161,27 @@ public class OutgoingSmsStatusTest {
         assertEquals(Status.FAILED, parse(row(SENT, STATUS_FAILED)).getStatus());
         assertEquals(Status.NONE, parse(row(SENT, STATUS_PENDING)).getStatus());
         assertEquals(Status.COMPLETE, parse(row(SENT, STATUS_COMPLETE)).getStatus());
+    }
+
+    @Test
+    public void trackedSendsReportTheirExactRowsEvenWithIdenticalBodies() {
+        TextManager manager = TextManager.getInstance(context);
+        manager.send("hello").notifyWhenStored("first").usingSubscription(SUBSCRIPTION)
+                .to(new Contact("+16505550123"));
+        manager.send("hello").notifyWhenStored("second").usingSubscription(SUBSCRIPTION)
+                .to(new Contact("+16505550123"));
+        ShadowLooper.idleMainLooper();
+
+        ShadowApplication app = Shadow.extract(RuntimeEnvironment.getApplication());
+        List<Intent> stored = app.getBroadcastIntents().stream()
+                .filter(intent -> TextManager.ACTION_OUTGOING_MESSAGE_STORED.equals(intent.getAction()))
+                .collect(Collectors.toList());
+        assertEquals(2, stored.size());
+        assertEquals(context.getPackageName(), stored.get(0).getPackage());
+        assertEquals("first", stored.get(0).getStringExtra(TextManager.EXTRA_SEND_TOKEN));
+        assertEquals(Uri.parse("content://sms/1"), stored.get(0).getParcelableExtra(TextManager.EXTRA_MESSAGE_URI));
+        assertEquals("second", stored.get(1).getStringExtra(TextManager.EXTRA_SEND_TOKEN));
+        assertEquals(Uri.parse("content://sms/2"), stored.get(1).getParcelableExtra(TextManager.EXTRA_MESSAGE_URI));
     }
 
     private ShadowSmsManager.TextSmsParams send(boolean deliveryReports) {
