@@ -13,6 +13,7 @@ import android.app.Application;
 import android.app.role.RoleManager;
 import android.content.ContentProvider;
 import android.content.ContentValues;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
@@ -37,6 +38,8 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -52,6 +55,7 @@ import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.sms.adapter.ThreadAdapter;
 import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
+import com.xlythe.textmanager.text.Thread;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -70,6 +74,7 @@ import org.robolectric.shadows.ShadowRoleManager;
 import org.robolectric.util.ReflectionHelpers;
 import org.xmlpull.v1.XmlPullParser;
 
+import java.util.ArrayList;
 import java.util.concurrent.TimeUnit;
 
 @RunWith(RobolectricTestRunner.class)
@@ -194,7 +199,7 @@ public class MainActivityTest {
         WindowInsetsControllerCompat bars =
                 WindowCompat.getInsetsController(activity.getWindow(), activity.getWindow().getDecorView());
         Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
-        com.xlythe.textmanager.text.Thread thread = TestThreads.of(42, latest);
+        Thread thread = TestThreads.of(42, latest);
 
         activity.onItemLongClicked(thread);
         assertEquals(Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM, bars.isAppearanceLightStatusBars());
@@ -431,7 +436,7 @@ public class MainActivityTest {
         View band = activity.findViewById(R.id.band);
         View coordinator = activity.findViewById(R.id.coordinator);
         Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
-        com.xlythe.textmanager.text.Thread thread = TestThreads.of(42, latest);
+        Thread thread = TestThreads.of(42, latest);
 
         activity.onItemLongClicked(thread);
         int selectionBar = ContextCompat.getColor(activity, R.color.scheme_surface_container);
@@ -443,6 +448,29 @@ public class MainActivityTest {
         int teal = ContextCompat.getColor(activity, R.color.app_bar);
         assertEquals(teal, colorOf(band));
         assertEquals(teal, colorOf(coordinator));
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(minSdk = 30, shadows = ShadowCachingShortcutManager.class)
+    public void removingAConversationLeavesNoShortcutTheSystemCached() {
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        Thread thread = TestThreads.of(42, latest);
+        // Long-lived, as ShortcutUtils makes a conversation's shortcut.
+        ShortcutManagerCompat.pushDynamicShortcut(activity, new ShortcutInfoCompat.Builder(activity, thread.getId())
+                .setShortLabel("+16505550123")
+                .setIntent(new Intent(Intent.ACTION_VIEW))
+                .setLongLived(true)
+                .build());
+        assertTrue("the conversation has no shortcut to remove", hasShortcut(thread.getId()));
+
+        activity.onItemLongClicked(thread);
+        ShadowLooper.idleMainLooper();
+        removeButton(activity).performClick();
+
+        assertFalse("the system still holds the removed conversation's shortcut", hasShortcut(thread.getId()));
         controller.pause().stop().destroy();
     }
 
@@ -689,6 +717,29 @@ public class MainActivityTest {
         public String getType(Uri uri) {
             return null;
         }
+    }
+
+    /** Whether the system holds a shortcut with this id, as a dynamic shortcut or a cached one. */
+    private boolean hasShortcut(String id) {
+        for (ShortcutInfoCompat shortcut : ShortcutManagerCompat.getShortcuts(context,
+                ShortcutManagerCompat.FLAG_MATCH_DYNAMIC | ShortcutManagerCompat.FLAG_MATCH_CACHED)) {
+            if (id.equals(shortcut.getId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The selection bar's remove button. It shows only its icon, so its title is its content
+     * description.
+     */
+    private static View removeButton(MainActivity activity) {
+        ArrayList<View> found = new ArrayList<>();
+        activity.getWindow().getDecorView().findViewsWithText(found, activity.getString(R.string.action_remove),
+                View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+        assertEquals("the selection bar has no single remove button", 1, found.size());
+        return found.get(0);
     }
 
     private static int topInWindow(View view) {

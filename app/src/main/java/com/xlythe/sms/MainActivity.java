@@ -25,6 +25,7 @@ import androidx.appcompat.widget.Toolbar;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -438,9 +439,15 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             if (item.getItemId() == R.id.menu_remove) {
                 Set<Thread> threads = mAdapter.getSelectedItems();
                 mManager.delete(threads.toArray(new Thread[0]));
+                List<String> shortcutIds = new ArrayList<>();
                 for (Thread thread : threads) {
                     Drafts.remove(MainActivity.this, thread.getId());
+                    shortcutIds.add(thread.getId());
                 }
+                // The shortcuts are long-lived, so the system may hold cached copies of them for
+                // conversation notifications and bubbles. Removing only the dynamic shortcuts would
+                // leave those copies offering conversations that are gone.
+                ShortcutManagerCompat.removeLongLivedShortcuts(MainActivity.this, shortcutIds);
                 mAdapter.clearSelection();
                 mode.finish();
                 return true;
