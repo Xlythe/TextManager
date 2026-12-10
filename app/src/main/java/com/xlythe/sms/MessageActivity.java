@@ -44,9 +44,9 @@ import com.xlythe.sms.fragment.StickerFragment;
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.FoldObserver;
-import com.xlythe.sms.view.MessageActions;
 import com.xlythe.sms.view.MessagingPanes;
 import com.xlythe.sms.view.TabletopConversation;
+import com.xlythe.sms.view.MessageActions;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Attachment;
@@ -196,22 +196,8 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        Configuration configuration = getResources().getConfiguration();
-        View conversation = getLayoutInflater().inflate(isCompact(configuration)
-                ? R.layout.activity_message_compact : R.layout.activity_message, null);
-        if (MessagingPanes.canSplit(configuration.screenWidthDp) && !isInBubble()) {
-            mConversationInbox = new ConversationInbox(this, this::openInDetail);
-            mPanes = new MessagingPanes(this, MessagingPanes.createRail(this, this::showInbox),
-                    mConversationInbox, conversation, conversation);
-            setContentView(mPanes);
-        } else {
-            setContentView(conversation);
-        }
-        TabletopConversation transcript = findViewById(R.id.transcript_and_composer);
-        FoldObserver.observe(this, fold -> {
-            transcript.acceptFold(fold);
-            if (mPanes != null) mPanes.acceptFold(fold);
-        });
+        setContentView(isCompact(getResources().getConfiguration())
+                ? R.layout.activity_message_compact : R.layout.activity_message);
         getSupportFragmentManager().addOnBackStackChangedListener(this::updateComposer);
         updateComposer();
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -234,6 +220,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
         mEditText = findViewById(R.id.edit_text);
         mSendButton = findViewById(R.id.send);
+        setupAdaptiveLayout();
 
         setSendable(false);
         mSendButton.setOnClickListener(v -> send());
@@ -311,10 +298,6 @@ public class MessageActivity extends ThemedMessagingActivity
 
         getSupportActionBar().setTitle(name);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-        if (mPanes != null) {
-            conversation.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) ->
-                    getSupportActionBar().setDisplayHomeAsUpEnabled(!mPanes.isSplit()));
-        }
 
         int statusBarColor = ColorUtils.getDarkColor(this, mThread.getIdAsLong());
         getWindow().setStatusBarColor(statusBarColor);
@@ -423,6 +406,26 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         startActivity(next);
         finish();
+    }
+
+    private void setupAdaptiveLayout() {
+        Configuration configuration = getResources().getConfiguration();
+        if (MessagingPanes.canSplit(configuration.screenWidthDp) && !isInBubble()) {
+            ViewGroup content = findViewById(android.R.id.content);
+            View conversation = content.getChildAt(0);
+            content.removeView(conversation);
+            mConversationInbox = new ConversationInbox(this, this::openInDetail);
+            mPanes = new MessagingPanes(this, MessagingPanes.createRail(this, this::showInbox),
+                    mConversationInbox, conversation, conversation);
+            setContentView(mPanes);
+            conversation.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                    getSupportActionBar().setDisplayHomeAsUpEnabled(!mPanes.isSplit()));
+        }
+        TabletopConversation transcript = findViewById(R.id.transcript_and_composer);
+        FoldObserver.observe(this, fold -> {
+            transcript.acceptFold(fold);
+            if (mPanes != null) mPanes.acceptFold(fold);
+        });
     }
 
     private void showInbox() {
