@@ -56,6 +56,7 @@ import com.xlythe.textmanager.text.util.MessageUtils;
 import com.xlythe.textmanager.text.util.Utils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import androidx.activity.OnBackPressedCallback;
@@ -66,6 +67,7 @@ import androidx.annotation.VisibleForTesting;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
+import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
@@ -675,8 +677,24 @@ public class MessageActivity extends ThemedMessagingActivity
             @Override
             public void onDelete(@NonNull Text message) {
                 mManager.delete(message);
+                removeShortcutIfEmpty(message.getThreadId());
             }
         }) != null;
+    }
+
+    /**
+     * Removes a conversation's shortcut once its last message is deleted, when the provider deletes
+     * the conversation too. The shortcut is long-lived, so the system may hold cached copies of it
+     * for conversation notifications and bubbles, which removing only the dynamic shortcut would
+     * leave behind.
+     */
+    private void removeShortcutIfEmpty(String threadId) {
+        try (Text.TextCursor messages = mManager.getMessageCursor(threadId)) {
+            if (messages.getCount() > 0) {
+                return;
+            }
+        }
+        ShortcutManagerCompat.removeLongLivedShortcuts(this, Collections.singletonList(threadId));
     }
 
     /**

@@ -42,11 +42,14 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
+import com.xlythe.sms.ShadowCachingShortcutManager;
 import com.xlythe.sms.adapter.MessageAdapter;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.ImageAttachment;
@@ -323,6 +326,27 @@ public class MessageActionsTest {
     }
 
     @Test
+    @Config(minSdk = 30, shadows = ShadowCachingShortcutManager.class)
+    public void deletingAConversationsLastMessageRemovesItsShortcut() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        // Long-lived, as ShortcutUtils makes a conversation's shortcut.
+        ShortcutManagerCompat.pushDynamicShortcut(activity, new ShortcutInfoCompat.Builder(activity, MESSAGE.getThreadId())
+                .setShortLabel("+16505550123")
+                .setIntent(new Intent(Intent.ACTION_VIEW))
+                .setLongLived(true)
+                .build());
+        assertTrue("the conversation has no shortcut to remove", hasShortcut(MESSAGE.getThreadId()));
+        activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+
+        // The provider has no other messages, so the conversation is empty once this one goes.
+        ShadowDialog.getLatestDialog().findViewById(R.id.action_delete).performClick();
+        idle();
+
+        assertFalse("the system still holds the emptied conversation's shortcut", hasShortcut(MESSAGE.getThreadId()));
+    }
+
+    @Test
     public void aTapOutsideTheCardClosesIt() {
         MessageActivity activity = open(/* isDefault= */ true);
         activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
@@ -564,6 +588,17 @@ public class MessageActionsTest {
     }
 
     /** What a video's bubble draws off screen: nothing. */
+    /** Whether the system holds a shortcut with this id, as a dynamic shortcut or a cached one. */
+    private boolean hasShortcut(String id) {
+        for (ShortcutInfoCompat shortcut : ShortcutManagerCompat.getShortcuts(context,
+                ShortcutManagerCompat.FLAG_MATCH_DYNAMIC | ShortcutManagerCompat.FLAG_MATCH_CACHED)) {
+            if (id.equals(shortcut.getId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static Bitmap blank() {
         return Bitmap.createBitmap(VIDEO_SIZE, VIDEO_SIZE, Bitmap.Config.ARGB_8888);
     }
