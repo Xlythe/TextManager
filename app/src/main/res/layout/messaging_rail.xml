@@ -1,10 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.navigationrail.NavigationRailView
+<FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/messaging_rail"
     android:layout_width="80dp"
-    android:layout_height="match_parent"
-    android:background="@color/scheme_surface"
-    app:labelVisibilityMode="labeled"
-    app:menuGravity="top" />
+    android:layout_height="match_parent">
+
+    <com.google.android.material.navigationrail.NavigationRailView
+        android:id="@+id/messaging_rail"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/scheme_surface"
+        app:labelVisibilityMode="labeled"
+        app:menuGravity="top" />
+
+    <View
+        android:id="@+id/rail_status_bar"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:background="@color/app_bar" />
+</FrameLayout>

@@ -275,7 +275,7 @@ public class CompactConversationTest {
     }
 
     @Test
-    @Config(minSdk = 30)
+    @Config(minSdk = 30, qualifiers = "w580dp-h360dp-land")
     public void theBarListAndComposerReachPastACutoutWithTheirContentClearOfIt() {
         // From Android 15 the window reaches under the status bar, the gesture handle and the cutout.
         MessageActivity activity = open();

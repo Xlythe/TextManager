@@ -2,6 +2,7 @@ package com.xlythe.sms.view;
 
 import android.content.Context;
 import android.graphics.Rect;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,6 +12,7 @@ import androidx.window.layout.FoldingFeature;
 
 import com.google.android.material.navigationrail.NavigationRailView;
 import com.xlythe.sms.R;
+import com.xlythe.sms.util.SystemBars;
 
 /** Places the inbox and the conversation side by side when the app window can fit both. */
 public final class MessagingPanes extends ViewGroup {
@@ -47,14 +49,15 @@ public final class MessagingPanes extends ViewGroup {
         return widthDp >= MIN_SPLIT_WIDTH_DP;
     }
 
-    public static NavigationRailView createRail(Context context, Runnable showMessages) {
-        NavigationRailView rail = (NavigationRailView) LayoutInflater.from(context)
-                .inflate(R.layout.messaging_rail, null);
+    public static View createRail(Context context, Runnable showMessages) {
+        View root = LayoutInflater.from(context).inflate(R.layout.messaging_rail, null);
+        NavigationRailView rail = root.findViewById(R.id.messaging_rail);
+        SystemBars.fill(root.findViewById(R.id.rail_status_bar), Gravity.TOP);
         rail.getMenu().add(0, R.id.navigation_messages, 0, R.string.navigation_messages)
                 .setIcon(R.drawable.ic_message);
         rail.setSelectedItemId(R.id.navigation_messages);
         rail.setOnItemReselectedListener(item -> showMessages.run());
-        return rail;
+        return root;
     }
 
     public boolean isSplit() {
