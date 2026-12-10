@@ -71,6 +71,8 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     private final ColorDrawable statusBarStrip = new ColorDrawable();
     // Whether the strip is on the window yet
     private boolean stripShown;
+    // Whether the screen has asked to be recreated, so a second ask before it goes is dropped
+    private boolean recreating;
     private final ContentObserver selectionObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
         @Override public void onChange(boolean selfChange) { updateSelectedTheme(); }
     };
@@ -138,7 +140,8 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         updateSelectedTheme();
-        applyMessagingTheme();
+        // A screen on its way out keeps its look rather than show the new theme for a frame.
+        if (!recreating) applyMessagingTheme();
     }
 
     @Override protected void onStop() {
@@ -153,8 +156,20 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         MessagingTheme next = MessagingTheme.selected(this, conversation);
         if (!Objects.equals(next == null ? null : next.id, messagingTheme == null ? null : messagingTheme.id)) {
             messagingTheme = next;
-            if (!isFinishing() && !isDestroyed()) recreate();
+            if (isFinishing() || isDestroyed()) return;
+            // AppCompat hands this screen's mode to the new one, which is inflated in it, so the
+            // mode is set first. AppCompat recreates the screen itself if the mode changes what
+            // shows, and the ask below is then dropped.
+            if (conversation >= 0) getDelegate().setLocalNightMode(nightMode(next));
+            recreate();
         }
+    }
+
+    /** Recreates the screen once, however often it's asked to before it goes. */
+    @Override public void recreate() {
+        if (recreating) return;
+        recreating = true;
+        super.recreate();
     }
 
     protected final void applyMessagingTheme() {

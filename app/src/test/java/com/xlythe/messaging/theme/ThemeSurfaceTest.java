@@ -14,6 +14,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Bundle;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatDelegate;
@@ -22,6 +23,7 @@ import androidx.core.graphics.ColorUtils;
 import com.xlythe.sms.R;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
@@ -202,6 +204,28 @@ public class ThemeSurfaceTest {
       double contrast = ColorUtils.calculateContrast(field, band);
       assertTrue("a dark band's field is lighter", ColorUtils.calculateLuminance(field) > ColorUtils.calculateLuminance(band));
       assertTrue(contrast >= 1.29 && contrast < 1.45);
+    }
+  }
+
+  @Test
+  public void aScreenAskedTwiceToRecreateIsRecreatedOnce() {
+    CountingScreen.created = 0;
+    CountingScreen screen = Robolectric.buildActivity(CountingScreen.class).setup().get();
+
+    screen.recreate();
+    screen.recreate();
+
+    assertEquals("the first screen and one recreation", 2, CountingScreen.created);
+  }
+
+  /** A themed screen with nothing on it, which counts how many times one is created. */
+  public static class CountingScreen extends ThemedMessagingActivity {
+    // How many have been created since the test reset the count
+    static int created;
+
+    @Override protected void onCreate(Bundle state) {
+      super.onCreate(state);
+      created++;
     }
   }
 }
