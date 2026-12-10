@@ -167,6 +167,13 @@ public class MessagingThemeTest {
             context.getResources().getDisplayMetrics().heightPixels);
     assertTrue("decoded smaller", wallpaper.getWidth() < 2400);
     assertTrue("still covers the screen", wallpaper.getWidth() >= screen);
+    assertTrue("no more than twice the screen", wallpaper.getWidth() < 2 * screen);
+
+    // A picture larger than its byte budget is sampled down until it fits.
+    Bitmap capped = MessagingTheme.decode(
+            context, "messaging-themes/capoo/wallpaper.png", 2400, 2400, 1_000_000);
+    assertNotNull(capped);
+    assertTrue("within the byte budget", capped.getByteCount() <= 1_000_000);
   }
 
   @Test
