@@ -209,6 +209,11 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 34) {
+            // Android's custom cross-activity preview scales the closing conversation to 90%.
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE,
+                    R.anim.inbox_back_enter, R.anim.conversation_back_exit);
+        }
         setContentView(isCompact(getResources().getConfiguration())
                 ? R.layout.activity_message_compact : R.layout.activity_message);
         mToolbar = findViewById(R.id.toolbar);
