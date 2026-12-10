@@ -2,6 +2,7 @@ package com.xlythe.messaging.theme;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -17,11 +18,16 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.MainThread;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.xlythe.sms.R;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,10 +37,21 @@ import java.util.function.IntConsumer;
 public final class MessagingThemePicker {
     private MessagingThemePicker() {}
 
+    /** Shows the picker once the installed themes are read, if the screen is still there by then. */
+    @MainThread
     public static void show(ThemedMessagingActivity activity, long thread,
             @Nullable int[] colors, @Nullable String[] colorNames, int selectedColor,
             @Nullable IntConsumer selectColor) {
-        List<MessagingTheme> themes = MessagingTheme.installed(activity);
+        MessagingTheme.loadInstalled(activity, themes -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            show(activity, themes, thread, colors, colorNames, selectedColor, selectColor);
+        });
+    }
+
+    @MainThread
+    private static void show(ThemedMessagingActivity activity, List<MessagingTheme> themes, long thread,
+            @Nullable int[] colors, @Nullable String[] colorNames, int selectedColor,
+            @Nullable IntConsumer selectColor) {
         String choice = MessagingTheme.conversationChoice(activity, thread);
         String selected = choice == null ? "" : choice;
         MessagingTheme active = activity.messagingTheme();
@@ -53,13 +70,15 @@ public final class MessagingThemePicker {
         LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 4));
         handleParams.gravity = Gravity.CENTER_HORIZONTAL;
         content.addView(handle, handleParams);
-        TextView title = label(activity, "Conversation appearance", 24, text, true);
+        TextView title = label(activity, activity.getString(R.string.messaging_theme_picker_title), 24, text, true);
         title.setPadding(0, dp(activity, 16), 0, dp(activity, 4));
         content.addView(title);
-        content.addView(label(activity, "Changes apply to this conversation.", 14, secondary, false));
+        content.addView(label(activity, activity.getString(R.string.messaging_theme_picker_subtitle), 14, secondary, false));
 
         if (!themes.isEmpty()) {
-            TextView inherit = label(activity, selected.isEmpty() ? "✓   Use app theme" : "Use app theme", 16, text, true);
+            String useAppTheme = activity.getString(R.string.messaging_theme_use_app_theme);
+            TextView inherit = label(activity, selected.isEmpty()
+                    ? activity.getString(R.string.messaging_theme_chosen, useAppTheme) : useAppTheme, 16, text, true);
             inherit.setGravity(Gravity.CENTER_VERTICAL);
             inherit.setMinHeight(dp(activity, 52));
             inherit.setBackgroundResource(selectable(activity));
@@ -68,7 +87,7 @@ public final class MessagingThemePicker {
         }
 
         if (colors != null && colorNames != null && selectColor != null) {
-            heading(content, "Conversation color", secondary);
+            heading(content, R.string.messaging_theme_colors_heading, secondary);
             HorizontalScrollView horizontal = new HorizontalScrollView(activity);
             horizontal.setHorizontalScrollBarEnabled(false);
             LinearLayout row = new LinearLayout(activity);
@@ -79,7 +98,9 @@ public final class MessagingThemePicker {
                 tile.setOrientation(LinearLayout.VERTICAL);
                 tile.setPadding(0, dp(activity, 6), 0, dp(activity, 5));
                 tile.setBackgroundResource(selectable(activity));
-                TextView swatch = label(activity, i == selectedColor ? "✓" : "", 22, Color.WHITE, true);
+                TextView swatch = label(activity,
+                        i == selectedColor ? activity.getString(R.string.messaging_theme_selected_mark) : "",
+                        22, Color.WHITE, true);
                 swatch.setGravity(Gravity.CENTER);
                 swatch.setBackground(shape(activity, colors[i], 32));
                 tile.addView(swatch, new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)));
@@ -100,11 +121,11 @@ public final class MessagingThemePicker {
         List<MessagingTheme> results = new ArrayList<>(themes);
         EditText search = new EditText(activity);
         if (!themes.isEmpty()) {
-            heading(content, "LINE themes", secondary);
+            heading(content, R.string.messaging_theme_themes_heading, secondary);
             search.setSingleLine(true);
             search.setTextColor(text);
             search.setHintTextColor(secondary);
-            search.setHint("Find a theme");
+            search.setHint(R.string.messaging_theme_search_hint);
             content.addView(search);
         }
         content.setFocusableInTouchMode(true);
@@ -150,17 +171,24 @@ public final class MessagingThemePicker {
         sheet.setContentView(list);
         sheet.setOnShowListener(dialog -> {
             sheet.getBehavior().setSkipCollapsed(true);
-            sheet.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+            sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
         });
         sheet.show();
     }
 
     private static final class ThemeRow extends RecyclerView.ViewHolder {
+        // The theme's cover
         private final ImageView cover;
+        // The theme's name
         private final TextView title;
+        // Who made the theme
         private final TextView artist;
+        // A check on the conversation's theme, or a dot of the theme's accent on the others
         private final TextView mark;
+        // The colour of the picker's text, which the check takes
         private final int text;
+        // The theme the row shows, so a cover that's read after the row moved on to another is dropped
+        @Nullable private MessagingTheme bound;
 
         ThemeRow(Context context, int text, int secondary) {
             super(new LinearLayout(context));
@@ -186,28 +214,44 @@ public final class MessagingThemePicker {
             row.addView(mark);
         }
 
+        @MainThread
         void bind(MessagingTheme theme, boolean selected, Runnable action) {
             Context context = itemView.getContext();
-            cover.setImageDrawable(theme.cover(context));
+            bound = theme;
+            // A cover read before shows at once; any other is read off the main thread.
+            Bitmap known = theme.cachedCover();
+            cover.setImageBitmap(known);
+            if (known == null) {
+                theme.loadCover(context, dp(context, 43), dp(context, 56), bitmap -> {
+                    if (bound == theme && bitmap != null) cover.setImageBitmap(bitmap);
+                });
+            }
             cover.setBackground(shape(context, theme.color("chatBackground"), 9));
             title.setText(theme.title);
             artist.setText(theme.artist);
-            mark.setText(selected ? "✓" : "●");
+            mark.setText(selected ? R.string.messaging_theme_selected_mark : R.string.messaging_theme_unselected_mark);
             mark.setTextColor(selected ? text : theme.color("accent"));
             itemView.setSelected(selected);
             itemView.setOnClickListener(v -> action.run());
         }
     }
 
+    /**
+     * Records the conversation's choice and recreates the screen once its theme is loaded, so the
+     * new screen shows the theme from its first frame.
+     */
+    @MainThread
     private static void select(ThemedMessagingActivity activity, BottomSheetDialog sheet, long thread, String id) {
         MessagingTheme.chooseConversation(activity, thread, id);
         sheet.dismiss();
-        activity.recreate();
+        MessagingTheme.load(activity, thread, theme -> {
+            if (!activity.isFinishing() && !activity.isDestroyed()) activity.recreate();
+        });
     }
 
-    private static void heading(LinearLayout parent, String title, int color) {
+    private static void heading(LinearLayout parent, @StringRes int title, int color) {
         Context context = parent.getContext();
-        TextView label = label(context, title, 13, color, true);
+        TextView label = label(context, context.getString(title), 13, color, true);
         label.setPadding(0, dp(context, 16), 0, dp(context, 6));
         parent.addView(label);
     }
@@ -225,7 +269,7 @@ public final class MessagingThemePicker {
         TypedValue value = new TypedValue();
         if (!context.getTheme().resolveAttribute(id, value, true)) return Color.GRAY;
         if (value.resourceId == 0) return value.data;
-        ColorStateList colors = androidx.core.content.ContextCompat.getColorStateList(context, value.resourceId);
+        ColorStateList colors = ContextCompat.getColorStateList(context, value.resourceId);
         return colors == null ? Color.GRAY : colors.getDefaultColor();
     }
 

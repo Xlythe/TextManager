@@ -31,6 +31,13 @@ public class ColorUtils {
                 .putInt(Long.toString(threadId), index).apply();
     }
 
+    /** Forgets a conversation's colour, so it goes back to the one its thread id gives it. */
+    @AnyThread
+    public static void clearPreset(Context context, long threadId) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .remove(Long.toString(threadId)).apply();
+    }
+
     public static int getColor(Context context, long threadId) {
         return getColor(preset(context, threadId));
     }
