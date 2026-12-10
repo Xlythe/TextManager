@@ -102,10 +102,6 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     /** Package-scoped broadcast when an outgoing MMS cannot be prepared for its carrier. */
     public static final String ACTION_MMS_PREPARATION_FAILED = "com.xlythe.textmanager.MMS_PREPARATION_FAILED";
-    /** Package-scoped notice that a tracked send has a row in the system message provider. */
-    public static final String ACTION_OUTGOING_MESSAGE_STORED = "com.xlythe.textmanager.OUTGOING_MESSAGE_STORED";
-    public static final String EXTRA_SEND_TOKEN = "com.xlythe.textmanager.SEND_TOKEN";
-    public static final String EXTRA_MESSAGE_URI = "com.xlythe.textmanager.MESSAGE_URI";
 
     private volatile MmsVideoEncoder videoEncoder;
 
@@ -126,6 +122,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     private final Context mContext;
     private final MessageObserverRegistry mObservers = new MessageObserverRegistry();
+    private final Handler mObserverHandler = new Handler(Looper.getMainLooper());
 
     /** The user's own contact as last looked up, or null until it is looked up again. */
     @Nullable
@@ -188,7 +185,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     public synchronized void registerObserver(MessageObserver observer) {
         if (!observingConversations && TelephonyPermissions.has(mContext, Manifest.permission.READ_SMS)) {
             mContext.getContentResolver().registerContentObserver(Telephony.MmsSms.CONTENT_CONVERSATIONS_URI,
-                    true, new TextObserver(new Handler(Looper.getMainLooper())));
+                    true, new TextObserver(mObserverHandler));
             observingConversations = true;
         }
         mObservers.register(observer);
@@ -196,6 +193,10 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     public void unregisterObserver(MessageObserver observer) {
         mObservers.unregister(observer);
+    }
+
+    void onOutgoingMessageStored(String token, Uri row) {
+        mObserverHandler.post(() -> mObservers.notifyOutgoingMessageStored(token, row));
     }
 
     private class TextObserver extends ContentObserver {
@@ -268,7 +269,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                     mSubject, mMmsDeliveryReport, mMmsReadReport, sendToken);
         }
 
-        /** Echoes this token with the stored row URI if the send writes a row. */
+        /** Tells registered observers which provider row, if any, this send writes. */
         public Builder notifyWhenStored(@Nullable String token) {
             sendToken = token;
             return this;

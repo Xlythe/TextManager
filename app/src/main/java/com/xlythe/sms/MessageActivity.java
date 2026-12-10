@@ -4,12 +4,10 @@ import com.xlythe.textmanager.text.VoiceAttachment;
 import android.net.Uri;
 import java.io.File;
 import com.xlythe.sms.voice.VoiceNoteComposer;
-import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.PorterDuff;
@@ -45,6 +43,7 @@ import com.xlythe.sms.fragment.StickerFragment;
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.MessageActions;
+import com.xlythe.sms.view.PickerImeHandoff;
 import com.xlythe.sms.view.SentBubbleMotion;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
@@ -70,7 +69,6 @@ import androidx.annotation.VisibleForTesting;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
-import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
@@ -145,16 +143,13 @@ public class MessageActivity extends ThemedMessagingActivity
     private RecyclerView mRecyclerView;
     private MessageAdapter mAdapter;
     @Nullable private SentBubbleMotion mSendMotion;
-    private final BroadcastReceiver mStoredMessage = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            if (mSendMotion != null) {
-                mSendMotion.onStored(intent.getStringExtra(TextManager.EXTRA_SEND_TOKEN),
-                        intent.getParcelableExtra(TextManager.EXTRA_MESSAGE_URI));
-            }
-        }
-    };
+    @Nullable private PickerImeHandoff mPickerHandoff;
     private final MessageObserver mMessageObserver = new MessageObserver() {
+        @Override
+        public void notifyOutgoingMessageStored(String token, Uri row) {
+            if (mSendMotion != null) mSendMotion.onStored(token, row);
+        }
+
         @Override
         public void notifyDataChanged() {
             boolean scroll = isScrolledToBottom(mRecyclerView);
@@ -330,6 +325,8 @@ public class MessageActivity extends ThemedMessagingActivity
         mRecyclerView = (RecyclerView) findViewById(R.id.list);
         mRecyclerView.setHasFixedSize(false);
         mSendMotion = new SentBubbleMotion(findViewById(android.R.id.content), mRecyclerView);
+        mPickerHandoff = new PickerImeHandoff(findViewById(R.id.keyboard_panel),
+                findViewById(R.id.container), mEditText);
 
         final LinearLayoutManager layoutManager = new LinearLayoutManager(this);
         layoutManager.setStackFromEnd(true);
@@ -410,16 +407,11 @@ public class MessageActivity extends ThemedMessagingActivity
         clearAttachmentSelection();
         mEditText.setEnabled(mManager.isDefaultSmsPackage());
         mAttachButton.setEnabled(mManager.isDefaultSmsPackage());
-        if (mSendMotion != null) {
-            ContextCompat.registerReceiver(this, mStoredMessage,
-                    new IntentFilter(TextManager.ACTION_OUTGOING_MESSAGE_STORED), ContextCompat.RECEIVER_NOT_EXPORTED);
-        }
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        if (mSendMotion != null) unregisterReceiver(mStoredMessage);
         // A rotation or a fold recreates the conversation, and the field reopens the keyboard or the
         // panel in the new one.
         if (!isChangingConfigurations()) {
@@ -496,12 +488,21 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         boolean panelOpen = mEditText.getFragmentVisibility();
         if (shown) {
+            if (mPickerHandoff != null) mPickerHandoff.finish();
             mEditText.hideKeyboard();
+        } else if (panelOpen && mPickerHandoff != null) {
+            mPickerHandoff.begin();
         }
-        showAttachments(shown, /* animate= */ true);
+        // While returning from a picker, keep the panel in place until the IME takes over.
+        // A separate row transition can hide the editor before it gets keyboard focus.
+        showAttachments(shown, /* animate= */ !panelOpen);
         if (!shown && panelOpen) {
-            mEditText.requestFocus();
-            mEditText.showKeyboard();
+            if (mEditText.hasFocus()) {
+                mEditText.showKeyboard();
+            } else {
+                // Swap asks the IME to open when the editor gains focus.
+                mEditText.requestFocus();
+            }
         }
     }
 
@@ -613,7 +614,6 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     protected void onDestroy() {
-        if (mSendMotion != null) mSendMotion.destroy();
         getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(mCompactChromeUpdater);
         // Photos left waiting when the conversation closes aren't kept; a rotation keeps them.
         if (mTray != null && isFinishing()) {
@@ -623,6 +623,8 @@ public class MessageActivity extends ThemedMessagingActivity
             mAdapter.destroy();
             mManager.unregisterObserver(mMessageObserver);
         }
+        if (mSendMotion != null) mSendMotion.destroy();
+        if (mPickerHandoff != null) mPickerHandoff.destroy();
         super.onDestroy();
     }
 
@@ -774,6 +776,7 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onPause() {
         if (mSendMotion != null) mSendMotion.clear();
+        if (mPickerHandoff != null) mPickerHandoff.finish();
         sActiveThread = null;
         super.onPause();
     }

@@ -53,6 +53,7 @@ public class SendService extends Worker {
     private static final String ACTION_SMS_DELIVERED = "com.xlythe.textmanager.text.SMS_DELIVERED";
     private static final String ACTION_MMS_SENT = "com.xlythe.textmanager.text.MMS_SENT";
     private static final String EXTRA_TEXT = "text";
+    private static final String EXTRA_SEND_TOKEN = "send_token";
     private static final String EXTRA_SMS_MESSAGE_ID = "sms_message_id";
     private static final String EXTRA_SMS_PART_INDEX = "sms_part_index";
     private static final String EXTRA_SMS_PART_COUNT = "sms_part_count";
@@ -77,7 +78,7 @@ public class SendService extends Worker {
                 .putBoolean("mms_read_report", mmsReadReport)
                 .putBoolean(SEPARATE_PARTS, separateParts)
                 .putBoolean(DELIVERY_REPORTS, deliveryReports)
-                .putString(TextManager.EXTRA_SEND_TOKEN, sendToken);
+                .putString(EXTRA_SEND_TOKEN, sendToken);
         enqueue(context, options, text.toBytes(), subject);
     }
 
@@ -326,16 +327,9 @@ public class SendService extends Worker {
     }
 
     private void notifyStored(Uri row) {
-        String token = getInputData().getString(TextManager.EXTRA_SEND_TOKEN);
-        if (token == null) return;
-        Context context = getApplicationContext();
-        try {
-            context.sendBroadcast(new Intent(TextManager.ACTION_OUTGOING_MESSAGE_STORED)
-                    .setPackage(context.getPackageName())
-                    .putExtra(TextManager.EXTRA_SEND_TOKEN, token)
-                    .putExtra(TextManager.EXTRA_MESSAGE_URI, row));
-        } catch (RuntimeException failure) {
-            Log.w(TAG, "Could not notify the composer about the stored message", failure);
+        String token = getInputData().getString(EXTRA_SEND_TOKEN);
+        if (token != null) {
+            TextManager.getInstance(getApplicationContext()).onOutgoingMessageStored(token, row);
         }
     }
 

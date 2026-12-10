@@ -24,6 +24,7 @@ import androidx.work.Configuration;
 import androidx.work.testing.SynchronousExecutor;
 import androidx.work.testing.WorkManagerTestInitHelper;
 
+import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.util.Utils;
 
 import org.junit.Before;
@@ -42,9 +43,7 @@ import org.robolectric.shadows.ShadowRoleManager;
 import org.robolectric.shadows.ShadowSmsManager;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, manifest = Config.NONE)
@@ -166,22 +165,24 @@ public class OutgoingSmsStatusTest {
     @Test
     public void trackedSendsReportTheirExactRowsEvenWithIdenticalBodies() {
         TextManager manager = TextManager.getInstance(context);
+        Map<String, Uri> stored = new HashMap<>();
+        manager.registerObserver(new MessageObserver() {
+            @Override public void notifyDataChanged() {}
+
+            @Override
+            public void notifyOutgoingMessageStored(String token, Uri row) {
+                stored.put(token, row);
+            }
+        });
         manager.send("hello").notifyWhenStored("first").usingSubscription(SUBSCRIPTION)
                 .to(new Contact("+16505550123"));
         manager.send("hello").notifyWhenStored("second").usingSubscription(SUBSCRIPTION)
                 .to(new Contact("+16505550123"));
         ShadowLooper.idleMainLooper();
 
-        ShadowApplication app = Shadow.extract(RuntimeEnvironment.getApplication());
-        List<Intent> stored = app.getBroadcastIntents().stream()
-                .filter(intent -> TextManager.ACTION_OUTGOING_MESSAGE_STORED.equals(intent.getAction()))
-                .collect(Collectors.toList());
         assertEquals(2, stored.size());
-        assertEquals(context.getPackageName(), stored.get(0).getPackage());
-        assertEquals("first", stored.get(0).getStringExtra(TextManager.EXTRA_SEND_TOKEN));
-        assertEquals(Uri.parse("content://sms/1"), stored.get(0).getParcelableExtra(TextManager.EXTRA_MESSAGE_URI));
-        assertEquals("second", stored.get(1).getStringExtra(TextManager.EXTRA_SEND_TOKEN));
-        assertEquals(Uri.parse("content://sms/2"), stored.get(1).getParcelableExtra(TextManager.EXTRA_MESSAGE_URI));
+        assertEquals(Uri.parse("content://sms/1"), stored.get("first"));
+        assertEquals(Uri.parse("content://sms/2"), stored.get("second"));
     }
 
     private ShadowSmsManager.TextSmsParams send(boolean deliveryReports) {
