@@ -30,6 +30,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.graphics.drawable.BitmapDrawable;
 import android.view.LayoutInflater;
 import android.view.SurfaceView;
@@ -300,6 +301,9 @@ public class MessageActionsTest {
         assertFalse(card.isShowing());
         ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
         assertEquals("see you at noon", clipboard.getPrimaryClip().getItemAt(0).getText().toString());
+        View list = activity.findViewById(R.id.list);
+        int effect = Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY;
+        assertEquals(effect, shadowOf(list).lastHapticFeedbackPerformed());
         assertNull("No toast", ShadowToast.getLatestToast());
         TextView snackbar = activity.getWindow().getDecorView()
                 .findViewById(com.google.android.material.R.id.snackbar_text);
@@ -469,6 +473,7 @@ public class MessageActionsTest {
         row.performLongClick();
 
         assertFalse(row.isPressed());
+        assertEquals(HapticFeedbackConstants.LONG_PRESS, shadowOf(row).lastHapticFeedbackPerformed());
     }
 
     @Test

@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
 
+import com.xlythe.sms.util.InteractionHaptics;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.ContactEditText;
 import com.xlythe.textmanager.text.Contact;
@@ -157,6 +158,7 @@ public class ComposeActivity extends ThemedMessagingActivity {
         if (id == R.id.action_send) {
             if (!TextUtils.isEmpty(mMessage.getText().toString()) && !TextUtils.isEmpty(mContacts.getText().toString())) {
                 mManager.send(mMessage.getText().toString()).to(mContacts.getContacts());
+                InteractionHaptics.confirm(findViewById(R.id.toolbar));
                 finish();
             }
             return true;

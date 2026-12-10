@@ -20,6 +20,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import com.xlythe.sms.R;
+import com.xlythe.sms.util.InteractionHaptics;
 import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
@@ -288,5 +289,6 @@ public class CameraFragment extends com.xlythe.fragment.camera.CameraFragment
         } else {
             mManager.send(new ImageAttachment(uri)).to(mText);
         }
+        mMainHandler.post(() -> InteractionHaptics.confirm(mShutter));
     }
 }

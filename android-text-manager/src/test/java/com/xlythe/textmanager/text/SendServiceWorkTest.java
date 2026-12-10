@@ -25,6 +25,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowApplication;
+import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowSmsManager;
 
 import com.xlythe.textmanager.text.pdu.SendReq;
@@ -40,6 +41,7 @@ import static org.junit.Assert.assertNull;
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, manifest = Config.NONE)
@@ -136,10 +138,14 @@ public class SendServiceWorkTest {
 
     @Test
     public void missingRecipientFailsTheWorker() throws Exception {
+        AtomicInteger failures = new AtomicInteger();
+        TextManager.getInstance(context).setSendFailureListener(failures::incrementAndGet);
         SendService.schedule(context, new Text.Builder().message("no recipient").build());
         List<WorkInfo> work = WorkManager.getInstance(context).getWorkInfosByTag(SendService.WORK_TAG)
                 .get(5, TimeUnit.SECONDS);
         assertEquals(WorkInfo.State.FAILED, work.get(0).getState());
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, failures.get());
     }
 
     @Test

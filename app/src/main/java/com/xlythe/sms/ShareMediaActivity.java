@@ -11,6 +11,7 @@ import android.widget.ImageView;
 import com.bumptech.glide.Glide;
 import com.xlythe.sms.adapter.ContactIconAdapter;
 import com.xlythe.sms.adapter.ShareMediaAdapter;
+import com.xlythe.sms.util.InteractionHaptics;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Contact;
@@ -116,6 +117,9 @@ public class ShareMediaActivity extends ThemedMessagingActivity {
                 } else {
                     mManager.send(message).to(contacts);
                 }
+            }
+            if (mAdapter.getSelectedItemCount() > 0) {
+                InteractionHaptics.confirm(v);
             }
             if (mAdapter.getSelectedItemCount() == 1) {
                 // TODO: go to the thread instead

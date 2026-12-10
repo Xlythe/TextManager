@@ -41,6 +41,7 @@ import com.xlythe.sms.fragment.CameraFragment;
 import com.xlythe.sms.fragment.GalleryFragment;
 import com.xlythe.sms.fragment.StickerFragment;
 import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.sms.util.InteractionHaptics;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.MessageActions;
 import com.xlythe.swap.SwapEditText;
@@ -261,7 +262,10 @@ public class MessageActivity extends ThemedMessagingActivity
 
         // Keyboard stickers and GIFs go out at once; pasted or dropped images wait in the composer.
         ViewCompat.setOnReceiveContentListener(mEditText, ComposerImages.MIME_TYPES, new ComposerImages(this,
-                image -> mManager.send(photo(image)).to(mThread), mTray::add));
+                image -> {
+                    mManager.send(photo(image)).to(mThread);
+                    InteractionHaptics.confirm(mEditText);
+                }, mTray::add));
 
         mManager = TextManager.getInstance(getBaseContext());
         mThread = getIntent().getParcelableExtra(EXTRA_THREAD);
@@ -611,6 +615,7 @@ public class MessageActivity extends ThemedMessagingActivity
                 mManager.downloadAttachment(text);
             } else {
                 mManager.send(text);
+                InteractionHaptics.confirm(mRecyclerView);
             }
         }
     }
@@ -622,6 +627,7 @@ public class MessageActivity extends ThemedMessagingActivity
                 mManager.downloadAttachment(text);
             } else {
                 mManager.send(text);
+                InteractionHaptics.confirm(mRecyclerView);
             }
         } else if (text.getAttachment() != null
                 && (text.getAttachment().getType() == Attachment.Type.IMAGE
@@ -663,6 +669,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public boolean onItemLongClicked(Text text, View... lifted) {
+        // The row's handled long-click already plays Android's LONG_PRESS effect.
         return MessageActions.show(this, lifted, text, mManager.isDefaultSmsPackage(), new MessageActions.Listener() {
             @Override
             public void onCopy(@NonNull Text message) {
@@ -704,6 +711,7 @@ public class MessageActivity extends ThemedMessagingActivity
     private void copy(Text text) {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text.getBody()));
+        InteractionHaptics.confirm(mRecyclerView);
         if (Build.VERSION.SDK_INT < 33) {
             Snackbar.make(mRecyclerView, R.string.message_text_copied, Snackbar.LENGTH_SHORT)
                     .setAnchorView(R.id.text_composer)
@@ -777,6 +785,7 @@ public class MessageActivity extends ThemedMessagingActivity
             builder.to(mThread);
             mTray.clearSent();
         }
+        InteractionHaptics.confirm(mRecyclerView);
         mEditText.setText(null);
     }
 

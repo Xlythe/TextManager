@@ -86,6 +86,15 @@ public class SendService extends Worker {
     }
 
     private static void enqueue(Context context, Data.Builder options, byte[] bytes, String subject) {
+        try {
+            enqueueWork(context, options, bytes, subject);
+        } catch (RuntimeException failure) {
+            notifySendFailed(context);
+            throw failure;
+        }
+    }
+
+    private static void enqueueWork(Context context, Data.Builder options, byte[] bytes, String subject) {
         Context app = context.getApplicationContext();
         WorkManager manager = WorkManager.getInstance(app);
         QueuedSend.prune(app, manager);
@@ -127,6 +136,20 @@ public class SendService extends Worker {
     @WorkerThread
     @Override
     public Result doWork() {
+        Result result;
+        try {
+            result = sendQueuedMessage();
+        } catch (RuntimeException failure) {
+            notifySendFailed(getApplicationContext());
+            throw failure;
+        }
+        if (result instanceof Result.Failure) {
+            notifySendFailed(getApplicationContext());
+        }
+        return result;
+    }
+
+    private Result sendQueuedMessage() {
         if (!getInputData().getBoolean("file_payload", false)) {
             return send(getInputData().getByteArray(EXTRA_TEXT), getInputData().getString("mms_subject"));
         }
@@ -139,6 +162,10 @@ public class SendService extends Worker {
         } finally {
             QueuedSend.delete(getApplicationContext(), getId());
         }
+    }
+
+    private static void notifySendFailed(Context context) {
+        TextManager.getInstance(context).notifySendFailed();
     }
 
     @SuppressLint("MissingPermission")
@@ -482,17 +509,17 @@ public class SendService extends Worker {
         }
 
         boolean deliveryReports = intent.getBooleanExtra(DELIVERY_REPORTS, true);
-        final SmsStatusTracker.Status status;
+        final SmsStatusTracker.Update update;
         try {
-            status =
+            update =
                     new SmsStatusTracker(new SharedPreferencesSmsStatusStore(context))
-                            .record(messageId, phase, partIndex, partCount, successful, deliveryReports);
+                            .recordUpdate(messageId, phase, partIndex, partCount, successful, deliveryReports);
         } catch (RuntimeException e) {
             Log.e(TAG, "Invalid SMS callback metadata", e);
             return;
         }
         ContentValues values = new ContentValues();
-        switch (status) {
+        switch (update.status) {
             case AWAITING_DELIVERY:
                 // Delivery callbacks cannot finish sending, so only the last sent part moves the row.
                 if (phase != SmsStatusTracker.Phase.SENT) return;
@@ -517,6 +544,9 @@ public class SendService extends Worker {
             context.getApplicationContext().getContentResolver().update(uri, values, null, null);
         } catch (RuntimeException e) {
             Log.e(TAG, "Failed to persist SMS callback status for " + uri, e);
+        }
+        if (update.newlyFailed) {
+            notifySendFailed(context);
         }
     }
 
@@ -588,6 +618,9 @@ public class SendService extends Worker {
                 }
             }
             finishMms(applicationContext, messageUri, sent, id);
+            if (!sent) {
+                notifySendFailed(applicationContext);
+            }
         }
     }
 
