@@ -9,18 +9,18 @@ import android.graphics.Rect;
 import android.view.View;
 import android.widget.LinearLayout;
 
-import androidx.test.core.app.ApplicationProvider;
 import androidx.window.layout.FoldingFeature;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(qualifiers = "mdpi")
+@Config(sdk = {29, 37}, qualifiers = "mdpi")
 public class MessagingPanesTest {
-    private final Context context = ApplicationProvider.getApplicationContext();
+    private final Context context = RuntimeEnvironment.getApplication();
     private final View rail = new View(context);
     private final View inbox = new View(context);
     private final View conversation = new View(context);
