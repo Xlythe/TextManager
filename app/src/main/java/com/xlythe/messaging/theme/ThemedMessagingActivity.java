@@ -22,6 +22,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -73,6 +74,19 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     private boolean stripShown;
     // Whether the screen has asked to be recreated, so a second ask before it goes is dropped
     private boolean recreating;
+    // Whether the theme has set the system bars' icons. A recreated screen keeps the window, so
+    // they go back to the app's when this screen goes
+    private boolean barsSet;
+    // Whether the app had dark status bar icons before the theme set them
+    private boolean appLightStatusBars;
+    // Whether the app had dark navigation bar icons before the theme set them
+    private boolean appLightNavigationBars;
+    // Puts the theme's colours back on the text, and refits the strip, after each layout
+    private final ViewTreeObserver.OnGlobalLayoutListener recolorAfterLayout = () -> {
+        ViewGroup current = findViewById(android.R.id.content);
+        if (messagingTheme != null && current != null) recolorText(current);
+        if (messagingTheme != null) fitStatusBarStrip();
+    };
     private final ContentObserver selectionObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
         @Override public void onChange(boolean selfChange) { updateSelectedTheme(); }
     };
@@ -165,6 +179,20 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         }
     }
 
+    @Override protected void onDestroy() {
+        // A recreated screen keeps the window, so what the theme put on it goes with this screen.
+        View decor = getWindow().getDecorView();
+        if (stripShown) decor.getOverlay().remove(statusBarStrip);
+        ViewTreeObserver observer = decor.getViewTreeObserver();
+        if (recoloringText && observer.isAlive()) observer.removeOnGlobalLayoutListener(recolorAfterLayout);
+        if (barsSet) {
+            WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), decor);
+            bars.setAppearanceLightStatusBars(appLightStatusBars);
+            bars.setAppearanceLightNavigationBars(appLightNavigationBars);
+        }
+        super.onDestroy();
+    }
+
     /** Recreates the screen once, however often it's asked to before it goes. */
     @Override public void recreate() {
         if (recreating) return;
@@ -181,6 +209,11 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         markSurface(root, theme, "background");
         int statusBar = theme.color("statusBar");
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), root);
+        if (!barsSet) {
+            barsSet = true;
+            appLightStatusBars = bars.isAppearanceLightStatusBars();
+            appLightNavigationBars = bars.isAppearanceLightNavigationBars();
+        }
         bars.setAppearanceLightStatusBars(darkReadsBetterOn(statusBar));
         bars.setAppearanceLightNavigationBars(ColorUtils.calculateLuminance(theme.color("surface")) > .44);
         getWindow().setStatusBarColor(statusBar);
@@ -194,11 +227,7 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         decorate(root, theme);
         if (!recoloringText) {
             recoloringText = true;
-            getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-                ViewGroup current = findViewById(android.R.id.content);
-                if (messagingTheme != null && current != null) recolorText(current);
-                if (messagingTheme != null) fitStatusBarStrip();
-            });
+            getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(recolorAfterLayout);
         }
     }
 
