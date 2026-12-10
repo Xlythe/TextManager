@@ -27,6 +27,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowLooper;
 
 /** Text under a conversation theme reads on the surface behind it. */
 @RunWith(RobolectricTestRunner.class)
@@ -214,6 +215,7 @@ public class ThemeSurfaceTest {
 
     screen.recreate();
     screen.recreate();
+    ShadowLooper.idleMainLooper();
 
     assertEquals("the first screen and one recreation", 2, CountingScreen.created);
   }
