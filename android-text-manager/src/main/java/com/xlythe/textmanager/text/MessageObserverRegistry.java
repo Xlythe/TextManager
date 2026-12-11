@@ -1,5 +1,7 @@
 package com.xlythe.textmanager.text;
 
+import android.net.Uri;
+
 import com.xlythe.textmanager.MessageObserver;
 
 import java.util.Objects;
@@ -20,6 +22,12 @@ final class MessageObserverRegistry {
     void notifyDataChanged() {
         for (MessageObserver observer : observers) {
             observer.notifyDataChanged();
+        }
+    }
+
+    void notifyOutgoingMessageStored(String token, Uri row) {
+        for (MessageObserver observer : observers) {
+            observer.notifyOutgoingMessageStored(token, row);
         }
     }
 }

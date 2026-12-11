@@ -18,6 +18,7 @@ import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 
 import com.xlythe.sms.R;
+import com.xlythe.sms.util.InteractionHaptics;
 import java.io.File;
 import java.io.IOException;
 
@@ -184,14 +185,17 @@ public final class VoiceNoteComposer extends Fragment {
         File note = new File(directory, draft.getName());
         if ((!directory.isDirectory() && !directory.mkdirs()) || !draft.renameTo(note)) {
             status.setText(R.string.voice_send_error);
+            InteractionHaptics.reject(sendButton);
             return;
         }
         if (!((Listener) requireActivity()).sendVoiceNote(note)) {
             if (!note.renameTo(draft)) { note.delete(); draft = null; }
             render();
             status.setText(R.string.voice_send_error);
+            InteractionHaptics.reject(sendButton);
             return;
         }
+        InteractionHaptics.confirm(sendButton);
         draft = null;
         close();
     }

@@ -1,29 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/compose_fields"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:divider="@drawable/divider_compose"
-    android:showDividers="middle"
+    android:fillViewport="true"
+    android:clipToPadding="false"
     app:layout_behavior="@string/appbar_scrolling_view_behavior"
     tools:showIn="@layout/activity_compose">
-    <com.xlythe.sms.view.ContactEditText
-        android:id="@+id/contacts"
-        android:transitionName="edit_text"
-        style="@style/Compose.To"/>
-    <EditText
-        android:id="@+id/message"
-        android:padding="16dp"
-        android:gravity="top|start"
-        android:inputType="textCapSentences|textMultiLine"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:textColorHint="@color/secondaryText"
-        android:textSize="16sp"
-        android:background="@android:color/transparent"
-        android:hint="@string/compose_msg_hint"
-        android:textAlignment="viewStart"/>
-</LinearLayout>
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:divider="@drawable/divider_compose"
+        android:showDividers="middle">
+
+        <com.xlythe.sms.view.ContactEditText
+            android:id="@+id/contacts"
+            android:transitionName="edit_text"
+            style="@style/Compose.To" />
+
+        <EditText
+            android:id="@+id/message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="72dp"
+            android:padding="16dp"
+            android:gravity="top|start"
+            android:inputType="textCapSentences|textMultiLine"
+            android:textColorHint="@color/secondaryText"
+            android:textSize="16sp"
+            android:background="@android:color/transparent"
+            android:hint="@string/compose_msg_hint"
+            android:textAlignment="viewStart" />
+
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

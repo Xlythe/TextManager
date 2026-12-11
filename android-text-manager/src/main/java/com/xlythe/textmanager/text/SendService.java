@@ -53,6 +53,7 @@ public class SendService extends Worker {
     private static final String ACTION_SMS_DELIVERED = "com.xlythe.textmanager.text.SMS_DELIVERED";
     private static final String ACTION_MMS_SENT = "com.xlythe.textmanager.text.MMS_SENT";
     private static final String EXTRA_TEXT = "text";
+    private static final String EXTRA_SEND_TOKEN = "send_token";
     private static final String EXTRA_SMS_MESSAGE_ID = "sms_message_id";
     private static final String EXTRA_SMS_PART_INDEX = "sms_part_index";
     private static final String EXTRA_SMS_PART_COUNT = "sms_part_count";
@@ -67,16 +68,17 @@ public class SendService extends Worker {
     }
 
     static void schedule(Context context, Text text, boolean separateParts, boolean deliveryReports) {
-        schedule(context, text, separateParts, deliveryReports, null, false, false);
+        schedule(context, text, separateParts, deliveryReports, null, false, false, null);
     }
 
     static void schedule(Context context, Text text, boolean separateParts, boolean deliveryReports,
-            String subject, boolean mmsDeliveryReport, boolean mmsReadReport) {
+            String subject, boolean mmsDeliveryReport, boolean mmsReadReport, @Nullable String sendToken) {
         Data.Builder options = new Data.Builder()
                 .putBoolean("mms_delivery_report", mmsDeliveryReport)
                 .putBoolean("mms_read_report", mmsReadReport)
                 .putBoolean(SEPARATE_PARTS, separateParts)
-                .putBoolean(DELIVERY_REPORTS, deliveryReports);
+                .putBoolean(DELIVERY_REPORTS, deliveryReports)
+                .putString(EXTRA_SEND_TOKEN, sendToken);
         enqueue(context, options, text.toBytes(), subject);
     }
 
@@ -86,6 +88,15 @@ public class SendService extends Worker {
     }
 
     private static void enqueue(Context context, Data.Builder options, byte[] bytes, String subject) {
+        try {
+            enqueueWork(context, options, bytes, subject);
+        } catch (RuntimeException failure) {
+            notifySendFailed(context);
+            throw failure;
+        }
+    }
+
+    private static void enqueueWork(Context context, Data.Builder options, byte[] bytes, String subject) {
         Context app = context.getApplicationContext();
         WorkManager manager = WorkManager.getInstance(app);
         QueuedSend.prune(app, manager);
@@ -127,6 +138,20 @@ public class SendService extends Worker {
     @WorkerThread
     @Override
     public Result doWork() {
+        Result result;
+        try {
+            result = sendQueuedMessage();
+        } catch (RuntimeException failure) {
+            notifySendFailed(getApplicationContext());
+            throw failure;
+        }
+        if (result instanceof Result.Failure) {
+            notifySendFailed(getApplicationContext());
+        }
+        return result;
+    }
+
+    private Result sendQueuedMessage() {
         if (!getInputData().getBoolean("file_payload", false)) {
             return send(getInputData().getByteArray(EXTRA_TEXT), getInputData().getString("mms_subject"));
         }
@@ -139,6 +164,10 @@ public class SendService extends Worker {
         } finally {
             QueuedSend.delete(getApplicationContext(), getId());
         }
+    }
+
+    private static void notifySendFailed(Context context) {
+        TextManager.getInstance(context).notifySendFailed();
     }
 
     @SuppressLint("MissingPermission")
@@ -189,6 +218,7 @@ public class SendService extends Worker {
             if (data == null || data.length == 0 || data.length > MmsMedia.forSubscription(subscription).maxBytes) return Result.failure();
             messageUri = storeMMS(id, subscription, request);
             if (messageUri == null) return Result.failure();
+            notifyStored(messageUri);
             if (Build.VERSION.SDK_INT < 21) {
                 SendConf confirmation = verifyConfirmation(request.getTransactionId(), LegacyMmsTransport.transfer(context, null, data));
                 finishMms(context, messageUri, true, confirmation.getMessageId());
@@ -268,6 +298,7 @@ public class SendService extends Worker {
                 Log.e(TAG, "Failed to persist outgoing SMS " + request.getMessageId());
                 return false;
             }
+            notifyStored(uri);
             SmsSendRequest persistedRequest =
                     new SmsSendRequest(
                             uri.getLastPathSegment(),
@@ -320,6 +351,13 @@ public class SendService extends Worker {
         new SmsSendCoordinator<>(gateway, uri == null ? null : callbackFactory).send(request,
                 getInputData().getBoolean(SEPARATE_PARTS, false),
                 deliveryReports);
+    }
+
+    private void notifyStored(Uri row) {
+        String token = getInputData().getString(EXTRA_SEND_TOKEN);
+        if (token != null) {
+            TextManager.getInstance(getApplicationContext()).onOutgoingMessageStored(token, row);
+        }
     }
 
     private void markSmsFailed(Uri uri) {
@@ -482,17 +520,17 @@ public class SendService extends Worker {
         }
 
         boolean deliveryReports = intent.getBooleanExtra(DELIVERY_REPORTS, true);
-        final SmsStatusTracker.Status status;
+        final SmsStatusTracker.Update update;
         try {
-            status =
+            update =
                     new SmsStatusTracker(new SharedPreferencesSmsStatusStore(context))
-                            .record(messageId, phase, partIndex, partCount, successful, deliveryReports);
+                            .recordUpdate(messageId, phase, partIndex, partCount, successful, deliveryReports);
         } catch (RuntimeException e) {
             Log.e(TAG, "Invalid SMS callback metadata", e);
             return;
         }
         ContentValues values = new ContentValues();
-        switch (status) {
+        switch (update.status) {
             case AWAITING_DELIVERY:
                 // Delivery callbacks cannot finish sending, so only the last sent part moves the row.
                 if (phase != SmsStatusTracker.Phase.SENT) return;
@@ -517,6 +555,9 @@ public class SendService extends Worker {
             context.getApplicationContext().getContentResolver().update(uri, values, null, null);
         } catch (RuntimeException e) {
             Log.e(TAG, "Failed to persist SMS callback status for " + uri, e);
+        }
+        if (update.newlyFailed) {
+            notifySendFailed(context);
         }
     }
 
@@ -588,6 +629,9 @@ public class SendService extends Worker {
                 }
             }
             finishMms(applicationContext, messageUri, sent, id);
+            if (!sent) {
+                notifySendFailed(applicationContext);
+            }
         }
     }
 

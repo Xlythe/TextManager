@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.util.LruCache;
 import android.util.SparseIntArray;
 import android.view.Gravity;
@@ -24,6 +25,7 @@ import com.makeramen.roundedimageview.RoundedImageView;
 import com.timehop.stickyheadersrecyclerview.StickyRecyclerHeadersAdapter;
 import com.xlythe.sms.R;
 import com.xlythe.sms.drawable.ProfileDrawable;
+import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.DateFormatter;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
@@ -263,6 +265,15 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
     @NonNull
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View layout = LayoutInflater.from(mContext).inflate(LAYOUT_MAP.get(viewType), parent, false);
+        if (CompactWindow.isCoverSized(layout.getResources().getConfiguration())) {
+            int padding = layout.getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
+            layout.setPaddingRelative(padding, padding, padding, padding);
+            TextView preview = layout.findViewById(R.id.message);
+            if (preview != null) {
+                preview.setMaxLines(2);
+                preview.setEllipsize(TextUtils.TruncateAt.END);
+            }
+        }
         return new ThreadViewHolder(layout, mClickListener);
     }
 
@@ -358,6 +369,13 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
     @Override
     public SectionViewHolder onCreateHeaderViewHolder(ViewGroup parent) {
         final View view = LayoutInflater.from(mContext).inflate(R.layout.section, parent, false);
+        if (CompactWindow.isCoverSized(view.getResources().getConfiguration())) {
+            // Let the date header grow with the text while returning empty space to the list.
+            view.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            TextView title = view.findViewById(R.id.section_text);
+            int top = view.getResources().getDimensionPixelSize(R.dimen.cover_content_padding) / 2;
+            title.setPaddingRelative(title.getPaddingStart(), top, title.getPaddingEnd(), 0);
+        }
         // A header spans the list like the rows do, so its text keeps clear of the same cutout.
         if (parent instanceof RecyclerView) {
             SystemBars.padRow(view, (RecyclerView) parent);

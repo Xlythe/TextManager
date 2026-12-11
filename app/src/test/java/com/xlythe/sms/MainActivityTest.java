@@ -27,6 +27,7 @@ import android.content.res.TypedArray;
 import android.content.res.XmlResourceParser;
 import android.net.Uri;
 import android.os.Build;
+import android.view.HapticFeedbackConstants;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.Xml;
@@ -38,6 +39,7 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.view.ActionMode;
+import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
@@ -141,6 +143,28 @@ public class MainActivityTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h340dp")
+    public void coverInboxOffersNewMessageInThePinnedToolbar() {
+        roles.removeHeldRole(RoleManager.ROLE_SMS);
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        Toolbar toolbar = activity.findViewById(R.id.toolbar);
+        ShadowLooper.idleMainLooper();
+        assertFalse(toolbar.getMenu().findItem(R.id.action_compose).isVisible());
+
+        roles.addHeldRole(RoleManager.ROLE_SMS);
+        controller.pause().resume();
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, ((AppBarLayout.LayoutParams) toolbar.getLayoutParams()).getScrollFlags());
+        assertEquals(View.GONE, activity.findViewById(R.id.fab).getVisibility());
+        assertTrue(toolbar.getMenu().findItem(R.id.action_compose).isVisible());
+        assertTrue(toolbar.getMenu().performIdentifierAction(R.id.action_compose, 0));
+        assertEquals(ComposeActivity.class.getName(), shadowOf(activity).getNextStartedActivity()
+                .getComponent().getClassName());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h914dp")
     public void untilFetchIsTheDefaultTheInboxAsksInTheMiddleOfTheSheet() {
         roles.removeHeldRole(RoleManager.ROLE_SMS);
@@ -230,7 +254,8 @@ public class MainActivityTest {
         int[] toolbar = new int[2];
         activity.findViewById(R.id.toolbar).getLocationInWindow(toolbar);
         assertEquals(STATUS_BAR, toolbar[1]);
-        assertEquals(NAVIGATION_BAR, activity.findViewById(R.id.list).getPaddingBottom());
+        assertEquals(NAVIGATION_BAR + composeButtonClearance(activity),
+                activity.findViewById(R.id.list).getPaddingBottom());
         int windowHeight = activity.getWindow().getDecorView().getHeight();
         assertEquals(windowHeight - NAVIGATION_BAR - fabMargin, bottomOf(activity.findViewById(R.id.fab)));
         controller.pause().stop().destroy();
@@ -253,7 +278,7 @@ public class MainActivityTest {
         assertEquals(NAVIGATION_BAR, activity.findViewById(R.id.toolbar).getPaddingRight());
         // The rows reach under the bar and pad their own content.
         assertEquals(0, activity.findViewById(R.id.list).getPaddingRight());
-        assertEquals(0, activity.findViewById(R.id.list).getPaddingBottom());
+        assertEquals(composeButtonClearance(activity), activity.findViewById(R.id.list).getPaddingBottom());
         assertEquals(fabMargin + NAVIGATION_BAR, margins(activity.findViewById(R.id.fab)).rightMargin);
         controller.pause().stop().destroy();
     }
@@ -296,7 +321,8 @@ public class MainActivityTest {
         View space = activity.findViewById(R.id.navigation_bar_space);
         assertEquals(GESTURE_HANDLE, space.getLayoutParams().height);
         assertEquals(ContextCompat.getColor(activity, R.color.navigation_bar_scrim), colorOf(space));
-        assertEquals(GESTURE_HANDLE, activity.findViewById(R.id.list).getPaddingBottom());
+        assertEquals(GESTURE_HANDLE + composeButtonClearance(activity),
+                activity.findViewById(R.id.list).getPaddingBottom());
         controller.pause().stop().destroy();
     }
 
@@ -357,6 +383,9 @@ public class MainActivityTest {
             swipe(prompt, direction * prompt.getWidth());
 
             assertNull("Swiping " + (direction < 0 ? "left" : "right"), bubblePrompt(activity));
+            int effect = Build.VERSION.SDK_INT >= 34 ? HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+                    : HapticFeedbackConstants.CONTEXT_CLICK;
+            assertEquals(effect, shadowOf(prompt).lastHapticFeedbackPerformed());
             controller.pause().stop().destroy();
         }
     }
@@ -545,6 +574,37 @@ public class MainActivityTest {
     }
 
     @Test
+    public void theLastConversationScrollsAboveTheComposeButtonInBothDirections() {
+        skipBubblePrompt();
+        for (int direction : new int[]{View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
+            ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+            MainActivity activity = controller.get();
+            activity.findViewById(android.R.id.content).setLayoutDirection(direction);
+            RecyclerView list = activity.findViewById(R.id.list);
+            while (list.getItemDecorationCount() > 0) {
+                list.removeItemDecorationAt(0);
+            }
+            list.setAdapter(new PlainRows(60));
+            activity.findViewById(R.id.empty_state).setVisibility(View.GONE);
+            list.setVisibility(View.VISIBLE);
+            ((AppBarLayout) activity.findViewById(R.id.appbar)).setExpanded(false, false);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                layOutUnder(activity, barAlongTheBottom());
+            } else {
+                ShadowLooper.idleMainLooper();
+            }
+
+            list.scrollToPosition(list.getAdapter().getItemCount() - 1);
+            ShadowLooper.idleMainLooper();
+            list.scrollBy(0, list.getHeight());
+            View last = list.getLayoutManager().findViewByPosition(list.getAdapter().getItemCount() - 1);
+            assertNotNull(last);
+            assertTrue(bottomOf(last) <= topInWindow(activity.findViewById(R.id.fab)));
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
     @Config(minSdk = 30)
     public void theLastConversationScrollsAboveTheBubblePrompt() {
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
@@ -556,17 +616,25 @@ public class MainActivityTest {
         View navigationBarSpace = activity.findViewById(R.id.navigation_bar_space);
         assertEquals(NAVIGATION_BAR, navigationBarSpace.getHeight());
         assertTrue(prompt.getHeight() > 0);
-        assertEquals(NAVIGATION_BAR + navigationBarSpace.getTop() - prompt.getTop(), list.getPaddingBottom());
+        int composeButton = composeButtonClearance(activity);
+        assertEquals(NAVIGATION_BAR + navigationBarSpace.getTop() - prompt.getTop() + composeButton,
+                list.getPaddingBottom());
 
         // A later pass of the insets keeps the room.
         layOutUnder(activity, barAlongTheBottom());
-        assertEquals(NAVIGATION_BAR + navigationBarSpace.getTop() - prompt.getTop(), list.getPaddingBottom());
+        assertEquals(NAVIGATION_BAR + navigationBarSpace.getTop() - prompt.getTop() + composeButton,
+                list.getPaddingBottom());
 
-        // Once it's gone the list ends above the navigation bar again.
+        // The compose button still needs clearance after the prompt is dismissed.
         swipe(prompt, prompt.getWidth());
         assertNull(bubblePrompt(activity));
-        assertEquals(NAVIGATION_BAR, list.getPaddingBottom());
+        assertEquals(NAVIGATION_BAR + composeButton, list.getPaddingBottom());
         controller.pause().stop().destroy();
+    }
+
+    private static int composeButtonClearance(MainActivity activity) {
+        View button = activity.findViewById(R.id.fab);
+        return button.getHeight() + margins(button).bottomMargin;
     }
 
     /** Records that the list already asked for bubbles, as after a tap on the prompt, so it doesn't ask again. */
