@@ -27,6 +27,7 @@ import android.content.res.TypedArray;
 import android.content.res.XmlResourceParser;
 import android.net.Uri;
 import android.os.Build;
+import android.view.HapticFeedbackConstants;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.Xml;
@@ -382,6 +383,9 @@ public class MainActivityTest {
             swipe(prompt, direction * prompt.getWidth());
 
             assertNull("Swiping " + (direction < 0 ? "left" : "right"), bubblePrompt(activity));
+            int effect = Build.VERSION.SDK_INT >= 34 ? HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+                    : HapticFeedbackConstants.CONTEXT_CLICK;
+            assertEquals(effect, shadowOf(prompt).lastHapticFeedbackPerformed());
             controller.pause().stop().destroy();
         }
     }

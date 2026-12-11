@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -22,11 +23,13 @@ import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import com.xlythe.messaging.theme.MessagingTheme;
 import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.graphics.Insets;
+import androidx.core.view.HapticFeedbackConstantsCompat;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -249,8 +252,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         View.OnLayoutChangeListener overlap = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                 updateInboxBottomOverlap();
         // A snackbar only goes from start to end by default, which a swipe the other way can't tell.
-        BaseTransientBottomBar.Behavior swipe = new BaseTransientBottomBar.Behavior();
-        swipe.setSwipeDirection(SwipeDismissBehavior.SWIPE_DIRECTION_ANY);
+        BaseTransientBottomBar.Behavior swipe = new BubblePromptSwipeBehavior();
         prompt.setAction(R.string.error_bubble_permissions_resolve, v -> {
             markHasRequestedBubblePermissions();
             startActivityForResult(
@@ -275,6 +277,42 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         promptView.addOnLayoutChangeListener(overlap);
         mBubblePrompt = prompt;
         prompt.show();
+    }
+
+    private static final class BubblePromptSwipeBehavior extends BaseTransientBottomBar.Behavior {
+        private static final float DISMISS_FRACTION = 0.5f;
+        private int startLeft;
+        private boolean armed;
+
+        BubblePromptSwipeBehavior() {
+            setSwipeDirection(SwipeDismissBehavior.SWIPE_DIRECTION_ANY);
+            setDragDismissDistance(DISMISS_FRACTION);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(@NonNull CoordinatorLayout parent, @NonNull View child,
+                @NonNull MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                startLeft = child.getLeft();
+                armed = false;
+            }
+            return super.onInterceptTouchEvent(parent, child, event);
+        }
+
+        @Override
+        public boolean onTouchEvent(@NonNull CoordinatorLayout parent, @NonNull View child,
+                @NonNull MotionEvent event) {
+            boolean handled = super.onTouchEvent(parent, child, event);
+            if (event.getActionMasked() == MotionEvent.ACTION_MOVE && getDragState() == STATE_DRAGGING) {
+                boolean pastThreshold = Math.abs(child.getLeft() - startLeft)
+                        >= Math.round(child.getWidth() * DISMISS_FRACTION);
+                if (pastThreshold && !armed) {
+                    ViewCompat.performHapticFeedback(child, HapticFeedbackConstantsCompat.GESTURE_THRESHOLD_ACTIVATE);
+                }
+                armed = pastThreshold;
+            }
+            return handled;
+        }
     }
 
     /** Lets the last row scroll above the floating button, including when it sits above the prompt. */

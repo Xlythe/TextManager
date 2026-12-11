@@ -15,8 +15,10 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -112,7 +114,10 @@ public class ComposerTrayTest {
         Uri copy = activity.getTray().getPhotos().get(0);
 
         field(activity).setText("look at this");
-        activity.send();
+        assertTrue(activity.findViewById(R.id.send).performClick());
+        View list = activity.findViewById(R.id.list);
+        int effect = Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY;
+        assertEquals(effect, shadowOf(list).lastHapticFeedbackPerformed());
 
         List<Text> sent = sent(1);
         assertEquals(1, sent.size());

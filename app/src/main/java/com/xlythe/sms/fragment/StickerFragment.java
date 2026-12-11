@@ -13,6 +13,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import com.xlythe.sms.R;
+import com.xlythe.sms.util.InteractionHaptics;
 import com.xlythe.sms.StickerPanel;
 import com.xlythe.sms.adapter.StickerAdapter;
 import com.xlythe.sms.pojo.Sticker;
@@ -108,6 +109,7 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
         if (context == null) return;
         // The same MMS image path as a built-in sticker: a GIF that fits stays animated.
         TextManager.getInstance(context).send(new ImageAttachment(uri, Attachment.Type.HIGH_RES_IMAGE)).to(mText);
+        InteractionHaptics.confirm(mRoot);
     }
 
     @MainThread
@@ -144,6 +146,7 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
             @Override
             public void onItemClick(Sticker sticker) {
                 TextManager.getInstance(getContext()).send(new ImageAttachment(sticker.getUri(getContext()), Attachment.Type.HIGH_RES_IMAGE)).to(mText);
+                InteractionHaptics.confirm(gridView);
             }
 
             @Override

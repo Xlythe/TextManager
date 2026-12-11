@@ -32,6 +32,11 @@ public final class SmsStatusTracker {
 
     public Status record(String messageId, Phase phase, int partIndex, int partCount,
             boolean successful, boolean deliveryReports) {
+        return recordUpdate(messageId, phase, partIndex, partCount, successful, deliveryReports).status;
+    }
+
+    public Update recordUpdate(String messageId, Phase phase, int partIndex, int partCount,
+            boolean successful, boolean deliveryReports) {
         validate(messageId, phase, partIndex, partCount);
         synchronized (LOCK) {
             State state = store.read(messageId);
@@ -41,6 +46,7 @@ public final class SmsStatusTracker {
                 state = state.copy();
             }
 
+            boolean newlyFailed = !successful && !state.failed;
             if (successful) {
                 if (phase == Phase.SENT) {
                     state.sentParts.add(partIndex);
@@ -53,16 +59,16 @@ public final class SmsStatusTracker {
             if (state.failed) {
                 // Failure stays recorded so a late success for another part cannot revive the message.
                 store.write(messageId, state);
-                return Status.FAILED;
+                return new Update(Status.FAILED, newlyFailed);
             }
             boolean sent = state.sentParts.size() == partCount;
             if (sent && (!deliveryReports || state.deliveredParts.size() == partCount)) {
                 // Nothing further can change a completed message, so its state is not kept.
                 store.remove(messageId);
-                return Status.COMPLETE;
+                return new Update(Status.COMPLETE, false);
             }
             store.write(messageId, state);
-            return sent ? Status.AWAITING_DELIVERY : Status.PENDING;
+            return new Update(sent ? Status.AWAITING_DELIVERY : Status.PENDING, false);
         }
     }
 
@@ -94,6 +100,17 @@ public final class SmsStatusTracker {
         AWAITING_DELIVERY,
         COMPLETE,
         FAILED
+    }
+
+    /** The current status and whether this callback first marked the message as failed. */
+    public static final class Update {
+        public final Status status;
+        public final boolean newlyFailed;
+
+        private Update(Status status, boolean newlyFailed) {
+            this.status = status;
+            this.newlyFailed = newlyFailed;
+        }
     }
 
     public interface Store {

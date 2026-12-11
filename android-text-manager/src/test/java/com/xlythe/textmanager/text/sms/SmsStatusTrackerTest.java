@@ -7,8 +7,10 @@ import static com.xlythe.textmanager.text.sms.SmsStatusTracker.Status.COMPLETE;
 import static com.xlythe.textmanager.text.sms.SmsStatusTracker.Status.FAILED;
 import static com.xlythe.textmanager.text.sms.SmsStatusTracker.Status.PENDING;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -56,6 +58,21 @@ public class SmsStatusTrackerTest {
         assertEquals(FAILED, restoredTracker.record("3", SENT, 0, 2, true));
         assertEquals(FAILED, restoredTracker.record("3", DELIVERED, 0, 2, true));
         assertEquals(FAILED, restoredTracker.record("3", DELIVERED, 1, 2, true));
+    }
+
+    @Test
+    public void onlyTheFirstFailedPartReportsANewFailure() {
+        FakeStore store = new FakeStore();
+        SmsStatusTracker tracker = new SmsStatusTracker(store);
+
+        assertTrue(tracker.recordUpdate("10", SENT, 1, 2, false, false).newlyFailed);
+        SmsStatusTracker restored = new SmsStatusTracker(store);
+        assertFalse(restored.recordUpdate("10", SENT, 1, 2, false, false).newlyFailed);
+        assertFalse(restored.recordUpdate("10", SENT, 0, 2, false, false).newlyFailed);
+        assertFalse(restored.recordUpdate("10", SENT, 0, 2, true, false).newlyFailed);
+
+        restored.reset("10", 2);
+        assertTrue(restored.recordUpdate("10", SENT, 0, 2, false, false).newlyFailed);
     }
 
     @Test

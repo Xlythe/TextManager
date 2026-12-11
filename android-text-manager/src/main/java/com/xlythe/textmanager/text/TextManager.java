@@ -102,8 +102,8 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     /** Package-scoped broadcast when an outgoing MMS cannot be prepared for its carrier. */
     public static final String ACTION_MMS_PREPARATION_FAILED = "com.xlythe.textmanager.MMS_PREPARATION_FAILED";
-
     private volatile MmsVideoEncoder videoEncoder;
+    private volatile Runnable sendFailureListener;
 
     /** Register at application startup so queued sends can also encode after a process restart. */
     public void setMmsVideoEncoder(@Nullable MmsVideoEncoder encoder) {
@@ -111,6 +111,18 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     }
 
     MmsVideoEncoder getMmsVideoEncoder() { return videoEncoder; }
+
+    /** Sets the application callback for a failed send. The callback runs on the main thread. */
+    public void setSendFailureListener(@Nullable Runnable listener) {
+        sendFailureListener = listener;
+    }
+
+    void notifySendFailed() {
+        Runnable listener = sendFailureListener;
+        if (listener != null) {
+            new Handler(Looper.getMainLooper()).post(listener);
+        }
+    }
 
     public static synchronized TextManager getInstance(Context context) {
         Context app = context.getApplicationContext();
