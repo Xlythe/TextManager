@@ -135,14 +135,15 @@ public class MessageActivityTest {
     public void plusBringsTheFieldAndSendBackFromAPanel() {
         ActivityController<MessageActivity> controller = Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
         MessageActivity activity = controller.get();
+        composer(controller).setText("An unsent reply");
         activity.findViewById(R.id.sticker).performClick();
         ShadowLooper.idleMainLooper();
-        assertEquals(View.GONE, activity.findViewById(R.id.edit_text).getVisibility());
+        assertFalse(activity.findViewById(R.id.edit_text).isShown());
 
         activity.findViewById(R.id.attach).performClick();
         ShadowLooper.idleMainLooper();
 
-        assertEquals(View.VISIBLE, activity.findViewById(R.id.edit_text).getVisibility());
+        assertTrue(activity.findViewById(R.id.edit_text).isShown());
         assertTrue(activity.findViewById(R.id.send).isShown());
         assertEquals(View.GONE, activity.findViewById(R.id.attachments).getVisibility());
         controller.pause().stop().destroy();

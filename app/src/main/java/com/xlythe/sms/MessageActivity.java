@@ -4,6 +4,7 @@ import com.xlythe.textmanager.text.VoiceAttachment;
 import android.net.Uri;
 import java.io.File;
 import com.xlythe.sms.voice.VoiceNoteComposer;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -17,6 +18,7 @@ import android.os.Parcelable;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.telephony.PhoneNumberUtils;
 import android.util.Log;
 import android.transition.ChangeBounds;
 import android.transition.Fade;
@@ -33,11 +35,13 @@ import android.view.ViewTreeObserver;
 import android.view.animation.PathInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
 import com.xlythe.sms.adapter.MessageAdapter;
+import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.fragment.CameraFragment;
 import com.xlythe.sms.fragment.GalleryFragment;
 import com.xlythe.sms.fragment.StickerFragment;
@@ -66,6 +70,7 @@ import com.xlythe.textmanager.text.util.Utils;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.MainThread;
@@ -160,6 +165,10 @@ public class MessageActivity extends ThemedMessagingActivity
     };
     private SwapEditText mEditText;
     private ImageView mSendButton;
+    private View mComposerField;
+    private View mComposerAction;
+    private View mVoiceShortcut;
+    @Nullable private String mDialNumber;
     /**
      * True while the attachment row is hidden for the sticker manager's pack row. Kept here
      * because the row reports itself visible until its exit finishes.
@@ -240,10 +249,13 @@ public class MessageActivity extends ThemedMessagingActivity
         mEditText = findViewById(R.id.edit_text);
         mSendButton = findViewById(R.id.send);
         setupAdaptiveLayout();
-        if (CompactWindow.isCoverSized(getResources().getConfiguration())) {
+        Configuration configuration = getResources().getConfiguration();
+        if (CompactWindow.isCoverSized(configuration)) {
             int padding = getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
             mEditText.setPaddingRelative(mEditText.getPaddingStart(), padding, mEditText.getPaddingEnd(), padding);
             mEditText.setMaxLines(2);
+        } else if (isCompact(configuration)) {
+            mEditText.setMaxLines(3);
         }
 
         setSendable(false);
@@ -316,15 +328,17 @@ public class MessageActivity extends ThemedMessagingActivity
                     : savedInstanceState.getParcelable(EXTRA_INBOX_SCROLL);
             mConversationInbox.showThread(mThread.getId(), scroll);
         }
-        conversationColorPreset = ColorUtils.preset(this, mThread.getIdAsLong());
+        conversationColorPreset = ColorUtils.selectedPreset(this, mThread.getIdAsLong());
         if (DEBUG) {
             Log.d(TAG, "Opening Activity for thread " + mThread);
         }
 
-        String name = Utils.join(", ", mManager.getMembersExceptMe(mThread.getLatestMessage()).get(), Contact::getDisplayName);
+        Set<Contact> recipients = mManager.getMembersExceptMe(mThread.getLatestMessage()).get();
+        String name = Utils.join(", ", recipients, Contact::getDisplayName);
 
         getSupportActionBar().setTitle(name);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        showConversationIdentity(recipients, name);
 
         int statusBarColor = ColorUtils.getDarkColor(this, mThread.getIdAsLong());
         getWindow().setStatusBarColor(statusBarColor);
@@ -392,6 +406,7 @@ public class MessageActivity extends ThemedMessagingActivity
         // Hide the camera fragment if the device has no camera
         mCameraAttachments.setVisibility(getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) ? View.VISIBLE : View.GONE);
         mMicAttachments.setContentDescription(getString(R.string.voice_note));
+        bindComposerShortcuts();
 
         if (savedInstanceState == null) {
             // This is the first time this Activity is launched. Lets check the intent to prepopulate the message.
@@ -418,6 +433,66 @@ public class MessageActivity extends ThemedMessagingActivity
                 showAttachments(true, /* animate= */ false);
             }
         }
+    }
+
+    private void showConversationIdentity(Set<Contact> recipients, String name) {
+        Configuration configuration = getResources().getConfiguration();
+        boolean coverSized = CompactWindow.isCoverSized(configuration);
+        View identity = getLayoutInflater().inflate(R.layout.conversation_title, mToolbar, false);
+        ImageView avatar = identity.findViewById(R.id.conversation_avatar);
+        if (recipients.isEmpty() || (coverSized && configuration.fontScale >= 1.5f)) {
+            avatar.setVisibility(View.GONE);
+        } else {
+            avatar.setImageDrawable(new ProfileDrawable(this, recipients));
+        }
+        TextView title = identity.findViewById(R.id.conversation_name);
+        title.setText(name);
+        TextView number = identity.findViewById(R.id.conversation_number);
+        if (recipients.size() == 1) {
+            Contact recipient = recipients.iterator().next();
+            String raw = recipient.getNumber();
+            if (!TextUtils.isEmpty(raw)) {
+                String formatted = InfoActivity.number(recipient);
+                if (!coverSized && recipient.hasName()
+                        && !TextUtils.equals(name, formatted) && !TextUtils.equals(name, raw)) {
+                    number.setText(formatted);
+                    number.setVisibility(View.VISIBLE);
+                }
+                if (PhoneNumberUtils.isGlobalPhoneNumber(raw.replaceAll("[ ()]", ""))) mDialNumber = raw;
+            }
+        }
+        if (!coverSized && isCompact(configuration)) {
+            LinearLayout labels = identity.findViewById(R.id.conversation_identity);
+            labels.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) number.getLayoutParams();
+            params.width = 0;
+            params.weight = 1;
+            params.setMarginStart(getResources().getDimensionPixelSize(R.dimen.conversation_number_spacing));
+            number.setLayoutParams(params);
+        }
+        getSupportActionBar().setDisplayShowTitleEnabled(false);
+        mToolbar.addView(identity, new Toolbar.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.START | Gravity.CENTER_VERTICAL));
+    }
+
+    private void bindComposerShortcuts() {
+        mComposerField = findViewById(R.id.composer_field);
+        mComposerAction = findViewById(R.id.composer_action);
+        View row = findViewById(R.id.composer_row);
+        View shortcuts = findViewById(R.id.composer_shortcuts);
+        if (CompactWindow.isCoverSized(getResources().getConfiguration())) {
+            shortcuts.setVisibility(View.GONE);
+        } else {
+            int minWidth = getResources().getDimensionPixelSize(R.dimen.composer_shortcuts_min_width);
+            row.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                    shortcuts.setVisibility(right - left >= minWidth ? View.VISIBLE : View.GONE));
+        }
+        findViewById(R.id.gallery_shortcut).setOnClickListener(v -> mGalleryAttachments.performClick());
+        findViewById(R.id.sticker_shortcut).setOnClickListener(v -> mStickerAttachments.performClick());
+        mVoiceShortcut = findViewById(R.id.voice_shortcut);
+        mVoiceShortcut.setOnClickListener(v -> mMicAttachments.performClick());
+        updateSendable();
     }
 
     @Override
@@ -504,8 +579,14 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     public void setSendable(boolean sendable){
-        mSendButton.setEnabled(sendable && mManager.isDefaultSmsPackage());
-        if (sendable && mManager.isDefaultSmsPackage()) {
+        boolean canSend = mManager != null && mThread != null && mManager.isDefaultSmsPackage();
+        mSendButton.setEnabled(sendable && canSend);
+        mSendButton.setVisibility(sendable ? View.VISIBLE : View.GONE);
+        if (mVoiceShortcut != null) {
+            mVoiceShortcut.setEnabled(canSend);
+            mVoiceShortcut.setVisibility(sendable ? View.GONE : View.VISIBLE);
+        }
+        if (sendable && canSend) {
             mSendButton.setColorFilter(ColorUtils.getColor(this, mThread.getIdAsLong()), PorterDuff.Mode.SRC_ATOP);
         } else {
             mSendButton.clearColorFilter();
@@ -585,18 +666,18 @@ public class MessageActivity extends ThemedMessagingActivity
         if (animate) {
             TransitionManager.beginDelayedTransition((ViewGroup) findViewById(R.id.composer_row),
                     new TransitionSet()
-                            .addTransition(new Slide(Gravity.START).addTarget(mEditText))
+                            .addTransition(new Slide(Gravity.START).addTarget(mComposerField))
                             .addTransition(new Slide(Gravity.END).addTarget(mAttachments))
-                            .addTransition(new Fade().addTarget(mSendButton))
+                            .addTransition(new Fade().addTarget(mComposerAction))
                             .addTransition(new ChangeBounds()));
             mAttachButton.animate().rotation(shown ? 45f : 0f);
         } else {
             mAttachButton.setRotation(shown ? 45f : 0f);
         }
         mAttachButton.setContentDescription(getString(shown ? R.string.attach_close : R.string.attach));
-        mEditText.setVisibility(shown ? View.GONE : View.VISIBLE);
+        mComposerField.setVisibility(shown ? View.GONE : View.VISIBLE);
         mAttachments.setVisibility(shown ? View.VISIBLE : View.GONE);
-        mSendButton.setVisibility(shown ? View.GONE : View.VISIBLE);
+        mComposerAction.setVisibility(shown ? View.GONE : View.VISIBLE);
         updateComposerBack();
     }
 
@@ -823,7 +904,8 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onResume() {
         super.onResume();
-        if (mThread != null && conversationColorPreset != ColorUtils.preset(this, mThread.getIdAsLong())) {
+        if (mThread == null) return;
+        if (conversationColorPreset != ColorUtils.selectedPreset(this, mThread.getIdAsLong())) {
             recreate();
             return;
         }
@@ -834,6 +916,7 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         mManager.markAsRead(mThread);
         sActiveThread = mThread;
+        updateSendable();
     }
 
     /** Whether this conversation is open in a notification bubble rather than in a window of its own. */
@@ -958,6 +1041,7 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.menu_messages, menu);
+        menu.findItem(R.id.action_conversation_call).setVisible(mDialNumber != null);
         return true;
     }
 
@@ -967,6 +1051,13 @@ public class MessageActivity extends ThemedMessagingActivity
 
         if (id == android.R.id.home) {
             finish();
+            return true;
+        } else if (id == R.id.action_conversation_call && mDialNumber != null) {
+            try {
+                startActivity(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", mDialNumber, null)));
+            } catch (ActivityNotFoundException noDialer) {
+                Snackbar.make(mToolbar, R.string.conversation_call_unavailable, Snackbar.LENGTH_SHORT).show();
+            }
             return true;
         } else if (id == R.id.action_info) {
             Intent i = new Intent(this, InfoActivity.class);

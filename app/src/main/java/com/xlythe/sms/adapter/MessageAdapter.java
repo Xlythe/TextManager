@@ -11,6 +11,7 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.util.LruCache;
 import android.util.SparseIntArray;
@@ -43,6 +44,7 @@ import com.xlythe.view.camera.viewer.MediaView;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.MessageViewHolder> {
     private static final int CACHE_SIZE = 50;
@@ -115,6 +117,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public TextView mDate;
         public TextView mTextView;
         public FrameLayout mFrame;
+        private final GradientDrawable mBubble = new GradientDrawable();
 
         public MessageViewHolder(View v, MessageAdapter.OnClickListener listener) {
             super(v);
@@ -124,6 +127,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             mDate = v.findViewById(R.id.date);
             mFrame = v.findViewById(R.id.frame);
             mTextView = v.findViewById(R.id.message);
+            mBubble.setCornerRadius(v.getResources().getDimension(R.dimen.message_bubble_corner));
+            mFrame.setBackground(mBubble);
+            mFrame.setPadding(0, 0, 0, 0);
         }
 
         public void setMessage(Context context, Text text, boolean selected) {
@@ -147,8 +153,6 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             }
 
             setBodyText(text.getBody());
-            int sent = ContextCompat.getColor(context, R.color.sent_bubble);
-            setColor(selected ? tintColor(sent) : sent);
 
             // We set this here because of attachments
             if (hasFailed(text)) {
@@ -159,8 +163,28 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
         }
 
-        public void setColor(int color) {
-            mFrame.getBackground().setColorFilter(color, PorterDuff.Mode.MULTIPLY);
+        private void shapeBubble(int type, boolean incoming) {
+            boolean joinsAbove = !startsRun(type);
+            boolean joinsBelow = !endsRun(type);
+            float round = itemView.getResources().getDimension(R.dimen.message_bubble_corner);
+            float joined = itemView.getResources().getDimension(R.dimen.message_bubble_joined_corner);
+            boolean rtl = itemView.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            boolean joinAtLeft = incoming != rtl;
+            float topLeft = joinsAbove && joinAtLeft ? joined : round;
+            float topRight = joinsAbove && !joinAtLeft ? joined : round;
+            float bottomLeft = joinsBelow && joinAtLeft ? joined : round;
+            float bottomRight = joinsBelow && !joinAtLeft ? joined : round;
+            mBubble.setCornerRadii(new float[] {topLeft, topLeft, topRight, topRight,
+                    bottomRight, bottomRight, bottomLeft, bottomLeft});
+        }
+
+        private void colorBubble(int color) {
+            mBubble.setColor(color);
+            if (mFrame.getBackground() != mBubble) mFrame.setBackground(mBubble);
+            int ink = androidx.core.graphics.ColorUtils.calculateLuminance(color) >= 0.179
+                    ? Color.BLACK : Color.WHITE;
+            mTextView.setTextColor(ink);
+            mTextView.setLinkTextColor(ink);
         }
 
         public void setBodyText(String body) {
@@ -227,11 +251,6 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         @Override
         public void setMessage(Context context, Text text, boolean selected) {
             super.setMessage(context, text, selected);
-            if (selected) {
-                setColor(tintColor(ColorUtils.getColor(context, text.getThreadIdAsLong())));
-            } else {
-                setColor(ColorUtils.getColor(context, text.getThreadIdAsLong()));
-            }
 
             // This is if a message failed to download
             if (mDate != null) {
@@ -319,14 +338,12 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             super.setMessage(context, text, selected);
             setImage();
             if (selected) {
-                setColor(context.getResources().getColor(R.color.select_tint));
+                tintMedia(context.getResources().getColor(R.color.select_tint));
             } else {
                 mImageView.setLayerType(View.LAYER_TYPE_NONE, null);
                 mPhotoGrid.setTint(Color.TRANSPARENT);
             }
 
-            int sent = ContextCompat.getColor(context, R.color.sent_bubble);
-            setColorText(selected ? tintColor(sent) : sent);
         }
 
         /** A photo, or a grid of them, lifts with its caption, so the text that Copy takes is shown with it. */
@@ -346,12 +363,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             return voice.getVisibility() == View.VISIBLE ? new View[] {voice} : super.bubbleViews();
         }
 
-        public void setColorText(int color) {
-            mFrame.getBackground().setColorFilter(color, PorterDuff.Mode.MULTIPLY);
-        }
-
-        @Override
-        public void setColor(int color) {
+        private void tintMedia(int color) {
             // Tints only what shows, so a sticker's clear corners stay clear.
             Paint paint = new Paint();
             paint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_ATOP));
@@ -432,11 +444,6 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         @Override
         public void setMessage(Context context, Text text, boolean selected) {
             super.setMessage(context, text, selected);
-            if (selected) {
-                setColorText(tintColor(ColorUtils.getColor(context, text.getThreadIdAsLong())));
-            } else {
-                setColorText(ColorUtils.getColor(context, text.getThreadIdAsLong()));
-            }
 
             if (mProfile != null) {
                 mProfile.setImageDrawable(new ProfileDrawable(getContext(), getManager().getSender(getMessage()).get()));
@@ -488,11 +495,12 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
     }
 
     private Contact getSender(Text text) {
-        Contact contact = mNumberLruCache.get(text.getId());
+        String key = (text.isMms() ? "mms:" : "sms:") + text.getId();
+        Contact contact = mNumberLruCache.get(key);
         if (contact == null) {
             TextManager manager = TextManager.getInstance(mContext);
             contact = manager.getSender(text).get();
-            mNumberLruCache.put(text.getId(), contact);
+            mNumberLruCache.put(key, contact);
         }
         return contact;
     }
@@ -517,84 +525,10 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             mMemberSize = manager.getMembers(text).get().size();
         }
 
-        Text prevText = null;
-        if (position > 0) {
-            prevText = getText(position - 1);
-        }
-
-        Text nextText = null;
-        if (position + 1 < mCursor.getCount()) {
-            nextText = getText(position + 1);
-        }
-
-        // Get the date of the current, previous and next message.
-        long dateCurrent = text.getTimestamp();
-        long datePrevious = 0;
-        long dateNext = 0;
-
-        // This should improve speed
-        Contact contactCurrent;
-        if (!text.isIncoming()) {
-            contactCurrent = manager.getSelf();
-        } else if (mMemberSize <= 2) {
-            contactCurrent = null;
-        } else {
-            contactCurrent = getSender(text);
-        }
-        Contact contactPrevious;
-        Contact contactNext;
-
-        // Check if previous message exists, then get the date and sender.
-        if (prevText != null) {
-            datePrevious = prevText.getTimestamp();
-            if (!prevText.isIncoming()) {
-                contactPrevious = manager.getSelf();
-            } else if (mMemberSize <= 2) {
-                contactPrevious = null;
-            } else {
-                contactPrevious = getSender(prevText);
-            }
-        } else {
-            contactPrevious = contactCurrent;
-        }
-
-        // Check if next message exists, then get the date and sender.
-        if (nextText != null) {
-            dateNext = nextText.getTimestamp();
-            if (!nextText.isIncoming()) {
-                contactNext = manager.getSelf();
-            } else if (mMemberSize <= 2) {
-                contactNext = null;
-            } else {
-                contactNext = getSender(nextText);
-            }
-        } else {
-            if (contactCurrent == null) {
-                contactNext = manager.getSelf();
-            } else {
-                contactNext = null;
-            }
-        }
-
-        boolean topEqualsCurrent;
-        boolean bottomEqualsCurrent;
-        if (contactCurrent == null) {
-            topEqualsCurrent = null == contactPrevious;
-            bottomEqualsCurrent = null == contactNext;
-        } else {
-            topEqualsCurrent = contactCurrent.equals(contactPrevious);
-            bottomEqualsCurrent = contactCurrent.equals(contactNext);
-        }
-
-        // Calculate time gap.
-        boolean largePC = dateCurrent - datePrevious > SPLIT_DURATION;
-        boolean largeCN = dateNext - dateCurrent > SPLIT_DURATION;
-
-        // If the message above does not equal the current message or the time gap is large
-        boolean largeTopGap = !topEqualsCurrent || largePC;
-
-        // If the message below equals the current message and the time gap is small
-        boolean smallBottomGap = bottomEqualsCurrent && !largeCN;
+        Text previous = position > 0 ? getText(position - 1) : null;
+        Text next = position + 1 < mCursor.getCount() ? getText(position + 1) : null;
+        boolean largeTopGap = !joins(previous, text);
+        boolean smallBottomGap = joins(text, next);
 
         // If the message isn't incoming its you and should be on the right
         if (!text.isIncoming()) {
@@ -670,6 +604,38 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
     }
 
+    private boolean joins(@Nullable Text earlier, @Nullable Text later) {
+        if (earlier == null || later == null || earlier.isIncoming() != later.isIncoming()
+                || showAsSingle(earlier) || showAsSingle(later)
+                || later.getTimestamp() - earlier.getTimestamp() > SPLIT_DURATION) {
+            return false;
+        }
+        return !earlier.isIncoming() || mMemberSize <= 2
+                || Objects.equals(getSender(earlier), getSender(later));
+    }
+
+    private static boolean startsRun(int type) {
+        switch (type) {
+            case TYPE_TOP_LEFT: case TYPE_TOP_RIGHT: case TYPE_SINGLE_LEFT: case TYPE_SINGLE_RIGHT:
+            case TYPE_ATTACHMENT_TOP_LEFT: case TYPE_ATTACHMENT_TOP_RIGHT:
+            case TYPE_ATTACHMENT_SINGLE_LEFT: case TYPE_ATTACHMENT_SINGLE_RIGHT:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static boolean endsRun(int type) {
+        switch (type) {
+            case TYPE_BOTTOM_LEFT: case TYPE_BOTTOM_RIGHT: case TYPE_SINGLE_LEFT: case TYPE_SINGLE_RIGHT:
+            case TYPE_ATTACHMENT_BOTTOM_LEFT: case TYPE_ATTACHMENT_BOTTOM_RIGHT:
+            case TYPE_ATTACHMENT_SINGLE_LEFT: case TYPE_ATTACHMENT_SINGLE_RIGHT:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private Text getText(int position) {
         Text text = mTextLruCache.get(position);
         if (text == null) {
@@ -682,15 +648,25 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     @Override
     public void onBindViewHolder(MessageViewHolder holder, int position) {
-        boolean selected = isSelected(getText(position));
-        holder.setMessage(mContext, getText(position), selected);
+        Text text = getText(position);
+        boolean selected = isSelected(text);
+        holder.setMessage(mContext, text, selected);
+        holder.shapeBubble(holder.getItemViewType(), text.isIncoming());
+        int color;
+        if (text.isIncoming()) {
+            color = ContextCompat.getColor(mContext, R.color.scheme_surface_container_high);
+        } else {
+            int preset = ColorUtils.selectedPreset(mContext, text.getThreadIdAsLong());
+            color = preset < 0 ? ContextCompat.getColor(mContext, R.color.conversation_outgoing)
+                    : ColorUtils.getColor(preset);
+        }
+        holder.colorBubble(selected ? tintColor(color) : color);
         if (mContext instanceof ThemedMessagingActivity) {
             ThemedMessagingActivity activity = (ThemedMessagingActivity) mContext;
             MessagingTheme theme = activity.messagingTheme();
             if (theme != null) {
                 activity.styleMessage(holder.itemView, null);
-                boolean outgoing = !(holder instanceof LeftViewHolder || holder instanceof LeftAttachmentViewHolder);
-                activity.styleBubble(holder.mFrame, outgoing);
+                activity.styleBubble(holder.mFrame, !text.isIncoming());
             }
         }
     }
