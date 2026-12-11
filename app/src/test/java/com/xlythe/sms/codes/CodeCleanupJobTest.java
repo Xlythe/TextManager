@@ -7,7 +7,6 @@ import static org.junit.Assert.assertTrue;
 import android.app.Application;
 import android.app.role.RoleManager;
 import android.content.ContentProvider;
-import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
@@ -104,17 +103,19 @@ public class CodeCleanupJobTest {
 
         @Override public Cursor query(Uri uri, String[] projection, String where, String[] args, String sort) {
             MatrixCursor cursor = new MatrixCursor(projection);
-            String body = bodies.get(ContentUris.parseId(uri));
+            String body = bodies.get(Long.parseLong(args[0]));
             if (body != null) cursor.addRow(new Object[] {body});
             return cursor;
         }
 
         @Override public int delete(Uri uri, String where, String[] args) {
-            assertEquals(Sms.TYPE + "=? AND " + Sms.DATE + "=? AND " + Sms.LOCKED + "=0 AND " + Sms.BODY + "=?", where);
-            long id = ContentUris.parseId(uri);
-            assertEquals(Integer.toString(Sms.MESSAGE_TYPE_INBOX), args[0]);
-            assertEquals(Long.toString(RECEIVED), args[1]);
-            assertEquals(bodies.get(id), args[2]);
+            assertEquals(Sms.CONTENT_URI, uri);
+            assertEquals(Sms._ID + "=? AND " + Sms.TYPE + "=? AND " + Sms.DATE
+                    + "=? AND " + Sms.LOCKED + "=0 AND " + Sms.BODY + "=?", where);
+            long id = Long.parseLong(args[0]);
+            assertEquals(Integer.toString(Sms.MESSAGE_TYPE_INBOX), args[1]);
+            assertEquals(Long.toString(RECEIVED), args[2]);
+            assertEquals(bodies.get(id), args[3]);
             bodies.remove(id);
             return 1;
         }

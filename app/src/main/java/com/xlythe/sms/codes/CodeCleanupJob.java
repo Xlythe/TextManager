@@ -5,11 +5,9 @@ import android.app.job.JobParameters;
 import android.app.job.JobScheduler;
 import android.app.job.JobService;
 import android.content.ComponentName;
-import android.content.ContentUris;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
-import android.net.Uri;
 import android.provider.Telephony.Sms;
 import android.util.Log;
 
@@ -131,19 +129,20 @@ public final class CodeCleanupJob extends JobService {
 
     /** Returns false when the provider couldn't be reached or an eligible deletion can be retried. */
     private static boolean deleteIfUnchanged(Context context, long id, String date, String fingerprint) {
-        Uri uri = ContentUris.withAppendedId(Sms.CONTENT_URI, id);
-        String selection = Sms.TYPE + "=? AND " + Sms.DATE + "=? AND " + Sms.LOCKED + "=0";
-        String[] args = {Integer.toString(Sms.MESSAGE_TYPE_INBOX), date};
+        String selection = Sms._ID + "=? AND " + Sms.TYPE + "=? AND " + Sms.DATE + "=? AND " + Sms.LOCKED + "=0";
+        String[] args = {Long.toString(id), Integer.toString(Sms.MESSAGE_TYPE_INBOX), date};
         String body;
-        try (Cursor row = context.getContentResolver().query(uri, new String[] {Sms.BODY}, selection, args, null)) {
+        try (Cursor row = context.getContentResolver().query(
+                Sms.CONTENT_URI, new String[] {Sms.BODY}, selection, args, null)) {
             if (row == null) return false;
             if (!row.moveToFirst()) return true;
             body = row.getString(0);
         }
         if (VerificationCode.fromBody(body) == null || !fingerprint.equals(fingerprint(body))) return true;
-        // Match the exact same body and metadata at deletion time too.
-        int deleted = context.getContentResolver().delete(uri, selection + " AND " + Sms.BODY + "=?",
-                new String[] {args[0], args[1], body});
+        // Android's single-row URI ignores delete predicates. Use the collection URI with
+        // the row ID, body and metadata in the selection so the check is atomic with deletion.
+        int deleted = context.getContentResolver().delete(Sms.CONTENT_URI, selection + " AND " + Sms.BODY + "=?",
+                new String[] {args[0], args[1], args[2], body});
         if (deleted == 0) return false;
         MessageBasedNotificationManager.from(context).cancelMessage(Long.toString(id));
         return true;
