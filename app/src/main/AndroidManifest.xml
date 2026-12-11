@@ -92,7 +92,7 @@
         <activity
             android:name=".ContactSearchActivity"
             android:theme="@style/AppTheme.Compose.Edit"
-            android:windowSoftInputMode="stateVisible|adjustNothing">
+            android:windowSoftInputMode="stateVisible|adjustResize">
             <meta-data
                 android:name="android.support.PARENT_ACTIVITY"
                 android:value="com.xlythe.sms.ComposeActivity"/>
@@ -103,6 +103,7 @@
             android:name=".ComposeActivity"
             android:label="@string/app_name"
             android:theme="@style/AppTheme.Compose"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <meta-data
                 android:name="android.support.PARENT_ACTIVITY"
@@ -150,7 +151,7 @@
         <!-- For sharing a video or picture -->
         <activity
             android:name=".ShareMediaActivity"
-            android:windowSoftInputMode="stateHidden"
+            android:windowSoftInputMode="stateHidden|adjustResize"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>

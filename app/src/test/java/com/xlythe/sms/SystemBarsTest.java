@@ -1,19 +1,24 @@
 package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.app.Application;
 import android.content.Intent;
+import android.graphics.Color;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -32,10 +37,7 @@ import org.robolectric.shadows.ShadowLooper;
 
 import java.util.concurrent.TimeUnit;
 
-/**
- * From Android 15 the window reaches under the system bars; the new message, contact search and share
- * screens keep clear of them, and a list's rows reach under them while their content keeps clear.
- */
+/** The screens draw under the system bars while keeping interactive content clear of them. */
 @RunWith(RobolectricTestRunner.class)
 @Config(minSdk = 30)
 public class SystemBarsTest {
@@ -55,7 +57,26 @@ public class SystemBarsTest {
 
     @Before
     public void setUp() {
-        TelephonyTestSetup.install(context);
+        if (Build.VERSION.SDK_INT >= 30) {
+            TelephonyTestSetup.install(context);
+        }
+    }
+
+    @Test
+    @Config(sdk = {24, 29, 34})
+    public void olderAndroidDrawsBehindTheBarsWithReadableNavigationIcons() {
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup()) {
+            Window window = controller.get().getWindow();
+            SystemBars.enableOnOlderAndroid(window, Color.WHITE);
+            assertEquals(Color.TRANSPARENT, window.getStatusBarColor());
+            assertEquals(Build.VERSION.SDK_INT < 26 ? 0x99000000 : Color.TRANSPARENT,
+                    window.getNavigationBarColor());
+            assertEquals(Build.VERSION.SDK_INT >= 26, WindowCompat.getInsetsController(window, window.getDecorView())
+                    .isAppearanceLightNavigationBars());
+            SystemBars.enableOnOlderAndroid(window, Color.BLACK);
+            assertFalse(WindowCompat.getInsetsController(window, window.getDecorView())
+                    .isAppearanceLightNavigationBars());
+        }
     }
 
     @Test
@@ -71,7 +92,7 @@ public class SystemBarsTest {
     }
 
     @Test
-    @Config(minSdk = 35, qualifiers = "w360dp-h340dp")
+    @Config(qualifiers = "w360dp-h340dp")
     public void theCoverComposeAndContactListKeepClearOfTheKeyboard() {
         ActivityController<ComposeActivity> compose = Robolectric.buildActivity(ComposeActivity.class).setup();
         ActivityController<ContactSearchActivity> contacts =

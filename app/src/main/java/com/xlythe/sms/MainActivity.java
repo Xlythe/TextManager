@@ -187,7 +187,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mFab.setEnabled(false);
         mFab.setOnClickListener(v -> startActivity(new Intent(this, ComposeActivity.class)));
 
-        // From Android 15 the window reaches under the system bars. The app bar pads itself for the
+        // The window reaches under the system bars. The app bar pads itself for the
         // status bar; the toolbar's sides and the button keep clear of the rest. The rows reach both
         // sides of the window and pad their content instead, so no band of background shows beside
         // them in landscape. The headers are laid out once, so they're redone when the sides change.
@@ -515,7 +515,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         @Override
         public boolean onCreateActionMode(ActionMode mode, Menu menu) {
             mode.getMenuInflater().inflate(R.menu.selected_menu, menu);
-            SystemBars.setActionModeShowing(getWindow(), true);
+            if (messagingTheme() == null) SystemBars.setActionModeShowing(getWindow(), true);
             setBandColor(R.color.scheme_surface_container);
             return true;
         }
@@ -560,7 +560,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             mode.finish();
             mAdapter.clearSelection();
             mActionMode = null;
-            SystemBars.setActionModeShowing(getWindow(), false);
+            if (messagingTheme() == null) SystemBars.setActionModeShowing(getWindow(), false);
             setBandColor(R.color.inbox_band);
             AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
             params.setScrollFlags(mComposeInToolbar ? 0 : TOOLBAR_SCROLL_FLAGS);

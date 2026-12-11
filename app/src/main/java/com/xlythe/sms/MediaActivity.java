@@ -1,10 +1,16 @@
 package com.xlythe.sms;
 
+import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 
 import androidx.annotation.Nullable;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 
+import com.xlythe.messaging.theme.MessagingTheme;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.view.camera.viewer.MediaListener;
 import com.xlythe.view.camera.viewer.MediaView;
@@ -23,6 +29,14 @@ public class MediaActivity extends ThemedMessagingActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_media);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            // Let the viewer's surround reach the edges and keep playback inside the safe area.
+            ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.media_viewport), (view, insets) -> {
+                Insets bars = SystemBars.of(insets);
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        }
 
         Attachment attachment = getIntent().getParcelableExtra(EXTRA_ATTACHMENT);
         mMedia = findViewById(R.id.media);
@@ -36,6 +50,11 @@ public class MediaActivity extends ThemedMessagingActivity {
             }
         });
         mMedia.setUri(attachment == null ? null : attachment.getUri());
+    }
+
+    @Override
+    protected int navigationSurface(@Nullable MessagingTheme theme) {
+        return Color.BLACK;
     }
 
     @Override

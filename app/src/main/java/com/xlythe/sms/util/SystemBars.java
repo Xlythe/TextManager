@@ -13,6 +13,7 @@ import androidx.annotation.IntDef;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -24,11 +25,7 @@ import com.xlythe.sms.R;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
-/**
- * Keeps views clear of the system bars. From Android 15 the window reaches under the status bar, the
- * navigation bar and any display cutout; before that the window stops at them, and the insets these
- * listeners see are 0.
- */
+/** Lets a window draw behind the system bars and keeps its controls clear of the insets. */
 public final class SystemBars {
     /** The edge of the window a space view fills to the bar along it. */
     @Retention(RetentionPolicy.SOURCE)
@@ -36,6 +33,28 @@ public final class SystemBars {
     public @interface Edge {}
 
     private SystemBars() {}
+
+    @MainThread
+    public static void enableOnOlderAndroid(Window window, @ColorInt int navigationSurface) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) return;
+        WindowCompat.enableEdgeToEdge(window);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false);
+            // Keep the platform's protection for three-button navigation.
+            window.setNavigationBarContrastEnforced(true);
+        }
+        protectLightNavigationButtons(window);
+        WindowCompat.getInsetsController(window, window.getDecorView())
+                .setAppearanceLightNavigationBars(ColorUtils.calculateLuminance(navigationSurface) > .18);
+    }
+
+    /** Android 7 only has light navigation buttons, so darken the content behind them. */
+    @MainThread
+    public static void protectLightNavigationButtons(Window window) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            window.setNavigationBarColor(0x99000000);
+        }
+    }
 
     /** The system bars and display cutout the window reaches under, on each side. */
     public static Insets of(WindowInsetsCompat insets) {
@@ -51,7 +70,7 @@ public final class SystemBars {
     /** Pads a scrollable area above the keyboard in an edge-to-edge window. */
     @MainThread
     public static void padForIme(View view) {
-        pad(view, true, Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM);
+        pad(view, true, true);
     }
 
     private static void pad(View view, boolean bottom, boolean ime) {
@@ -178,14 +197,10 @@ public final class SystemBars {
 
     /**
      * Gives the status bar dark icons while a light contextual action bar shows, and light icons
-     * again once it closes. From Android 15 the action bar reaches under the transparent status bar;
-     * before that the status bar keeps its own dark colour above the action bar.
+     * again once it closes.
      */
     @MainThread
     public static void setActionModeShowing(Window window, boolean showing) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            return;
-        }
         // The selection bar is a light surface only in the light theme; the dark one keeps light icons.
         int night = window.getContext().getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         WindowCompat.getInsetsController(window, window.getDecorView())

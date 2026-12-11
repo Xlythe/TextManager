@@ -3,15 +3,14 @@ package com.xlythe.sms;
 import android.annotation.TargetApi;
 import android.app.ActivityOptions;
 import android.content.Intent;
-import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Pair;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewTreeObserver;
-import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.TextView;
 
@@ -52,7 +51,6 @@ public class ComposeActivity extends ThemedMessagingActivity {
         boolean coverSized = CompactWindow.isCoverSized(getResources().getConfiguration());
         if (coverSized) {
             toolbar.setMinimumHeight(getResources().getDimensionPixelSize(R.dimen.compact_toolbar_height));
-            getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
         setSupportActionBar(toolbar);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
@@ -60,11 +58,7 @@ public class ComposeActivity extends ThemedMessagingActivity {
         // the other bars.
         SystemBars.pad(toolbar, false);
         NestedScrollView fields = findViewById(R.id.compose_fields);
-        if (coverSized) {
-            SystemBars.padForIme(fields);
-        } else {
-            SystemBars.pad(fields, true);
-        }
+        SystemBars.padForIme(fields);
 
         mManager = TextManager.getInstance(getBaseContext());
 
@@ -212,7 +206,10 @@ public class ComposeActivity extends ThemedMessagingActivity {
         Intent intent = new Intent(getApplicationContext(), ContactSearchActivity.class);
         intent.putParcelableArrayListExtra(EXTRA_CONTACTS, mContacts.getContacts());
         intent.putExtra(EXTRA_CURSOR, mContacts.getSelectionStart());
-        if (Build.VERSION.SDK_INT >= 21) {
+        // With animations disabled, the shared element can leave the search field hidden
+        // as the older edge-to-edge window resizes for the keyboard.
+        if (Settings.Global.getFloat(getContentResolver(), Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) > 0
+                && Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0) {
             ActivityOptions options = ActivityOptions.makeSceneTransitionAnimation(this,
                     Pair.create(mContacts, "edit_text"));
             startActivityForResult(intent, REQUEST_CODE_CONTACT, options.toBundle());
