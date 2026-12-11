@@ -7,9 +7,11 @@ import static org.junit.Assert.assertFalse;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.Application;
 import android.app.role.RoleManager;
 import android.content.ContentProvider;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -46,9 +48,12 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowActivity;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowRoleManager;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -249,6 +254,75 @@ public class GalleryPicksTest {
         assertTrue("back sent the pick", sends.all().isEmpty());
     }
 
+    @Test
+    public void browseWorksWithoutGalleryPermissionAndStagesTheSelectedFiles() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            shadowOf(context).denyPermissions(Manifest.permission.READ_MEDIA_IMAGES,
+                    Manifest.permission.READ_MEDIA_VIDEO);
+        } else {
+            shadowOf(context).denyPermissions(Manifest.permission.READ_EXTERNAL_STORAGE);
+        }
+        MessageActivity activity = showGallery();
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.layout_permissions).getVisibility());
+        Uri photo = Uri.parse("content://test.documents/image/album");
+        Uri video = Uri.parse("content://test.documents/video/album");
+        register(photo.getAuthority(), new Gallery(deletedMedia));
+        ShadowContentResolver resolver = shadowOf(context.getContentResolver());
+        resolver.registerInputStream(photo, new ByteArrayInputStream(new byte[] {1, 2, 3}));
+        resolver.registerInputStream(video, new ByteArrayInputStream(new byte[] {4, 5, 6}));
+        ClipData files = ClipData.newUri(context.getContentResolver(), "Album", photo);
+        files.addItem(new ClipData.Item(video));
+        Intent result = new Intent();
+        result.setClipData(files);
+
+        browse(activity, Activity.RESULT_OK, result);
+        long deadline = System.currentTimeMillis() + 5000;
+        while (activity.isImportingFiles() && System.currentTimeMillis() < deadline) {
+            idle();
+            Thread.yield();
+        }
+
+        assertEquals(2, activity.getTray().getPhotos().size());
+        for (Uri copy : activity.getTray().getPhotos()) {
+            assertEquals("file", copy.getScheme());
+            assertEquals(3, new File(copy.getPath()).length());
+        }
+        assertTrue(sends.all().isEmpty());
+        sendPicks(activity).performClick();
+        List<Text> queued = sent(1);
+        assertEquals(1, queued.size());
+        List<Attachment> parts = queued.get(0).getAttachments();
+        assertEquals(2, parts.size());
+        assertEquals(Attachment.Type.HIGH_RES_IMAGE, parts.get(0).getType());
+        assertEquals(Attachment.Type.VIDEO, parts.get(1).getType());
+        assertTrue(deletedMedia.isEmpty());
+    }
+
+    @Test
+    public void cancellingBrowseKeepsTheLocalPickAndDoesNotSend() {
+        MessageActivity activity = openGallery();
+        item(activity, 0).performClick();
+
+        browse(activity, Activity.RESULT_CANCELED, null);
+
+        assertEquals(Arrays.asList(PHOTO), activity.getTray().getPhotos());
+        assertTrue(sends.all().isEmpty());
+    }
+
+    private static void browse(MessageActivity activity, int resultCode, Intent result) {
+        View browse = activity.findViewById(R.id.browse_files);
+        assertTrue(browse.isShown());
+        assertTrue(browse.performClick());
+        ShadowActivity.IntentForResult picker = shadowOf(activity).getNextStartedActivityForResult();
+        assertNotNull(picker);
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.intent.getAction());
+        assertTrue(picker.intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
+        assertEquals(Arrays.asList("image/*", "video/*"),
+                Arrays.asList(picker.intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)));
+        assertTrue(activity.getActivityResultRegistry().dispatchResult(picker.requestCode, resultCode, result));
+        idle();
+    }
+
     /** The gallery panel's send button. */
     private static ExtendedFloatingActionButton sendPicks(MessageActivity activity) {
         ExtendedFloatingActionButton send = activity.findViewById(R.id.send_picks);
@@ -258,6 +332,20 @@ public class GalleryPicksTest {
 
     /** Opens the conversation, then its gallery panel, and waits for the gallery to list. */
     private MessageActivity openGallery() {
+        MessageActivity activity = showGallery();
+        // The gallery is read on a loader's thread, then listed on the main thread.
+        long deadline = System.currentTimeMillis() + 5000;
+        while (list(activity) == null || list(activity).getAdapter() == null
+                || list(activity).getAdapter().getItemCount() < 2) {
+            assertTrue("The gallery never listed", System.currentTimeMillis() < deadline);
+            idle();
+            Thread.yield();
+        }
+        idle();
+        return activity;
+    }
+
+    private MessageActivity showGallery() {
         Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
         Intent open = new Intent(context, MessageActivity.class)
                 .putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
@@ -267,15 +355,6 @@ public class GalleryPicksTest {
         activity.findViewById(R.id.attach).performClick();
         idle();
         activity.findViewById(R.id.gallery).performClick();
-        idle();
-        // The gallery is read on a loader's thread, then listed on the main thread.
-        long deadline = System.currentTimeMillis() + 5000;
-        while (list(activity) == null || list(activity).getAdapter() == null
-                || list(activity).getAdapter().getItemCount() < 2) {
-            assertTrue("The gallery never listed", System.currentTimeMillis() < deadline);
-            idle();
-            Thread.yield();
-        }
         idle();
         return activity;
     }

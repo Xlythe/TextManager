@@ -52,7 +52,7 @@ public class ComposeActivity extends ThemedMessagingActivity {
     private TextView mMessage;
     private TextManager mManager;
     private ComposerTray mTray;
-    private ComposeAttachmentImport mImport;
+    private MediaAttachmentImport mImport;
     private final ActivityResultLauncher<PickVisualMediaRequest> mPickMedia =
             registerForActivityResult(new ActivityResultContracts.PickMultipleVisualMedia(), this::importMedia);
 
@@ -90,7 +90,7 @@ public class ComposeActivity extends ThemedMessagingActivity {
             ArrayList<Uri> media = savedInstanceState.getParcelableArrayList(KEY_MEDIA);
             if (media != null) mTray.restore(media);
         }
-        mImport = new ViewModelProvider(this).get(ComposeAttachmentImport.class);
+        mImport = new ViewModelProvider(this).get(MediaAttachmentImport.class);
         mImport.importing().observe(this, importing -> invalidateOptionsMenu());
         mImport.ready().observe(this, result -> {
             if (result == null) return;

@@ -20,7 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Copies picked media before the composer or a queued send loses the picker's read grant. */
-public final class ComposeAttachmentImport extends ViewModel {
+public final class MediaAttachmentImport extends ViewModel {
     private final ExecutorService copier = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final MutableLiveData<Boolean> importing = new MutableLiveData<>(false);

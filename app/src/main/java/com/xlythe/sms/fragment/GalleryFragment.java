@@ -1,6 +1,7 @@
 package com.xlythe.sms.fragment;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.database.Cursor;
@@ -11,12 +12,15 @@ import android.provider.MediaStore;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import com.xlythe.sms.R;
 import com.xlythe.sms.adapter.AttachmentAdapter;
 import com.xlythe.sms.decoration.GalleryItemDecoration;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -26,6 +30,8 @@ import androidx.loader.content.CursorLoader;
 import androidx.loader.content.Loader;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+
+import java.util.List;
 
 import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
 
@@ -42,6 +48,12 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
 
         /** Picks the item for the next message, or takes it back out if it's picked. */
         void togglePick(@NonNull Uri uri);
+
+        /** Whether the composer is still copying a selection. */
+        boolean isImportingFiles();
+
+        /** Copies the files into the draft while the picker grants access to them. */
+        void importFiles(@NonNull List<Uri> media);
 
         /** How many picks a send would send now: 0 while nothing can be sent. */
         int sendablePicks();
@@ -90,6 +102,13 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     private RecyclerView mAttachments;
     private View mPermissionPrompt;
     private View mManageSelection;
+    private View mBrowseFiles;
+    private View mImportProgress;
+    private final ActivityResultLauncher<String[]> mOpenFiles = registerForActivityResult(
+            new ActivityResultContracts.OpenMultipleDocuments(), media -> {
+                Host host = host();
+                if (host != null && !media.isEmpty()) host.importFiles(media);
+            });
     /** Sends the picks from the panel, shown while there are any. */
     private ExtendedFloatingActionButton mSendPicks;
     /** Whether this screen has asked for where photos were taken, so a refusal isn't asked again in a loop. */
@@ -124,6 +143,16 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
 
         mManageSelection = rootView.findViewById(R.id.manage_selection);
         mManageSelection.setOnClickListener(v -> requestMedia());
+
+        mBrowseFiles = rootView.findViewById(R.id.browse_files);
+        mImportProgress = rootView.findViewById(R.id.gallery_import_progress);
+        mBrowseFiles.setOnClickListener(v -> {
+            try {
+                mOpenFiles.launch(new String[] {"image/*", "video/*"});
+            } catch (ActivityNotFoundException noFilesApp) {
+                Toast.makeText(requireContext(), R.string.gallery_files_unavailable, Toast.LENGTH_SHORT).show();
+            }
+        });
 
         mSendPicks = rootView.findViewById(R.id.send_picks);
         Host host = host();
@@ -231,6 +260,9 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     @Override
     public void onDestroyView() {
         LoaderManager.getInstance(this).destroyLoader(0);
+        mBrowseFiles = null;
+        mImportProgress = null;
+        mSendPicks = null;
         super.onDestroyView();
     }
 
@@ -266,6 +298,9 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     /** Shows the send button with the number of picks while there are any, and hides it when there are none. */
     private void showSendPicks(boolean animate) {
         Host host = host();
+        boolean importing = host != null && host.isImportingFiles();
+        mBrowseFiles.setEnabled(host != null && !importing);
+        mImportProgress.setVisibility(importing ? View.VISIBLE : View.GONE);
         int picks = host != null ? host.sendablePicks() : 0;
         if (picks > 0) {
             mSendPicks.setText(String.valueOf(picks));
