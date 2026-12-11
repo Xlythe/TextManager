@@ -103,15 +103,7 @@ public class CompactConversationTest {
         RuntimeEnvironment.setFontScale(2f);
         try {
             Toolbar toolbar = open().findViewById(R.id.toolbar);
-            TextView title = null;
-            for (int i = 0; i < toolbar.getChildCount(); i++) {
-                View child = toolbar.getChildAt(i);
-                if (child instanceof TextView
-                        && ((TextView) child).getText().equals(toolbar.getTitle())) {
-                    title = (TextView) child;
-                    break;
-                }
-            }
+            TextView title = toolbar.findViewById(R.id.conversation_name);
             assertNotNull(title);
             assertNotNull(title.getLayout());
             int requiredHeight = title.getLayout().getHeight()
