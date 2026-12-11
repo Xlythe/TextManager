@@ -5,14 +5,16 @@ import android.app.ActivityOptions;
 import android.content.Intent;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.Pair;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.inputmethod.EditorInfo;
-import android.widget.TextView;
+import android.widget.EditText;
 
 import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.InteractionHaptics;
@@ -39,7 +41,8 @@ public class ComposeActivity extends ThemedMessagingActivity {
     private static final int REQUEST_CODE_CONTACT = 10001;
 
     private ContactEditText mContacts;
-    private TextView mMessage;
+    private boolean mKeepsNewMessageDraft;
+    private EditText mMessage;
     private TextManager mManager;
 
     @Override
@@ -70,6 +73,8 @@ public class ComposeActivity extends ThemedMessagingActivity {
 
         mContacts = findViewById(R.id.contacts);
         mMessage = findViewById(R.id.message);
+        Intent intent = getIntent();
+        mKeepsNewMessageDraft = intent.getAction() == null && intent.getData() == null;
         if (coverSized) {
             int padding = getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
             mMessage.setPaddingRelative(padding, padding / 2, padding, padding / 2);
@@ -89,10 +94,15 @@ public class ComposeActivity extends ThemedMessagingActivity {
         });
 
         if (savedInstanceState == null) {
-            // This is the first time this Activity is launched. Lets check the intent to prepopulate the message.
-            Intent intent = getIntent();
+            // New Message resumes its draft. An external launch uses its own recipients and text.
             String action = intent.getAction();
-            if (Intent.ACTION_SEND.equals(action)
+            if (mKeepsNewMessageDraft) {
+                Drafts.NewMessage draft = Drafts.getNewMessage(this);
+                mContacts.setText(draft.recipients);
+                mContacts.setSelection(mContacts.length());
+                mMessage.setText(draft.body);
+                mMessage.setSelection(mMessage.length());
+            } else if (Intent.ACTION_SEND.equals(action)
                     || Intent.ACTION_SENDTO.equals(action)
                     || Intent.ACTION_VIEW.equals(action)) {
                 String[] recipients = MessageUtils.getRecipients(intent);
@@ -109,6 +119,26 @@ public class ComposeActivity extends ThemedMessagingActivity {
                 mMessage.setText(body);
             }
         }
+    }
+
+    @Override
+    protected void onPostCreate(@Nullable Bundle savedInstanceState) {
+        super.onPostCreate(savedInstanceState);
+        if (!mKeepsNewMessageDraft) return;
+
+        // Restore the window's state before listening for edits.
+        TextWatcher keepDraft = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable text) {
+                Drafts.putNewMessage(ComposeActivity.this, mContacts.getText().toString(),
+                        mMessage.getText().toString());
+            }
+        };
+        mContacts.addTextChangedListener(keepDraft);
+        mMessage.addTextChangedListener(keepDraft);
     }
 
     private void fitCoverEditor(NestedScrollView fields, int minimumHeight) {
@@ -132,6 +162,7 @@ public class ComposeActivity extends ThemedMessagingActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (mContacts == null) return;
         mContacts.setEnabled(mManager.isDefaultSmsPackage());
         mMessage.setEnabled(mManager.isDefaultSmsPackage());
     }
@@ -191,8 +222,14 @@ public class ComposeActivity extends ThemedMessagingActivity {
         int id = item.getItemId();
 
         if (id == R.id.action_send) {
-            if (!TextUtils.isEmpty(mMessage.getText().toString()) && !TextUtils.isEmpty(mContacts.getText().toString())) {
-                mManager.send(mMessage.getText().toString()).to(mContacts.getContacts());
+            if (mContacts == null || !mManager.isDefaultSmsPackage()) return true;
+            ArrayList<Contact> recipients = mContacts.getContacts();
+            String body = mMessage.getText().toString();
+            if (!body.isEmpty() && !recipients.isEmpty()) {
+                mManager.send(body).to(recipients);
+                if (mKeepsNewMessageDraft) {
+                    Drafts.clearSentNewMessage(this, mContacts.getText().toString(), body);
+                }
                 InteractionHaptics.confirm(findViewById(R.id.toolbar));
                 finish();
             }
