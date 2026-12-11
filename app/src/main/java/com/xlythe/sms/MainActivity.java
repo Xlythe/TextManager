@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -103,8 +104,6 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
                     | AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS
                     | AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP;
 
-    private static final int TOOLBAR_SCROLL_FLAGS_SELECT = 0;
-
     private static final String KEY_REQUEST_PERMISSIONS_FLAG = "request_permissions";
     private static final String KEY_REQUEST_BUBBLE_PERMISSIONS_FLAG = "request_bubble_permissions";
 
@@ -112,6 +111,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private Thread.ThreadCursor mThreads;
 
     private ViewGroup mEmptyState;
+    private AppBarLayout mAppBar;
     private Toolbar mToolbar;
     private FloatingActionButton mFab;
     private boolean mComposeInToolbar;
@@ -170,7 +170,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             findViewById(R.id.empty_text).setPadding(0, 0, 0, 0);
         }
         setSupportActionBar(mToolbar);
-        ((AppBarLayout) findViewById(R.id.appbar)).addOnOffsetChangedListener((appBarLayout, verticalOffset) -> mActionBarCollapsed = verticalOffset < 0);
+        mAppBar = findViewById(R.id.appbar);
+        mAppBar.addOnOffsetChangedListener((appBarLayout, verticalOffset) -> mActionBarCollapsed = verticalOffset < 0);
 
         // The rows scroll up under the sheet's rounded top, not past it.
         findViewById(R.id.sheet).setClipToOutline(true);
@@ -186,6 +187,9 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         }
         mFab.setEnabled(false);
         mFab.setOnClickListener(v -> startActivity(new Intent(this, ComposeActivity.class)));
+
+        // The amount of room for conversations can change with the rows, insets or window size.
+        mRecyclerView.getViewTreeObserver().addOnGlobalLayoutListener(this::updateToolbarScroll);
 
         // The window reaches under the system bars. The app bar pads itself for the
         // status bar; the toolbar's sides and the button keep clear of the rest. The rows reach both
@@ -375,10 +379,6 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             updateShortcuts();
         }
 
-        AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
-        params.setScrollFlags(mComposeInToolbar ? 0 : TOOLBAR_SCROLL_FLAGS);
-        mToolbar.setLayoutParams(params);
-
         setComposeAvailable(true);
         updateEmptyState();
     }
@@ -400,6 +400,36 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         boolean empty = mThreads.getCount() == 0;
         mEmptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
         mRecyclerView.setVisibility(empty ? View.GONE : View.VISIBLE);
+    }
+
+    private void updateToolbarScroll() {
+        boolean collapsible = mFab.isEnabled() && !mComposeInToolbar && mActionMode == null
+                && mRecyclerView.getVisibility() == View.VISIBLE && rowsOverflowExpandedViewport();
+        AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
+        int flags = collapsible ? TOOLBAR_SCROLL_FLAGS : 0;
+        if (params.getScrollFlags() == flags) return;
+
+        params.setScrollFlags(flags);
+        mToolbar.setLayoutParams(params);
+        if (!collapsible) mAppBar.setExpanded(true, false);
+    }
+
+    private boolean rowsOverflowExpandedViewport() {
+        RecyclerView.LayoutManager layout = mRecyclerView.getLayoutManager();
+        if (layout.getChildCount() == 0 || layout.getItemCount() == 0) return false;
+
+        View first = layout.findViewByPosition(0);
+        View last = layout.findViewByPosition(layout.getItemCount() - 1);
+        if (first == null || last == null) return true;
+
+        Rect bounds = new Rect();
+        layout.getDecoratedBoundsWithMargins(first, bounds);
+        int top = bounds.top;
+        layout.getDecoratedBoundsWithMargins(last, bounds);
+        int rowsHeight = bounds.bottom - top + mRecyclerView.getPaddingTop() + mRecyclerView.getPaddingBottom();
+        // The scrolling view's measured height includes the space released as the bar collapses.
+        int expandedViewport = mRecyclerView.getHeight() - mAppBar.getTotalScrollRange();
+        return rowsHeight > expandedViewport;
     }
 
     private void defaultSmsNotGranted() {
@@ -524,7 +554,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         @Override
         public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
             AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
-            params.setScrollFlags(TOOLBAR_SCROLL_FLAGS_SELECT);
+            params.setScrollFlags(0);
             mToolbar.setLayoutParams(params);
             mRecyclerView.setNestedScrollingEnabled(false);
             return false;
@@ -562,10 +592,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             mActionMode = null;
             if (messagingTheme() == null) SystemBars.setActionModeShowing(getWindow(), false);
             setBandColor(R.color.inbox_band);
-            AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
-            params.setScrollFlags(mComposeInToolbar ? 0 : TOOLBAR_SCROLL_FLAGS);
-            mToolbar.setLayoutParams(params);
             mRecyclerView.setNestedScrollingEnabled(true);
+            updateToolbarScroll();
         }
     }
 
