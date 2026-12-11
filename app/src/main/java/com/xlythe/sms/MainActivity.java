@@ -18,6 +18,8 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -131,6 +133,13 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             updateShortcuts();
         }
     };
+    private final ActivityResultLauncher<Intent> openConversation = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && mAdapter != null
+                        && mManager.isDefaultSmsPackage() && hasPermissions(this, REQUIRED_PERMISSIONS)) {
+                    mMessageObserver.notifyDataChanged();
+                }
+            });
 
     private final ActionModeCallback mActionModeCallback = new ActionModeCallback();
     private ActionMode mActionMode;
@@ -499,7 +508,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             if (mPanes.isSplit()) {
                 i.putExtra(MessageActivity.EXTRA_INBOX_SCROLL, mRecyclerView.getLayoutManager().onSaveInstanceState());
             }
-            startActivity(i);
+            openConversation.launch(i);
         }
     }
 

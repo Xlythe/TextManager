@@ -723,6 +723,12 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         notifyDataSetChanged();
     }
 
+    public void refreshContacts() {
+        mTextLruCache.evictAll();
+        mNumberLruCache.evictAll();
+        notifyDataSetChanged();
+    }
+
     public interface OnClickListener {
         void onItemClicked(Text text);
         /**

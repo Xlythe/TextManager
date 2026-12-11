@@ -1,5 +1,6 @@
 package com.xlythe.sms;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -12,6 +13,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.util.TypedValue;
 import android.view.Gravity;
 
@@ -33,6 +35,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.MainThread;
 import androidx.annotation.Nullable;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
@@ -45,6 +49,15 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 public class InfoActivity extends ThemedMessagingActivity {
+    private TextManager manager;
+    private Thread thread;
+    private final ActivityResultLauncher<Intent> openContactEditor = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (thread == null) return;
+                showParticipants(ContactEditor.refreshParticipants(manager, thread.getLatestMessage()));
+                setResult(RESULT_OK);
+            });
+
     @Override
     protected long conversationIn(Intent intent) {
         Thread thread = intent.getParcelableExtra(MessageActivity.EXTRA_THREAD);
@@ -66,9 +79,8 @@ public class InfoActivity extends ThemedMessagingActivity {
         padBottom(findViewById(R.id.info));
         padSides(findViewById(R.id.attachments_heading));
 
-        final TextManager manager =  TextManager.getInstance(this);
-
-        Thread thread = getIntent().getParcelableExtra(MessageActivity.EXTRA_THREAD);
+        manager = TextManager.getInstance(this);
+        thread = getIntent().getParcelableExtra(MessageActivity.EXTRA_THREAD);
         if (thread == null) {
             finish();
             return;
@@ -93,8 +105,27 @@ public class InfoActivity extends ThemedMessagingActivity {
         sections.addView(appearance, sections.indexOfChild(attachmentsHeading));
         padSides(appearance);
 
-        final Set<Contact> contacts = manager.getMembersExceptMe(thread.getLatestMessage()).get();
+        showParticipants(manager.getMembersExceptMe(thread.getLatestMessage()).get());
 
+        RecyclerView recyclerView = findViewById(R.id.recycler_view);
+        recyclerView.setLayoutManager(new GridLayoutManager(this, 2));
+        recyclerView.setHasFixedSize(false);
+        padSides(recyclerView);
+
+        List<Attachment> attachments = manager.getAttachments(thread);
+        Collections.reverse(attachments);
+
+        MessageAttachmentAdapter adapter = new MessageAttachmentAdapter(this, attachments);
+        recyclerView.setAdapter(adapter);
+
+        adapter.setOnClickListener(attachment -> {
+            Intent i = new Intent(getBaseContext(), MediaActivity.class);
+            i.putExtra(MediaActivity.EXTRA_ATTACHMENT, attachment);
+            startActivity(i);
+        });
+    }
+
+    private void showParticipants(Set<Contact> contacts) {
         final TextView name = findViewById(R.id.name);
         final ImageView icon = findViewById(R.id.icon);
 
@@ -113,6 +144,7 @@ public class InfoActivity extends ThemedMessagingActivity {
         // Only the default SMS app may read or change the blocked numbers.
         boolean blocking = Build.VERSION.SDK_INT >= 24 && manager.isDefaultSmsPackage();
         ViewGroup participants = findViewById(R.id.holder);
+        participants.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(this);
         for (Contact contact : contacts) {
             View row = inflater.inflate(R.layout.info_participant, participants, false);
@@ -120,23 +152,7 @@ public class InfoActivity extends ThemedMessagingActivity {
             padSides(row);
             participants.addView(row);
         }
-
-        RecyclerView recyclerView = findViewById(R.id.recycler_view);
-        recyclerView.setLayoutManager(new GridLayoutManager(this, 2));
-        recyclerView.setHasFixedSize(false);
-        padSides(recyclerView);
-
-        List<Attachment> attachments = manager.getAttachments(thread);
-        Collections.reverse(attachments);
-
-        MessageAttachmentAdapter adapter = new MessageAttachmentAdapter(this, attachments);
-        recyclerView.setAdapter(adapter);
-
-        adapter.setOnClickListener(attachment -> {
-            Intent i = new Intent(getBaseContext(), MediaActivity.class);
-            i.putExtra(MediaActivity.EXTRA_ATTACHMENT, attachment);
-            startActivity(i);
-        });
+        ViewCompat.requestApplyInsets(participants);
     }
 
     /**
@@ -181,6 +197,7 @@ public class InfoActivity extends ThemedMessagingActivity {
         ImageView avatar = row.findViewById(R.id.participant_avatar);
         TextView title = row.findViewById(R.id.participant_name);
         TextView details = row.findViewById(R.id.participant_details);
+        Button edit = row.findViewById(R.id.participant_edit);
         Button block = row.findViewById(R.id.participant_block);
 
         String number = number(contact);
@@ -197,6 +214,23 @@ public class InfoActivity extends ThemedMessagingActivity {
         }
         details.setText(detail);
         details.setVisibility(TextUtils.isEmpty(detail) ? View.GONE : View.VISIBLE);
+
+        Intent editor = ContactEditor.intentFor(contact);
+        if (editor == null) {
+            edit.setVisibility(View.GONE);
+        } else {
+            boolean saved = Intent.ACTION_EDIT.equals(editor.getAction());
+            edit.setText(saved ? R.string.info_edit_contact : R.string.info_add_contact);
+            edit.setContentDescription(getString(saved ? R.string.info_edit_contact_description
+                    : R.string.info_add_contact_description, contact.getDisplayName()));
+            edit.setOnClickListener(v -> {
+                try {
+                    openContactEditor.launch(editor);
+                } catch (ActivityNotFoundException unavailable) {
+                    Toast.makeText(this, R.string.info_contact_editor_unavailable, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
 
         if (manager == null) {
             block.setVisibility(View.GONE);
