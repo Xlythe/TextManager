@@ -50,7 +50,7 @@ public class ComposeActivity extends ThemedMessagingActivity {
         Toolbar toolbar = findViewById(R.id.toolbar);
         boolean coverSized = CompactWindow.isCoverSized(getResources().getConfiguration());
         if (coverSized) {
-            toolbar.getLayoutParams().height = getResources().getDimensionPixelSize(R.dimen.compact_toolbar_height);
+            toolbar.setMinimumHeight(getResources().getDimensionPixelSize(R.dimen.compact_toolbar_height));
             getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
         setSupportActionBar(toolbar);

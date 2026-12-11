@@ -145,7 +145,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mToolbar = findViewById(R.id.toolbar);
         mComposeInToolbar = CompactWindow.isCoverSized(getResources().getConfiguration());
         if (mComposeInToolbar) {
-            mToolbar.getLayoutParams().height = getResources().getDimensionPixelSize(R.dimen.compact_toolbar_height);
+            mToolbar.setMinimumHeight(getResources().getDimensionPixelSize(R.dimen.compact_toolbar_height));
             findViewById(R.id.band).setVisibility(View.GONE);
             findViewById(R.id.empty_illustration).setVisibility(View.GONE);
             findViewById(R.id.empty_text).setPadding(0, 0, 0, 0);

@@ -2,6 +2,7 @@ package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -94,6 +95,32 @@ public class CompactConversationTest {
         assertFalse(MessageActivity.isCompact(configuration));
         configuration.screenHeightDp = Configuration.SCREEN_HEIGHT_DP_UNDEFINED;
         assertFalse(MessageActivity.isCompact(configuration));
+    }
+
+    @Test
+    public void theCompactToolbarFitsTheTitleAtLargeFontScale() {
+        float originalFontScale = RuntimeEnvironment.getFontScale();
+        RuntimeEnvironment.setFontScale(2f);
+        try {
+            Toolbar toolbar = open().findViewById(R.id.toolbar);
+            TextView title = null;
+            for (int i = 0; i < toolbar.getChildCount(); i++) {
+                View child = toolbar.getChildAt(i);
+                if (child instanceof TextView
+                        && ((TextView) child).getText().equals(toolbar.getTitle())) {
+                    title = (TextView) child;
+                    break;
+                }
+            }
+            assertNotNull(title);
+            assertNotNull(title.getLayout());
+            int requiredHeight = title.getLayout().getHeight()
+                    + title.getCompoundPaddingTop() + title.getCompoundPaddingBottom();
+            assertTrue("The title must have enough height for its full line",
+                    title.getHeight() >= requiredHeight);
+        } finally {
+            RuntimeEnvironment.setFontScale(originalFontScale);
+        }
     }
 
     /**
