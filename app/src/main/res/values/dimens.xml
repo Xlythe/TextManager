@@ -19,6 +19,7 @@
     <!-- A short window's conversation bar, and its one-row composer. -->
     <dimen name="compact_toolbar_height">48dp</dimen>
     <dimen name="compact_composer_height">52dp</dimen>
+    <dimen name="compact_min_transcript_height">64dp</dimen>
     <dimen name="cover_content_padding">8dp</dimen>
 
     <dimen name="message_profile_dimen">40dp</dimen>

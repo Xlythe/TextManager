@@ -141,6 +141,10 @@ public class MessageActivity extends ThemedMessagingActivity
     // True once the name pill was tapped to bring the bar back while typing. Cleared when the
     // keyboard and the panel close.
     private boolean mToolbarRequested;
+    private boolean mCompactKeyboardOpen;
+    private boolean mCompactPanelOpen;
+    private boolean mCompactPillHidden;
+    private boolean mCompactSingleLine;
     // Swap's attachment visibility can change when the keyboard or the field takes over.
     private final ViewTreeObserver.OnGlobalLayoutListener mComposerLayoutUpdater = () -> {
         updateComposerBack();
@@ -252,13 +256,9 @@ public class MessageActivity extends ThemedMessagingActivity
         Configuration configuration = getResources().getConfiguration();
         if (isCompact(configuration)) {
             mEditText.setImeOptions(mEditText.getImeOptions() | EditorInfo.IME_FLAG_NO_FULLSCREEN);
-        }
-        if (CompactWindow.isCoverSized(configuration)) {
             int padding = getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
             mEditText.setPaddingRelative(mEditText.getPaddingStart(), padding, mEditText.getPaddingEnd(), padding);
-            mEditText.setMaxLines(2);
-        } else if (isCompact(configuration)) {
-            mEditText.setMaxLines(3);
+            mEditText.setMaxLines(CompactWindow.isCoverSized(configuration) ? 2 : 3);
         }
 
         setSendable(false);
@@ -694,11 +694,28 @@ public class MessageActivity extends ThemedMessagingActivity
         if (mNamePill == null) {
             return;
         }
-        boolean inputOpen = mEditText.getKeyboardVisibility() || mEditText.getFragmentVisibility();
-        int visibleLines = inputOpen || CompactWindow.isCoverSized(getResources().getConfiguration()) ? 2 : 3;
-        if (mEditText.getMaxLines() != visibleLines) {
-            mEditText.setMaxLines(visibleLines);
+        boolean keyboard = mEditText.getKeyboardVisibility();
+        boolean panel = mEditText.getFragmentVisibility();
+        boolean inputOpen = keyboard || panel;
+        if (keyboard != mCompactKeyboardOpen || panel != mCompactPanelOpen) {
+            mCompactKeyboardOpen = keyboard;
+            mCompactPanelOpen = panel;
+            mCompactPillHidden = false;
+            mCompactSingleLine = false;
+        } else if (inputOpen && !mToolbarRequested && mRecyclerView != null && mRecyclerView.isLaidOut()
+                && getResources().getConfiguration().fontScale >= 1.5f
+                && mRecyclerView.getHeight() < getResources().getDimensionPixelSize(R.dimen.compact_min_transcript_height)) {
+            // A tall IME or picker can leave less than one message's worth of room. Relinquish the
+            // optional title first. If the next layout is still tight, keep the draft in one line.
+            if (mCompactPillHidden) {
+                mCompactSingleLine |= keyboard && mEditText.getLineCount() > 1;
+            } else {
+                mCompactPillHidden = true;
+            }
         }
+        int visibleLines = mCompactSingleLine ? 1
+                : inputOpen || CompactWindow.isCoverSized(getResources().getConfiguration()) ? 2 : 3;
+        if (mEditText.getMaxLines() != visibleLines) mEditText.setMaxLines(visibleLines);
         if (!inputOpen) {
             mToolbarRequested = false;
         }
@@ -707,7 +724,7 @@ public class MessageActivity extends ThemedMessagingActivity
         if (mToolbar.getVisibility() != toolbarVisibility) {
             mToolbar.setVisibility(toolbarVisibility);
         }
-        int pillVisibility = hideToolbar ? View.VISIBLE : View.GONE;
+        int pillVisibility = hideToolbar && !mCompactPillHidden ? View.VISIBLE : View.GONE;
         if (mNamePill.getVisibility() != pillVisibility) {
             mNamePill.setVisibility(pillVisibility);
         }

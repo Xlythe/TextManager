@@ -14,6 +14,7 @@ import android.content.pm.ProviderInfo;
 import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.appcompat.widget.Toolbar;
@@ -269,6 +270,35 @@ public class CompactConversationTest {
         assertTrue(composer(activity).getFragmentVisibility());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
         assertFalse(activity.findViewById(R.id.edit_text).isShown());
+    }
+
+    @Test
+    public void aTallPanelAtLargeTextLeavesRoomForTheTranscript() {
+        float originalFontScale = RuntimeEnvironment.getFontScale();
+        RuntimeEnvironment.setFontScale(2f);
+        try {
+            MessageActivity activity = open();
+            activity.findViewById(R.id.attach).performClick();
+            activity.findViewById(R.id.sticker).performClick();
+            settle();
+            View transcript = activity.findViewById(R.id.list);
+            View pill = activity.findViewById(R.id.name_pill);
+            View panel = activity.findViewById(R.id.container);
+            assertEquals(View.VISIBLE, pill.getVisibility());
+
+            // Match a panel that remembers a tall keyboard, leaving just 40 dp before adaptation.
+            ViewGroup.LayoutParams params = panel.getLayoutParams();
+            params.height = panel.getHeight() + transcript.getHeight() - dp(40);
+            panel.setLayoutParams(params);
+            settle();
+
+            assertTrue(composer(activity).getFragmentVisibility());
+            assertEquals(View.GONE, pill.getVisibility());
+            assertTrue(transcript.getHeight() >= activity.getResources()
+                    .getDimensionPixelSize(R.dimen.compact_min_transcript_height));
+        } finally {
+            RuntimeEnvironment.setFontScale(originalFontScale);
+        }
     }
 
     @Test
