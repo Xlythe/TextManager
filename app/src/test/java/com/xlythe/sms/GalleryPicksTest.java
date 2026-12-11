@@ -255,7 +255,7 @@ public class GalleryPicksTest {
     }
 
     @Test
-    public void browseWorksWithoutGalleryPermissionAndStagesTheSelectedFiles() {
+    public void filesStageEvenWithoutGalleryAccessWhenThePanelClosesDuringBrowse() {
         if (Build.VERSION.SDK_INT >= 33) {
             shadowOf(context).denyPermissions(Manifest.permission.READ_MEDIA_IMAGES,
                     Manifest.permission.READ_MEDIA_VIDEO);
@@ -275,7 +275,12 @@ public class GalleryPicksTest {
         Intent result = new Intent();
         result.setClipData(files);
 
-        browse(activity, Activity.RESULT_OK, result);
+        ShadowActivity.IntentForResult picker = launchBrowse(activity);
+        activity.getOnBackPressedDispatcher().onBackPressed();
+        idle();
+        SwapEditText field = activity.findViewById(R.id.edit_text);
+        assertFalse(field.getFragmentVisibility());
+        returnFromBrowse(activity, picker, Activity.RESULT_OK, result);
         long deadline = System.currentTimeMillis() + 5000;
         while (activity.isImportingFiles() && System.currentTimeMillis() < deadline) {
             idle();
@@ -288,7 +293,7 @@ public class GalleryPicksTest {
             assertEquals(3, new File(copy.getPath()).length());
         }
         assertTrue(sends.all().isEmpty());
-        sendPicks(activity).performClick();
+        activity.send();
         List<Text> queued = sent(1);
         assertEquals(1, queued.size());
         List<Attachment> parts = queued.get(0).getAttachments();
@@ -303,13 +308,13 @@ public class GalleryPicksTest {
         MessageActivity activity = openGallery();
         item(activity, 0).performClick();
 
-        browse(activity, Activity.RESULT_CANCELED, null);
+        returnFromBrowse(activity, launchBrowse(activity), Activity.RESULT_CANCELED, null);
 
         assertEquals(Arrays.asList(PHOTO), activity.getTray().getPhotos());
         assertTrue(sends.all().isEmpty());
     }
 
-    private static void browse(MessageActivity activity, int resultCode, Intent result) {
+    private static ShadowActivity.IntentForResult launchBrowse(MessageActivity activity) {
         View browse = activity.findViewById(R.id.browse_files);
         assertTrue(browse.isShown());
         assertTrue(browse.performClick());
@@ -319,6 +324,11 @@ public class GalleryPicksTest {
         assertTrue(picker.intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
         assertEquals(Arrays.asList("image/*", "video/*"),
                 Arrays.asList(picker.intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)));
+        return picker;
+    }
+
+    private static void returnFromBrowse(MessageActivity activity, ShadowActivity.IntentForResult picker,
+            int resultCode, Intent result) {
         assertTrue(activity.getActivityResultRegistry().dispatchResult(picker.requestCode, resultCode, result));
         idle();
     }

@@ -72,6 +72,8 @@ import java.util.List;
 import java.util.Set;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -137,6 +139,8 @@ public class MessageActivity extends ThemedMessagingActivity
     // The photos waiting in the composer to go with the next message.
     private ComposerTray mTray;
     private MediaAttachmentImport mMediaImport;
+    private final ActivityResultLauncher<String[]> mOpenFiles = registerForActivityResult(
+            new ActivityResultContracts.OpenMultipleDocuments(), this::importFiles);
     // True while the composer shows the attachments instead of the field.
     private boolean mAttachmentsShown;
     // True once the name pill was tapped to bring the bar back while typing. Cleared when the
@@ -1057,8 +1061,17 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     @Override
-    public void importFiles(@NonNull List<Uri> media) {
-        if (mMediaImport == null || isImportingFiles()) return;
+    public void browseFiles() {
+        if (isImportingFiles()) return;
+        try {
+            mOpenFiles.launch(new String[] {"image/*", "video/*"});
+        } catch (ActivityNotFoundException noFilesApp) {
+            Toast.makeText(this, R.string.gallery_files_unavailable, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void importFiles(@NonNull List<Uri> media) {
+        if (media.isEmpty() || mMediaImport == null || isImportingFiles()) return;
         Toast.makeText(this, R.string.compose_adding_attachments, Toast.LENGTH_SHORT).show();
         mMediaImport.importMedia(this, media);
     }
