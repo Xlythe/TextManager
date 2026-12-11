@@ -191,9 +191,14 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         });
         // With gesture navigation nothing stands behind the handle, so a row scrolling under it reads
         // as struck through. The space there gets the veil the system draws behind three buttons.
-        SystemBars.fillBottomWithScrim(findViewById(R.id.navigation_bar_space),
+        View navigationBarSpace = findViewById(R.id.navigation_bar_space);
+        SystemBars.fillBottomWithScrim(navigationBarSpace,
                 messagingTheme() == null ? ContextCompat.getColor(this, R.color.navigation_bar_scrim)
                         : messagingTheme().color("surface"));
+        View.OnLayoutChangeListener updateOverlap = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                updateInboxBottomOverlap();
+        mFab.addOnLayoutChangeListener(updateOverlap);
+        navigationBarSpace.addOnLayoutChangeListener(updateOverlap);
     }
 
     @SuppressLint("NewApi")
@@ -241,11 +246,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             prompt.setActionTextColor(theme.color("onAccent"));
         }
         View promptView = prompt.getView();
-        View navigationBarSpace = findViewById(R.id.navigation_bar_space);
-        // The prompt sits on the navigation bar's space, so it covers the list from its own top down
-        // to that. Either can move first as the insets arrive, so both are followed.
         View.OnLayoutChangeListener overlap = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
-                SystemBars.setBottomOverlap(mRecyclerView, Math.max(0, navigationBarSpace.getTop() - promptView.getTop()));
+                updateInboxBottomOverlap();
         // A snackbar only goes from start to end by default, which a swipe the other way can't tell.
         BaseTransientBottomBar.Behavior swipe = new BaseTransientBottomBar.Behavior();
         swipe.setSwipeDirection(SwipeDismissBehavior.SWIPE_DIRECTION_ANY);
@@ -264,17 +266,29 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
                     markHasRequestedBubblePermissions();
                 }
                 promptView.removeOnLayoutChangeListener(overlap);
-                navigationBarSpace.removeOnLayoutChangeListener(overlap);
-                SystemBars.setBottomOverlap(mRecyclerView, 0);
                 if (mBubblePrompt == dismissed) {
                     mBubblePrompt = null;
                 }
+                updateInboxBottomOverlap();
             }
         });
         promptView.addOnLayoutChangeListener(overlap);
-        navigationBarSpace.addOnLayoutChangeListener(overlap);
         mBubblePrompt = prompt;
         prompt.show();
+    }
+
+    /** Lets the last row scroll above the floating button, including when it sits above the prompt. */
+    private void updateInboxBottomOverlap() {
+        int overlap = 0;
+        if (mBubblePrompt != null && mBubblePrompt.getView().isLaidOut()) {
+            View navigationBarSpace = findViewById(R.id.navigation_bar_space);
+            overlap = Math.max(0, navigationBarSpace.getTop() - mBubblePrompt.getView().getTop());
+        }
+        if (mFab.isOrWillBeShown() && mFab.getHeight() > 0) {
+            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) mFab.getLayoutParams();
+            overlap += mFab.getHeight() + params.bottomMargin;
+        }
+        SystemBars.setBottomOverlap(mRecyclerView, overlap);
     }
 
     @Override
@@ -325,6 +339,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         } else {
             mFab.hide();
         }
+        updateInboxBottomOverlap();
     }
 
     private void updateEmptyState() {
