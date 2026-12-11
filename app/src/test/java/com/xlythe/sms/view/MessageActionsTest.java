@@ -183,6 +183,7 @@ public class MessageActionsTest {
         Dialog card = ShadowDialog.getLatestDialog();
         assertEquals(View.VISIBLE, card.findViewById(R.id.action_copy).getVisibility());
         assertEquals(View.GONE, card.findViewById(R.id.action_share).getVisibility());
+        assertEquals(View.GONE, card.findViewById(R.id.action_save).getVisibility());
         assertEquals(View.VISIBLE, card.findViewById(R.id.action_delete).getVisibility());
     }
 
@@ -231,10 +232,27 @@ public class MessageActionsTest {
     }
 
     @Test
+    public void aVoiceNoteCanBeSavedWithoutTheDefaultSmsRole() {
+        MessageActivity activity = open(/* isDefault= */ false);
+        Text voiceNote = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123")
+                .attach(new VoiceAttachment(Uri.parse("content://mms/part/7"))).build();
+
+        assertTrue(activity.onItemLongClicked(voiceNote, bubble(activity, Gravity.TOP | Gravity.END)));
+        idle();
+        Dialog card = ShadowDialog.getLatestDialog();
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_save).getVisibility());
+        card.findViewById(R.id.action_save).performClick();
+        idle();
+        Intent create = shadowOf(activity).getNextStartedActivityForResult().intent;
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT, create.getAction());
+        assertEquals("audio/amr", create.getType());
+    }
+
+    @Test
     public void aMessageWithNothingToDoIsntLifted() {
         MessageActivity activity = open(/* isDefault= */ false);
         Text voiceNote = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123")
-                .attach(new VoiceAttachment(Uri.parse("content://media/external/audio/media/1"))).build();
+                .attach(new VoiceAttachment(Uri.EMPTY)).build();
 
         assertFalse(activity.onItemLongClicked(voiceNote, bubble(activity, Gravity.TOP | Gravity.END)));
         idle();

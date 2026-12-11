@@ -38,6 +38,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import com.xlythe.sms.AttachmentSaver;
 import com.xlythe.sms.R;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
@@ -62,6 +63,9 @@ public final class MessageActions {
 
         /** Shares the message's photo or video. */
         void onShare(@NonNull Text text);
+
+        /** Saves one of the message's available attachments. */
+        void onSave(@NonNull Text text);
 
         /** Deletes the message. */
         void onDelete(@NonNull Text text);
@@ -91,7 +95,8 @@ public final class MessageActions {
                               boolean canDelete, @NonNull Listener listener) {
         boolean canCopy = !TextUtils.isEmpty(text.getBody());
         boolean canShare = canShare(text);
-        if (!canCopy && !canShare && !canDelete) {
+        boolean canSave = text.getAttachments().stream().anyMatch(AttachmentSaver::canSave);
+        if (!canCopy && !canShare && !canSave && !canDelete) {
             return null;
         }
         Dialog dialog = new Dialog(activity, R.style.MessageActions);
@@ -118,6 +123,7 @@ public final class MessageActions {
         View card = dialog.findViewById(R.id.message_actions_card);
         View copy = dialog.findViewById(R.id.action_copy);
         View share = dialog.findViewById(R.id.action_share);
+        View save = dialog.findViewById(R.id.action_save);
         View delete = dialog.findViewById(R.id.action_delete);
 
         Rect bounds = boundsOnScreen(parts);
@@ -135,6 +141,11 @@ public final class MessageActions {
         share.setOnClickListener(v -> {
             dialog.dismiss();
             listener.onShare(text);
+        });
+        save.setVisibility(canSave ? View.VISIBLE : View.GONE);
+        save.setOnClickListener(v -> {
+            dialog.dismiss();
+            listener.onSave(text);
         });
         delete.setVisibility(canDelete ? View.VISIBLE : View.GONE);
         delete.setOnClickListener(v -> {

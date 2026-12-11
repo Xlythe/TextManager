@@ -18,6 +18,13 @@
     <string name="verification_code_auto_delete_summary">Deletes new SMS messages that Fetch recognizes as verification codes.</string>
     <string name="verification_code_auto_delete_unavailable">Couldn’t schedule automatic deletion</string>
     <string name="action_share">Share</string>
+    <string name="save_attachment">Save attachment</string>
+    <string name="save_attachment_choice">%1$d. %2$s</string>
+    <string name="saved_attachment_name">Attachment</string>
+    <string name="saving_attachment">Saving attachment…</string>
+    <string name="attachment_saved">Attachment saved</string>
+    <string name="save_attachment_failed">Couldn’t save the attachment</string>
+    <string name="save_attachment_unavailable">No file picker is available</string>
     <string name="action_reply">Reply</string>
 
     <string name="title_selection">%d selected</string>
