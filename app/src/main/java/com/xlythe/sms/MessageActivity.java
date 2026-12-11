@@ -705,13 +705,9 @@ public class MessageActivity extends ThemedMessagingActivity
         } else if (inputOpen && !mToolbarRequested && mRecyclerView != null && mRecyclerView.isLaidOut()
                 && getResources().getConfiguration().fontScale >= 1.5f
                 && mRecyclerView.getHeight() < getResources().getDimensionPixelSize(R.dimen.compact_min_transcript_height)) {
-            // A tall IME or picker can leave less than one message's worth of room. Relinquish the
-            // optional title first. If the next layout is still tight, keep the draft in one line.
-            if (mCompactPillHidden) {
-                mCompactSingleLine |= keyboard && mEditText.getLineCount() > 1;
-            } else {
-                mCompactPillHidden = true;
-            }
+            // Prioritize a message over the optional title and extra draft lines in a tight window.
+            mCompactPillHidden = true;
+            mCompactSingleLine = keyboard;
         }
         int visibleLines = mCompactSingleLine ? 1
                 : inputOpen || CompactWindow.isCoverSized(getResources().getConfiguration()) ? 2 : 3;
