@@ -3,20 +3,23 @@ package com.xlythe.sms;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-import android.content.Context;
 import android.graphics.Rect;
 import android.text.Layout;
-import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import androidx.appcompat.app.AppCompatActivity;
+
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 
@@ -28,7 +31,21 @@ public class MessageTextDirectionTest {
     private static final String ENGLISH = "Hello";
     private static final String HEBREW = "שלום, מה שלומך?";
 
-    private final Context context = new ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.AppTheme);
+    private ActivityController<AppCompatActivity> controller;
+    private AppCompatActivity activity;
+
+    @Before
+    public void setUp() {
+        controller = Robolectric.buildActivity(AppCompatActivity.class);
+        activity = controller.get();
+        activity.setTheme(R.style.AppTheme);
+        controller.setup();
+    }
+
+    @After
+    public void tearDown() {
+        controller.close();
+    }
 
     @Test
     public void everyMessageFieldAlignsEachParagraphToItsOwnStartInHebrew() {
@@ -84,7 +101,7 @@ public class MessageTextDirectionTest {
         field.setText(ENGLISH + "\n" + HEBREW);
         layOut(row);
 
-        String name = context.getResources().getResourceEntryName(layoutId);
+        String name = activity.getResources().getResourceEntryName(layoutId);
         Layout text = field.getLayout();
         assertEquals(name, View.TEXT_ALIGNMENT_TEXT_START, field.getTextAlignment());
         assertEquals(name, 2, text.getLineCount());
@@ -95,9 +112,9 @@ public class MessageTextDirectionTest {
     }
 
     private ViewGroup inflate(int layout) {
-        FrameLayout parent = new FrameLayout(context);
-        ViewGroup row = (ViewGroup) LayoutInflater.from(context).inflate(layout, parent, false);
-        row.setLayoutDirection(context.getResources().getConfiguration().getLayoutDirection());
+        FrameLayout parent = new FrameLayout(activity);
+        ViewGroup row = (ViewGroup) LayoutInflater.from(activity).inflate(layout, parent, false);
+        row.setLayoutDirection(activity.getResources().getConfiguration().getLayoutDirection());
         return row;
     }
 
