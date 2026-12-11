@@ -6,6 +6,7 @@ import static org.junit.Assert.assertEquals;
 import android.content.Context;
 import android.database.MatrixCursor;
 import android.graphics.drawable.GradientDrawable;
+import android.view.ContextThemeWrapper;
 import android.widget.FrameLayout;
 
 import com.xlythe.sms.R;
@@ -25,7 +26,7 @@ import org.robolectric.util.ReflectionHelpers;
 @Config(shadows = ShadowTextManager.class, qualifiers = "mdpi")
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 public class ConversationBubbleGeometryTest {
-    private final Context context = RuntimeEnvironment.getApplication();
+    private final Context context = new ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.AppTheme);
 
     @Test
     public void onlyConsecutiveMessagesFromTheSameDirectionShareCorners() {

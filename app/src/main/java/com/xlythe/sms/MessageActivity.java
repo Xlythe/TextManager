@@ -396,9 +396,15 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     private void showConversationIdentity(Set<Contact> recipients, String name) {
+        Configuration configuration = getResources().getConfiguration();
+        boolean coverSized = CompactWindow.isCoverSized(configuration);
         View identity = getLayoutInflater().inflate(R.layout.conversation_title, mToolbar, false);
         ImageView avatar = identity.findViewById(R.id.conversation_avatar);
-        if (!recipients.isEmpty()) avatar.setImageDrawable(new ProfileDrawable(this, recipients));
+        if (recipients.isEmpty() || (coverSized && configuration.fontScale >= 1.5f)) {
+            avatar.setVisibility(View.GONE);
+        } else {
+            avatar.setImageDrawable(new ProfileDrawable(this, recipients));
+        }
         TextView title = identity.findViewById(R.id.conversation_name);
         title.setText(name);
         TextView number = identity.findViewById(R.id.conversation_number);
@@ -407,15 +413,15 @@ public class MessageActivity extends ThemedMessagingActivity
             String raw = recipient.getNumber();
             if (!TextUtils.isEmpty(raw)) {
                 String formatted = InfoActivity.number(recipient);
-                if (!CompactWindow.isCoverSized(getResources().getConfiguration())
-                        && recipient.hasName() && !TextUtils.equals(name, formatted) && !TextUtils.equals(name, raw)) {
+                if (!coverSized && recipient.hasName()
+                        && !TextUtils.equals(name, formatted) && !TextUtils.equals(name, raw)) {
                     number.setText(formatted);
                     number.setVisibility(View.VISIBLE);
                 }
                 if (PhoneNumberUtils.isGlobalPhoneNumber(raw.replaceAll("[ ()]", ""))) mDialNumber = raw;
             }
         }
-        if (isCompact(getResources().getConfiguration())) {
+        if (!coverSized && isCompact(configuration)) {
             LinearLayout labels = identity.findViewById(R.id.conversation_identity);
             labels.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) number.getLayoutParams();
