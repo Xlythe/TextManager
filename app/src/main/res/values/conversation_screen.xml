@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="composer_shortcuts_min_width">288dp</dimen>
+    <dimen name="conversation_number_spacing">8dp</dimen>
+
+    <string name="conversation_call">Call</string>
+    <string name="conversation_call_unavailable">No phone app can place this call.</string>
+    <string name="conversation_details">Details</string>
+    <string name="conversation_gallery">Gallery</string>
+    <string name="conversation_camera">Camera</string>
+    <string name="conversation_stickers">Emoji and stickers</string>
+    <string name="conversation_send">Send</string>
+
+    <style name="ConversationComposerIcon">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="tint">@color/icon_color</item>
+    </style>
+</resources>

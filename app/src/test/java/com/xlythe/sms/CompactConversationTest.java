@@ -110,13 +110,13 @@ public class CompactConversationTest {
 
         activity.findViewById(R.id.attach).performClick();
         settle();
-        assertEquals(View.GONE, field.getVisibility());
+        assertFalse(field.isShown());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
-        assertEquals(View.GONE, activity.findViewById(R.id.send).getVisibility());
+        assertFalse(activity.findViewById(R.id.composer_action).isShown());
 
         activity.findViewById(R.id.attach).performClick();
         settle();
-        assertEquals(View.VISIBLE, field.getVisibility());
+        assertTrue(field.isShown());
         assertEquals(View.GONE, activity.findViewById(R.id.attachments).getVisibility());
         assertEquals("On my way", String.valueOf(field.getText()));
 
@@ -127,13 +127,13 @@ public class CompactConversationTest {
     }
 
     @Test
-    public void theComposerIsOneRowOfPlusFieldAndSend() {
+    public void theComposerIsOneRowOfPlusFieldAndVoice() {
         MessageActivity activity = open();
         View plus = activity.findViewById(R.id.attach);
         View field = activity.findViewById(R.id.edit_text);
-        View send = activity.findViewById(R.id.send);
+        View send = activity.findViewById(R.id.composer_action);
 
-        assertEquals(View.VISIBLE, field.getVisibility());
+        assertTrue(field.isShown());
         assertEquals(View.GONE, activity.findViewById(R.id.attachments).getVisibility());
         assertTrue(rightOf(plus) <= leftOf(field));
         assertTrue(rightOf(field) <= leftOf(send));
@@ -148,7 +148,7 @@ public class CompactConversationTest {
         MessageActivity activity = open();
 
         assertTrue(leftOf(activity.findViewById(R.id.attach)) >= rightOf(activity.findViewById(R.id.edit_text)));
-        assertTrue(leftOf(activity.findViewById(R.id.edit_text)) >= rightOf(activity.findViewById(R.id.send)));
+        assertTrue(leftOf(activity.findViewById(R.id.edit_text)) >= rightOf(activity.findViewById(R.id.composer_action)));
     }
 
     @Test
@@ -158,8 +158,8 @@ public class CompactConversationTest {
 
         plus.performClick();
         settle();
-        assertEquals(View.GONE, activity.findViewById(R.id.edit_text).getVisibility());
-        assertEquals(View.GONE, activity.findViewById(R.id.send).getVisibility());
+        assertFalse(activity.findViewById(R.id.edit_text).isShown());
+        assertFalse(activity.findViewById(R.id.composer_action).isShown());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
         for (int id : new int[] {R.id.gallery, R.id.camera_button, R.id.sticker, R.id.mic}) {
             assertTrue(activity.findViewById(id).getWidth() >= dp(48));
@@ -169,8 +169,8 @@ public class CompactConversationTest {
 
         plus.performClick();
         settle();
-        assertEquals(View.VISIBLE, activity.findViewById(R.id.edit_text).getVisibility());
-        assertEquals(View.VISIBLE, activity.findViewById(R.id.send).getVisibility());
+        assertTrue(activity.findViewById(R.id.edit_text).isShown());
+        assertTrue(activity.findViewById(R.id.voice_shortcut).isShown());
         assertEquals(View.GONE, activity.findViewById(R.id.attachments).getVisibility());
         assertEquals(0f, plus.getRotation(), 0.01f);
         assertEquals(context.getString(R.string.attach), plus.getContentDescription());
@@ -185,7 +185,7 @@ public class CompactConversationTest {
         activity.getOnBackPressedDispatcher().onBackPressed();
         settle();
 
-        assertEquals(View.VISIBLE, activity.findViewById(R.id.edit_text).getVisibility());
+        assertTrue(activity.findViewById(R.id.edit_text).isShown());
         assertFalse(activity.isFinishing());
         activity.getOnBackPressedDispatcher().onBackPressed();
         assertTrue(activity.isFinishing());
@@ -205,7 +205,8 @@ public class CompactConversationTest {
         assertTrue(composer(activity).getFragmentVisibility());
         assertEquals(View.GONE, toolbar.getVisibility());
         assertEquals(View.VISIBLE, pill.getVisibility());
-        assertEquals(toolbar.getTitle().toString(), pill.getText().toString());
+        TextView title = activity.findViewById(R.id.conversation_name);
+        assertEquals(title.getText().toString(), pill.getText().toString());
 
         // Tapping the pill brings the bar back while the panel stays.
         pill.performClick();
@@ -236,7 +237,7 @@ public class CompactConversationTest {
 
         assertTrue(composer(activity).getFragmentVisibility());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
-        assertEquals(View.GONE, activity.findViewById(R.id.edit_text).getVisibility());
+        assertFalse(activity.findViewById(R.id.edit_text).isShown());
     }
 
     @Test
@@ -256,7 +257,7 @@ public class CompactConversationTest {
         assertFalse(composer(activity).getFragmentVisibility());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.composer_row).getVisibility());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
-        assertEquals(View.GONE, activity.findViewById(R.id.edit_text).getVisibility());
+        assertFalse(activity.findViewById(R.id.edit_text).isShown());
     }
 
     @Test
@@ -270,7 +271,7 @@ public class CompactConversationTest {
 
         MessageActivity activity = controller.get();
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
-        assertEquals(View.GONE, activity.findViewById(R.id.edit_text).getVisibility());
+        assertFalse(activity.findViewById(R.id.edit_text).isShown());
         assertEquals(45f, activity.findViewById(R.id.attach).getRotation(), 0.01f);
     }
 

@@ -1,6 +1,7 @@
 package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
@@ -8,12 +9,19 @@ import android.app.Application;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
+import android.net.Uri;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.widget.TextView;
+
+import androidx.appcompat.view.menu.MenuBuilder;
 
 import com.xlythe.textmanager.text.ShadowTextManager;
+import com.xlythe.textmanager.text.Contact;
+import com.xlythe.textmanager.text.ShadowContact;
 import com.xlythe.textmanager.text.TestThreads;
+import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.text.Text;
 
 import org.junit.After;
@@ -41,6 +49,7 @@ import java.util.concurrent.TimeUnit;
 @RunWith(RobolectricTestRunner.class)
 @Config(shadows = {ShadowTextManager.class}, qualifiers = "w411dp-h891dp")
 public class ComposerLayoutTest {
+    private static final String RECIPIENT_NUMBER = "+16505550123";
     // The application the activity runs in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
 
@@ -110,7 +119,9 @@ public class ComposerLayoutTest {
     public void everyButtonIsATouchTarget() {
         Row row = openComposer();
         assertTouchTarget(row.plus);
-        assertTouchTarget(row.send);
+        assertTouchTarget(controller.get().findViewById(R.id.voice_shortcut));
+        assertTouchTarget(controller.get().findViewById(R.id.sticker_shortcut));
+        assertTouchTarget(controller.get().findViewById(R.id.gallery_shortcut));
 
         showAttachments(row);
         for (View attachment : row.attachments) {
@@ -118,9 +129,80 @@ public class ComposerLayoutTest {
         }
     }
 
+    @Test
+    public void textSwitchesTheTrailingActionFromVoiceToSendAndBack() {
+        openComposer();
+        MessageActivity activity = controller.get();
+        View mic = activity.findViewById(R.id.voice_shortcut);
+        View send = activity.findViewById(R.id.send);
+        SwapEditText field = activity.findViewById(R.id.edit_text);
+        assertTrue(mic.isShown());
+        assertFalse(send.isShown());
+
+        field.setText("On my way");
+        settle();
+        assertFalse(mic.isShown());
+        assertTrue(send.isShown());
+        assertTouchTarget(send);
+
+        field.setText("  ");
+        settle();
+        assertTrue(mic.isShown());
+        assertFalse(send.isShown());
+    }
+
+    @Test
+    public void namedRecipientShowsTheirNumberAndOpensTheDialer() {
+        openComposer(ShadowContact.getInstance(RECIPIENT_NUMBER, "Maya Okafor"));
+        MessageActivity activity = controller.get();
+        TextView title = activity.findViewById(R.id.conversation_name);
+        TextView number = activity.findViewById(R.id.conversation_number);
+        assertEquals("Maya Okafor", title.getText().toString());
+        assertTrue(number.isShown());
+        assertTrue(number.getText().toString().contains("0123"));
+
+        MenuBuilder menu = new MenuBuilder(activity);
+        assertTrue(activity.onCreateOptionsMenu(menu));
+        assertTrue(menu.findItem(R.id.action_conversation_call).isVisible());
+        assertTrue(activity.onOptionsItemSelected(menu.findItem(R.id.action_conversation_call)));
+        Intent dial = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertEquals(Intent.ACTION_DIAL, dial.getAction());
+        assertEquals(Uri.fromParts("tel", RECIPIENT_NUMBER, null), dial.getData());
+    }
+
+    @Test
+    @Config(qualifiers = "w374dp-h360dp")
+    public void coverWindowKeepsReplyAndAttachmentsWithinReach() {
+        Row row = openComposer(ShadowContact.getInstance(RECIPIENT_NUMBER, "Maya Okafor"));
+        MessageActivity activity = controller.get();
+        TextView title = activity.findViewById(R.id.conversation_name);
+        assertEquals("Maya Okafor", title.getText().toString());
+        assertFalse(activity.findViewById(R.id.conversation_number).isShown());
+        assertFalse(activity.findViewById(R.id.composer_shortcuts).isShown());
+
+        SwapEditText field = activity.findViewById(R.id.edit_text);
+        assertEquals(2, field.getMaxLines());
+        field.setText("One\nTwo\nThree");
+        settle();
+        View send = activity.findViewById(R.id.send);
+        assertTrue(send.isShown());
+        assertTouchTarget(send);
+        assertTrue(row.right(field) <= row.left(send));
+
+        showAttachments(row);
+        for (View attachment : row.attachments) {
+            assertTrue(attachment.isShown());
+            assertTouchTarget(attachment);
+        }
+    }
+
     /** Opens a conversation and returns its composer's row, laid out. */
     private Row openComposer() {
-        Text latest = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message("hi").build();
+        return openComposer(ShadowContact.getInstance(RECIPIENT_NUMBER));
+    }
+
+    private Row openComposer(Contact contact) {
+        Text latest = new Text.DebugBuilder().setThreadId(42).setSender(contact).message("hi").build();
         Intent open = new Intent(context, MessageActivity.class)
                 .putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(42, latest));
         controller = Robolectric.buildActivity(MessageActivity.class, open).setup();
@@ -132,14 +214,14 @@ public class ComposerLayoutTest {
             attachments[i] = activity.findViewById(ids[i]);
         }
         return new Row(activity.findViewById(R.id.composer_row), activity.findViewById(R.id.attach),
-                activity.findViewById(R.id.edit_text), attachments, activity.findViewById(R.id.send));
+                activity.findViewById(R.id.edit_text), attachments, activity.findViewById(R.id.composer_action));
     }
 
     /** Taps plus and checks the attachment buttons took the field's place. */
     private static void showAttachments(Row row) {
         row.plus.performClick();
         settle();
-        assertEquals(View.GONE, row.field.getVisibility());
+        assertFalse(row.field.isShown());
         for (View attachment : row.attachments) {
             assertTrue(attachment.isShown());
         }

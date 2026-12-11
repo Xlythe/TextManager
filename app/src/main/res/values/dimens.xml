@@ -19,6 +19,7 @@
     <!-- A short window's conversation bar, and its one-row composer. -->
     <dimen name="compact_toolbar_height">48dp</dimen>
     <dimen name="compact_composer_height">52dp</dimen>
+    <dimen name="cover_content_padding">8dp</dimen>
 
     <dimen name="message_profile_dimen">40dp</dimen>
     <dimen name="message_attachment_dimen">133dp</dimen>
@@ -30,8 +31,10 @@
     <dimen name="message_date_margin_left">56dp</dimen>
     <dimen name="message_date_margin_right">16dp</dimen>
     <dimen name="message_vertical_margin">16dp</dimen>
-    <dimen name="message_inside_margin">3dp</dimen>
-    <dimen name="message_outside_margin">8dp</dimen>
+    <dimen name="message_inside_margin">1dp</dimen>
+    <dimen name="message_outside_margin">6dp</dimen>
+    <dimen name="message_bubble_corner">20dp</dimen>
+    <dimen name="message_bubble_joined_corner">6dp</dimen>
 
     <dimen name="sticker_dialog_width">150dp</dimen>
     <dimen name="sticker_dialog_height">150dp</dimen>

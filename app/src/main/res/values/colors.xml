@@ -60,6 +60,7 @@
     <color name="composer">@color/scheme_surface_container</color>
     <!-- A message the user sent; received messages take the conversation's colour. -->
     <color name="sent_bubble">@color/scheme_surface_container_high</color>
+    <color name="conversation_outgoing">#006A61</color>
     <!-- Behind the gesture handle, over the inbox's rows: the rows' colour at 90%, the veil the
          system puts behind three-button navigation. -->
     <color name="navigation_bar_scrim">#E6EBF7F5</color>

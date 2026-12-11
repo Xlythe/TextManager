@@ -224,7 +224,7 @@ public class InfoActivity extends ThemedMessagingActivity {
     }
 
     /** The contact's number formatted for the user's country, and kept left to right in any language. */
-    private static String number(Contact contact) {
+    static String number(Contact contact) {
         String raw = contact.getNumber();
         if (TextUtils.isEmpty(raw)) {
             return contact.getDisplayName();

@@ -21,8 +21,13 @@ public class ColorUtils {
     }
 
     public static int preset(Context context, long threadId) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getInt(Long.toString(threadId), (int) Math.floorMod(threadId, NAMES.length));
+        int selected = selectedPreset(context, threadId);
+        return selected >= 0 ? selected : (int) Math.floorMod(threadId, NAMES.length);
+    }
+
+    /** Returns the saved choice, or -1 when the conversation uses the default. */
+    public static int selectedPreset(Context context, long threadId) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(Long.toString(threadId), -1);
     }
 
     public static void setPreset(Context context, long threadId, int index) {
@@ -46,7 +51,7 @@ public class ColorUtils {
         return getDarkColor(preset(context, threadId));
     }
     /**
-     * The conversation's colour, for its received messages, its avatar and its Send button. Each is
+     * The conversation's accent colour. Each preset is
      * a Material colour moved to the brand teal's tone (#009688, HCT tone 55.7), keeping its hue and
      * as much chroma as that tone allows, so every conversation looks as light as the teal. The
      * tone also keeps each one 3:1 or more against the light and dark surfaces alike.
