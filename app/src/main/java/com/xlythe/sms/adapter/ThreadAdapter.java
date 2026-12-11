@@ -41,6 +41,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -69,11 +70,21 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
     private Thread.ThreadCursor mCursor;
     private final OnClickListener mClickListener;
     private final LruCache<Integer, Thread> mThreadLruCache = new LruCache<>(CACHE_SIZE);
+    @Nullable private String mCurrentThread;
 
     public ThreadAdapter(Context context, Thread.ThreadCursor cursor) {
-        mClickListener = (OnClickListener) context;
+        this(context, cursor, (OnClickListener) context);
+    }
+
+    public ThreadAdapter(Context context, Thread.ThreadCursor cursor, OnClickListener listener) {
+        mClickListener = listener;
         mContext = context;
         mCursor = cursor;
+    }
+
+    public void setCurrentThread(@Nullable String thread) {
+        mCurrentThread = thread;
+        notifyDataSetChanged();
     }
 
     public void destroy() {
@@ -268,10 +279,11 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
 
     @Override
     public void onBindViewHolder(ViewHolder holder, final int position) {
-        boolean isSelected = isSelected(getThread(position));
+        Thread thread = getThread(position);
+        boolean isSelected = isSelected(thread) || thread.getId().equals(mCurrentThread);
         boolean selectMode = selectMode();
 
-        holder.setThread(mContext, getThread(position), isSelected, selectMode);
+        holder.setThread(mContext, thread, isSelected, selectMode);
     }
 
     @Override

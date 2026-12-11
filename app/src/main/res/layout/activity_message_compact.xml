@@ -29,7 +29,8 @@
         app:titleTextColor="@color/titleText"
         app:popupTheme="@style/AppTheme.PopupOverlay" />
 
-    <LinearLayout
+    <com.xlythe.sms.view.TabletopConversation
+        android:id="@+id/transcript_and_composer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -235,6 +236,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
-    </LinearLayout>
+    </com.xlythe.sms.view.TabletopConversation>
 
 </LinearLayout>

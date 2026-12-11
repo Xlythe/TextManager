@@ -8,12 +8,14 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.TextView;
 
 import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
@@ -49,6 +51,8 @@ import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.ShortcutUtils;
 import com.xlythe.sms.util.SystemBars;
+import com.xlythe.sms.view.FoldObserver;
+import com.xlythe.sms.view.MessagingPanes;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Mock.Telephony;
 import com.xlythe.textmanager.text.Text;
@@ -112,6 +116,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private FloatingActionButton mFab;
     private boolean mComposeInToolbar;
     private RecyclerView mRecyclerView;
+    private MessagingPanes mPanes;
     private ThreadAdapter mAdapter;
     /** The list's section headers, once the list is built; null before that. */
     @Nullable
@@ -139,7 +144,18 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
+        View inbox = getLayoutInflater().inflate(R.layout.activity_main, null);
+        TextView detail = new TextView(this);
+        detail.setText(R.string.open_conversation_hint);
+        detail.setGravity(Gravity.CENTER);
+        int padding = getResources().getDimensionPixelSize(R.dimen.fab_margin);
+        detail.setPadding(padding, padding, padding, padding);
+        mPanes = new MessagingPanes(this, MessagingPanes.createRail(this,
+                () -> {
+                    if (mRecyclerView.getAdapter() != null) mRecyclerView.smoothScrollToPosition(0);
+                }), inbox, detail, inbox);
+        setContentView(mPanes);
+        FoldObserver.observe(this, mPanes::acceptFold);
 
         MessageBasedNotificationManager.from(this).cancelAll();
 
@@ -450,6 +466,9 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         } else {
             Intent i = new Intent(getBaseContext(), MessageActivity.class);
             i.putExtra(MessageActivity.EXTRA_THREAD, thread);
+            if (mPanes.isSplit()) {
+                i.putExtra(MessageActivity.EXTRA_INBOX_SCROLL, mRecyclerView.getLayoutManager().onSaveInstanceState());
+            }
             startActivity(i);
         }
     }

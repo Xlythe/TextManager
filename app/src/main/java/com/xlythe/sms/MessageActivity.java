@@ -13,6 +13,7 @@ import android.content.res.Configuration;
 import android.graphics.PorterDuff;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Parcelable;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -44,6 +45,9 @@ import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.InteractionHaptics;
 import com.xlythe.sms.util.SystemBars;
+import com.xlythe.sms.view.FoldObserver;
+import com.xlythe.sms.view.MessagingPanes;
+import com.xlythe.sms.view.TabletopConversation;
 import com.xlythe.sms.view.MessageActions;
 import com.xlythe.sms.view.PickerImeHandoff;
 import com.xlythe.sms.view.SentBubbleMotion;
@@ -105,6 +109,7 @@ public class MessageActivity extends ThemedMessagingActivity
     public static final String EXTRA_THREAD = "thread";
     /* ChooserTargetService cannot send Parcelables, so we make do with just the id */
     public static final String EXTRA_THREAD_ID = "thread_id";
+    static final String EXTRA_INBOX_SCROLL = "inbox_scroll";
 
     private static Thread sActiveThread = null;
 
@@ -161,6 +166,8 @@ public class MessageActivity extends ThemedMessagingActivity
      */
     private boolean mAttachmentRowHidden;
     private Thread mThread;
+    @Nullable private ConversationInbox mConversationInbox;
+    @Nullable private MessagingPanes mPanes;
     private TextManager mManager;
     private RecyclerView mRecyclerView;
     private MessageAdapter mAdapter;
@@ -232,6 +239,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
         mEditText = findViewById(R.id.edit_text);
         mSendButton = findViewById(R.id.send);
+        setupAdaptiveLayout();
         if (CompactWindow.isCoverSized(getResources().getConfiguration())) {
             int padding = getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
             mEditText.setPaddingRelative(mEditText.getPaddingStart(), padding, mEditText.getPaddingEnd(), padding);
@@ -303,6 +311,11 @@ public class MessageActivity extends ThemedMessagingActivity
             return;
         }
         useConversationTheme(mThread.getIdAsLong());
+        if (mConversationInbox != null) {
+            Parcelable scroll = savedInstanceState == null ? getIntent().getParcelableExtra(EXTRA_INBOX_SCROLL)
+                    : savedInstanceState.getParcelable(EXTRA_INBOX_SCROLL);
+            mConversationInbox.showThread(mThread.getId(), scroll);
+        }
         conversationColorPreset = ColorUtils.preset(this, mThread.getIdAsLong());
         if (DEBUG) {
             Log.d(TAG, "Opening Activity for thread " + mThread);
@@ -410,9 +423,47 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
+        if (mConversationInbox != null) {
+            outState.putParcelable(EXTRA_INBOX_SCROLL, mConversationInbox.scrollState());
+        }
         // A panel that reopens does so with the attachments beside it.
         outState.putBoolean(KEY_ATTACHMENTS_SHOWN, mAttachmentsShown || mEditText.getFragmentVisibility());
         outState.putParcelableArrayList(KEY_TRAY, mTray.save());
+    }
+
+    private void openInDetail(Thread thread) {
+        if (mThread.getId().equals(thread.getId())) return;
+        Intent next = new Intent(this, MessageActivity.class).putExtra(EXTRA_THREAD, thread);
+        if (mConversationInbox != null) {
+            next.putExtra(EXTRA_INBOX_SCROLL, mConversationInbox.scrollState());
+        }
+        startActivity(next);
+        finish();
+    }
+
+    private void setupAdaptiveLayout() {
+        Configuration configuration = getResources().getConfiguration();
+        if (MessagingPanes.canSplit(configuration.screenWidthDp) && !isInBubble()) {
+            ViewGroup content = findViewById(android.R.id.content);
+            View conversation = content.getChildAt(0);
+            content.removeView(conversation);
+            mConversationInbox = new ConversationInbox(this, this::openInDetail);
+            mPanes = new MessagingPanes(this, MessagingPanes.createRail(this, this::showInbox),
+                    mConversationInbox, conversation, conversation);
+            setContentView(mPanes);
+            conversation.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                    getSupportActionBar().setDisplayHomeAsUpEnabled(!mPanes.isSplit()));
+        }
+        TabletopConversation transcript = findViewById(R.id.transcript_and_composer);
+        FoldObserver.observe(this, fold -> {
+            transcript.acceptFold(fold);
+            if (mPanes != null) mPanes.acceptFold(fold);
+        });
+    }
+
+    private void showInbox() {
+        if (isTaskRoot()) startActivity(new Intent(this, MainActivity.class));
+        finish();
     }
 
     /** Whether a window of this size gets the compact conversation. */
