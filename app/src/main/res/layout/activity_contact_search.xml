@@ -4,8 +4,7 @@
     android:orientation="vertical"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
-    <!-- As tall as the status bar, set in ContactSearchActivity, and coloured as the bar is before
-         Android 15. -->
+    <!-- Fills the area behind the status bar. -->
     <View
         android:id="@+id/status_bar_space"
         android:background="?attr/colorPrimaryDark"

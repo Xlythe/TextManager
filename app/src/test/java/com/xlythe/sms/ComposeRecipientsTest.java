@@ -10,6 +10,7 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Application;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -59,6 +60,21 @@ public class ComposeRecipientsTest {
         assertEquals(ContactSearchActivity.class.getName(), search.intent.getComponent().getClassName());
         assertNull("One tap opened the search twice", shadowOf(activity).getNextStartedActivityForResult());
         controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(sdk = 29)
+    public void contactSearchOpensWithoutASharedElementWhenAnimationsAreOff() {
+        Settings.Global.putFloat(context.getContentResolver(), Settings.Global.TRANSITION_ANIMATION_SCALE, 0f);
+        try (ActivityController<ComposeActivity> controller = Robolectric.buildActivity(ComposeActivity.class).setup()) {
+            ComposeActivity activity = controller.get();
+            activity.findViewById(R.id.contacts).performClick();
+
+            ShadowActivity.IntentForResult search = shadowOf(activity).getNextStartedActivityForResult();
+            assertNotNull(search);
+            assertEquals(ContactSearchActivity.class.getName(), search.intent.getComponent().getClassName());
+            assertNull(search.options);
+        }
     }
 
     @Test
