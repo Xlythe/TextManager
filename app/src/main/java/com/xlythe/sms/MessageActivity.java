@@ -250,6 +250,9 @@ public class MessageActivity extends ThemedMessagingActivity
         mSendButton = findViewById(R.id.send);
         setupAdaptiveLayout();
         Configuration configuration = getResources().getConfiguration();
+        if (isCompact(configuration)) {
+            mEditText.setImeOptions(mEditText.getImeOptions() | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        }
         if (CompactWindow.isCoverSized(configuration)) {
             int padding = getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
             mEditText.setPaddingRelative(mEditText.getPaddingStart(), padding, mEditText.getPaddingEnd(), padding);
@@ -692,6 +695,10 @@ public class MessageActivity extends ThemedMessagingActivity
             return;
         }
         boolean inputOpen = mEditText.getKeyboardVisibility() || mEditText.getFragmentVisibility();
+        int visibleLines = inputOpen || CompactWindow.isCoverSized(getResources().getConfiguration()) ? 2 : 3;
+        if (mEditText.getMaxLines() != visibleLines) {
+            mEditText.setMaxLines(visibleLines);
+        }
         if (!inputOpen) {
             mToolbarRequested = false;
         }

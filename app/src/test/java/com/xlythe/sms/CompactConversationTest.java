@@ -218,6 +218,11 @@ public class CompactConversationTest {
         MessageActivity activity = open();
         Toolbar toolbar = activity.findViewById(R.id.toolbar);
         TextView pill = activity.findViewById(R.id.name_pill);
+        View transcript = activity.findViewById(R.id.list);
+        SwapEditText editor = composer(activity);
+        String draft = "First line\nSecond line\nThird line";
+        editor.setText(draft);
+        assertEquals(3, editor.getMaxLines());
         assertEquals(View.VISIBLE, toolbar.getVisibility());
         assertEquals(View.GONE, pill.getVisibility());
 
@@ -227,6 +232,9 @@ public class CompactConversationTest {
         assertTrue(composer(activity).getFragmentVisibility());
         assertEquals(View.GONE, toolbar.getVisibility());
         assertEquals(View.VISIBLE, pill.getVisibility());
+        assertTrue("The name pill must leave the list unobstructed", bottomOf(pill) <= topOf(transcript));
+        assertEquals(2, editor.getMaxLines());
+        assertEquals(draft, editor.getText().toString());
         TextView title = activity.findViewById(R.id.conversation_name);
         assertEquals(title.getText().toString(), pill.getText().toString());
 
@@ -242,6 +250,7 @@ public class CompactConversationTest {
         settle();
         assertFalse(composer(activity).getFragmentVisibility());
         assertEquals(View.VISIBLE, toolbar.getVisibility());
+        assertEquals(3, editor.getMaxLines());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
         activity.findViewById(R.id.gallery).performClick();
         settle();
