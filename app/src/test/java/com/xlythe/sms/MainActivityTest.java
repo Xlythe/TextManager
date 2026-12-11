@@ -529,6 +529,41 @@ public class MainActivityTest {
     }
 
     @Test
+    public void theToolbarOnlyCollapsesWhenConversationsOverflowTheInbox() {
+        skipBubblePrompt();
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        Toolbar toolbar = activity.findViewById(R.id.toolbar);
+        AppBarLayout appBar = activity.findViewById(R.id.appbar);
+        RecyclerView list = activity.findViewById(R.id.list);
+        assertEquals(0, appBar.getTotalScrollRange());
+        int expandedTop = topInWindow(toolbar);
+
+        while (list.getItemDecorationCount() > 0) {
+            list.removeItemDecorationAt(0);
+        }
+        activity.findViewById(R.id.empty_state).setVisibility(View.GONE);
+        list.setVisibility(View.VISIBLE);
+        list.setAdapter(new PlainRows(1));
+        ShadowLooper.idleMainLooper();
+        drag(list, -list.getHeight() / 2);
+        assertEquals(0, appBar.getTotalScrollRange());
+        assertEquals(expandedTop, topInWindow(toolbar));
+
+        list.setAdapter(new PlainRows(60));
+        ShadowLooper.idleMainLooper();
+        assertTrue(appBar.getTotalScrollRange() > 0);
+        drag(list, -list.getHeight() / 2);
+        assertTrue(topInWindow(toolbar) < expandedTop);
+
+        list.setAdapter(new PlainRows(1));
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+        assertEquals(0, appBar.getTotalScrollRange());
+        assertEquals(expandedTop, topInWindow(toolbar));
+        controller.pause().stop().destroy();
+    }
+
+    @Test
     public void theAppBarCastsAShadowWhileTheListIsScrolledAndLiesFlatAtTheTop() throws Exception {
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
@@ -587,12 +622,12 @@ public class MainActivityTest {
             list.setAdapter(new PlainRows(60));
             activity.findViewById(R.id.empty_state).setVisibility(View.GONE);
             list.setVisibility(View.VISIBLE);
-            ((AppBarLayout) activity.findViewById(R.id.appbar)).setExpanded(false, false);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 layOutUnder(activity, barAlongTheBottom());
             } else {
                 ShadowLooper.idleMainLooper();
             }
+            drag(list, -list.getHeight() / 2);
 
             list.scrollToPosition(list.getAdapter().getItemCount() - 1);
             ShadowLooper.idleMainLooper();
