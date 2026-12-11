@@ -102,8 +102,8 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     /** Package-scoped broadcast when an outgoing MMS cannot be prepared for its carrier. */
     public static final String ACTION_MMS_PREPARATION_FAILED = "com.xlythe.textmanager.MMS_PREPARATION_FAILED";
-
     private volatile MmsVideoEncoder videoEncoder;
+    private volatile Runnable sendFailureListener;
 
     /** Register at application startup so queued sends can also encode after a process restart. */
     public void setMmsVideoEncoder(@Nullable MmsVideoEncoder encoder) {
@@ -111,6 +111,18 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     }
 
     MmsVideoEncoder getMmsVideoEncoder() { return videoEncoder; }
+
+    /** Sets the application callback for a failed send. The callback runs on the main thread. */
+    public void setSendFailureListener(@Nullable Runnable listener) {
+        sendFailureListener = listener;
+    }
+
+    void notifySendFailed() {
+        Runnable listener = sendFailureListener;
+        if (listener != null) {
+            new Handler(Looper.getMainLooper()).post(listener);
+        }
+    }
 
     public static synchronized TextManager getInstance(Context context) {
         Context app = context.getApplicationContext();
@@ -122,6 +134,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     private final Context mContext;
     private final MessageObserverRegistry mObservers = new MessageObserverRegistry();
+    private final Handler mObserverHandler = new Handler(Looper.getMainLooper());
 
     /** The user's own contact as last looked up, or null until it is looked up again. */
     @Nullable
@@ -184,7 +197,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     public synchronized void registerObserver(MessageObserver observer) {
         if (!observingConversations && TelephonyPermissions.has(mContext, Manifest.permission.READ_SMS)) {
             mContext.getContentResolver().registerContentObserver(Telephony.MmsSms.CONTENT_CONVERSATIONS_URI,
-                    true, new TextObserver(new Handler(Looper.getMainLooper())));
+                    true, new TextObserver(mObserverHandler));
             observingConversations = true;
         }
         mObservers.register(observer);
@@ -192,6 +205,10 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     public void unregisterObserver(MessageObserver observer) {
         mObservers.unregister(observer);
+    }
+
+    void onOutgoingMessageStored(String token, Uri row) {
+        mObserverHandler.post(() -> mObservers.notifyOutgoingMessageStored(token, row));
     }
 
     private class TextObserver extends ContentObserver {
@@ -225,6 +242,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         private boolean mSeparateParts;
         private boolean mDeliveryReports = true;
         private boolean explicitSubscription;
+        @Nullable private String sendToken;
         private int mSubscriptionId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
 
         private Builder(Context context, @NonNull String message) {
@@ -259,7 +277,14 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
             for (Attachment attachment : additionalAttachments) builder.addAttachment(attachment);
             builder.subscriptionId(subscription);
 
-            SendService.schedule(mContext, builder.build(), mSeparateParts, mDeliveryReports, mSubject, mMmsDeliveryReport, mMmsReadReport);
+            SendService.schedule(mContext, builder.build(), mSeparateParts, mDeliveryReports,
+                    mSubject, mMmsDeliveryReport, mMmsReadReport, sendToken);
+        }
+
+        /** Tells registered observers which provider row, if any, this send writes. */
+        public Builder notifyWhenStored(@Nullable String token) {
+            sendToken = token;
+            return this;
         }
 
         public Builder addAttachment(Attachment attachment) {

@@ -223,6 +223,10 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                     ? mFrame : pressed};
         }
 
+        public View[] bubbleViews() {
+            return lifted(itemView);
+        }
+
         public Text getMessage() {
             return mText;
         }
@@ -352,6 +356,11 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                         ? new View[] {media, mFrame} : new View[] {media};
             }
             return super.lifted(pressed);
+        }
+
+        @Override
+        public View[] bubbleViews() {
+            return voice.getVisibility() == View.VISIBLE ? new View[] {voice} : super.bubbleViews();
         }
 
         private void tintMedia(int color) {
@@ -498,9 +507,13 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     @Override
     public long getItemId(int position) {
-        // SMS and MMS are numbered apart, so one of each can share a number.
         Text text = getText(position);
-        return text.getIdAsLong() * 2 + (text.isMms() ? 1 : 0);
+        return stableId(text.getIdAsLong(), text.isMms());
+    }
+
+    public static long stableId(long id, boolean mms) {
+        // SMS and MMS are numbered apart, so one of each can share a number.
+        return id * 2 + (mms ? 1 : 0);
     }
 
     @Override

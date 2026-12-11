@@ -200,6 +200,8 @@ public class PhotoGridView extends ViewGroup {
         tile.mBroken.setVisibility(GONE);
         Glide.with(getContext())
                 .load(part.getUri())
+                // A newly sent bubble can be drawn into a software bitmap for its animation.
+                .disallowHardwareConfig()
                 .centerCrop()
                 // As drawables rather than a background, so the tile's rounding applies to them.
                 .placeholder(new ColorDrawable(ContextCompat.getColor(getContext(), R.color.loading)))

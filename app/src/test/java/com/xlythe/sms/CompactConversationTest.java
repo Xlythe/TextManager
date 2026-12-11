@@ -2,6 +2,7 @@ package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -96,6 +97,32 @@ public class CompactConversationTest {
         assertFalse(MessageActivity.isCompact(configuration));
     }
 
+    @Test
+    public void theCompactToolbarFitsTheTitleAtLargeFontScale() {
+        float originalFontScale = RuntimeEnvironment.getFontScale();
+        RuntimeEnvironment.setFontScale(2f);
+        try {
+            Toolbar toolbar = open().findViewById(R.id.toolbar);
+            TextView title = null;
+            for (int i = 0; i < toolbar.getChildCount(); i++) {
+                View child = toolbar.getChildAt(i);
+                if (child instanceof TextView
+                        && ((TextView) child).getText().equals(toolbar.getTitle())) {
+                    title = (TextView) child;
+                    break;
+                }
+            }
+            assertNotNull(title);
+            assertNotNull(title.getLayout());
+            int requiredHeight = title.getLayout().getHeight()
+                    + title.getCompoundPaddingTop() + title.getCompoundPaddingBottom();
+            assertTrue("The title must have enough height for its full line",
+                    title.getHeight() >= requiredHeight);
+        } finally {
+            RuntimeEnvironment.setFontScale(originalFontScale);
+        }
+    }
+
     /**
      * A taller window has the same one-row composer: + swaps the field for the attachments and
      * brings it back with its draft. With no name pill, the bar stays while a panel is open.
@@ -179,14 +206,17 @@ public class CompactConversationTest {
     @Test
     public void backBringsTheFieldBackBeforeLeaving() {
         MessageActivity activity = open();
+        assertFalse(activity.getOnBackPressedDispatcher().hasEnabledCallbacks());
         activity.findViewById(R.id.attach).performClick();
         settle();
+        assertTrue(activity.getOnBackPressedDispatcher().hasEnabledCallbacks());
 
         activity.getOnBackPressedDispatcher().onBackPressed();
         settle();
 
         assertTrue(activity.findViewById(R.id.edit_text).isShown());
         assertFalse(activity.isFinishing());
+        assertFalse(activity.getOnBackPressedDispatcher().hasEnabledCallbacks());
         activity.getOnBackPressedDispatcher().onBackPressed();
         assertTrue(activity.isFinishing());
     }
@@ -276,7 +306,7 @@ public class CompactConversationTest {
     }
 
     @Test
-    @Config(minSdk = 30)
+    @Config(minSdk = 30, qualifiers = "w580dp-h360dp-land")
     public void theBarListAndComposerReachPastACutoutWithTheirContentClearOfIt() {
         // From Android 15 the window reaches under the status bar, the gesture handle and the cutout.
         MessageActivity activity = open();

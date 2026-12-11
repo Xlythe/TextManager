@@ -22,14 +22,15 @@
     <androidx.appcompat.widget.Toolbar
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/compact_toolbar_height"
+        android:layout_height="wrap_content"
         android:minHeight="@dimen/compact_toolbar_height"
         android:background="@color/scheme_surface"
         android:elevation="4dp"
         app:titleTextColor="@color/titleText"
         app:popupTheme="@style/AppTheme.PopupOverlay" />
 
-    <LinearLayout
+    <com.xlythe.sms.view.TabletopConversation
+        android:id="@+id/transcript_and_composer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -83,9 +84,14 @@
             <include layout="@layout/conversation_composer_row" />
 
             <FrameLayout
-                android:id="@+id/container"
+                android:id="@+id/keyboard_panel"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content">
+                <FrameLayout
+                    android:id="@+id/container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </FrameLayout>
 
         </LinearLayout>
 
@@ -96,6 +102,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
-    </LinearLayout>
+    </com.xlythe.sms.view.TabletopConversation>
 
 </LinearLayout>
