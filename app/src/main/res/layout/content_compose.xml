@@ -21,6 +21,8 @@
             android:transitionName="edit_text"
             style="@style/Compose.To" />
 
+        <include layout="@layout/composer_photos" />
+
         <EditText
             android:id="@+id/message"
             style="@style/MessageText"

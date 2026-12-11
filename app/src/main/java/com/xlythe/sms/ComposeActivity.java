@@ -2,7 +2,9 @@ package com.xlythe.sms;
 
 import android.annotation.TargetApi;
 import android.app.ActivityOptions;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -13,6 +15,12 @@ import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.inputmethod.EditorInfo;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.InteractionHaptics;
@@ -23,6 +31,7 @@ import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.util.MessageUtils;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import androidx.annotation.Nullable;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
@@ -37,10 +46,15 @@ import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
 
 public class ComposeActivity extends ThemedMessagingActivity {
     private static final int REQUEST_CODE_CONTACT = 10001;
+    private static final String KEY_MEDIA = "compose_media";
 
     private ContactEditText mContacts;
     private TextView mMessage;
     private TextManager mManager;
+    private ComposerTray mTray;
+    private ComposeAttachmentImport mImport;
+    private final ActivityResultLauncher<PickVisualMediaRequest> mPickMedia =
+            registerForActivityResult(new ActivityResultContracts.PickMultipleVisualMedia(), this::importMedia);
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -70,6 +84,22 @@ public class ComposeActivity extends ThemedMessagingActivity {
 
         mContacts = findViewById(R.id.contacts);
         mMessage = findViewById(R.id.message);
+        mTray = new ComposerTray(findViewById(R.id.composer_photos_scroll),
+                findViewById(R.id.composer_photos), this::invalidateOptionsMenu);
+        if (savedInstanceState != null) {
+            ArrayList<Uri> media = savedInstanceState.getParcelableArrayList(KEY_MEDIA);
+            if (media != null) mTray.restore(media);
+        }
+        mImport = new ViewModelProvider(this).get(ComposeAttachmentImport.class);
+        mImport.importing().observe(this, importing -> invalidateOptionsMenu());
+        mImport.ready().observe(this, result -> {
+            if (result == null) return;
+            mImport.consumed();
+            for (Uri copy : result.copies) mTray.add(copy);
+            if (result.skippedMedia) {
+                Toast.makeText(this, R.string.compose_attachment_unavailable, Toast.LENGTH_SHORT).show();
+            }
+        });
         if (coverSized) {
             int padding = getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
             mMessage.setPaddingRelative(padding, padding / 2, padding, padding / 2);
@@ -121,6 +151,9 @@ public class ComposeActivity extends ThemedMessagingActivity {
             mMessage.setMinHeight(typing ? 0 : minimumHeight);
             fields.scrollTo(0, 0);
         }
+        View photos = findViewById(R.id.composer_photos_scroll);
+        int photosVisibility = typing || mTray.isEmpty() ? View.GONE : View.VISIBLE;
+        if (photos.getVisibility() != photosVisibility) photos.setVisibility(photosVisibility);
         // Bound the editor to the area above the IME so its own scrolling keeps the caret visible.
         int available = fields.getHeight() - fields.getPaddingTop() - fields.getPaddingBottom();
         int maximumHeight = typing ? Math.max(1, available) : Integer.MAX_VALUE;
@@ -132,8 +165,23 @@ public class ComposeActivity extends ThemedMessagingActivity {
     @Override
     protected void onStart() {
         super.onStart();
-        mContacts.setEnabled(mManager.isDefaultSmsPackage());
-        mMessage.setEnabled(mManager.isDefaultSmsPackage());
+        if (mContacts == null) return;
+        boolean enabled = mManager.isDefaultSmsPackage();
+        mContacts.setEnabled(enabled);
+        mMessage.setEnabled(enabled);
+        invalidateOptionsMenu();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (mTray != null) state.putParcelableArrayList(KEY_MEDIA, mTray.save());
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (mTray != null && isFinishing()) mTray.discard();
+        super.onDestroy();
     }
 
     private void scheduleStartPostponedTransition(final View sharedElement) {
@@ -182,24 +230,63 @@ public class ComposeActivity extends ThemedMessagingActivity {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.menu_compose, menu);
-        menu.findItem(R.id.action_send).setEnabled(mManager.isDefaultSmsPackage());
         return true;
+    }
+
+    @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        boolean available = canUseAttachments();
+        menu.findItem(R.id.action_attach).setEnabled(available);
+        menu.findItem(R.id.action_send).setEnabled(available);
+        return super.onPrepareOptionsMenu(menu);
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
 
-        if (id == R.id.action_send) {
-            if (!TextUtils.isEmpty(mMessage.getText().toString()) && !TextUtils.isEmpty(mContacts.getText().toString())) {
-                mManager.send(mMessage.getText().toString()).to(mContacts.getContacts());
-                InteractionHaptics.confirm(findViewById(R.id.toolbar));
-                finish();
+        if (id == R.id.action_attach) {
+            if (canUseAttachments()) {
+                try {
+                    mPickMedia.launch(new PickVisualMediaRequest.Builder()
+                            .setMediaType(ActivityResultContracts.PickVisualMedia.ImageAndVideo.INSTANCE).build());
+                } catch (ActivityNotFoundException noPicker) {
+                    Toast.makeText(this, R.string.compose_attachment_unavailable, Toast.LENGTH_SHORT).show();
+                }
             }
+            return true;
+        }
+        if (id == R.id.action_send) {
+            send();
             return true;
         }
 
         return super.onOptionsItemSelected(item);
+    }
+
+    private boolean canUseAttachments() {
+        return mImport != null && !mImport.isImporting() && mManager.isDefaultSmsPackage();
+    }
+
+    private void importMedia(List<Uri> media) {
+        if (mImport == null || media.isEmpty()) return;
+        Toast.makeText(this, R.string.compose_adding_attachments, Toast.LENGTH_SHORT).show();
+        mImport.importMedia(this, media);
+    }
+
+    private void send() {
+        if (!canUseAttachments()) return;
+        ArrayList<Contact> recipients = mContacts.getContacts();
+        String body = mMessage.getText().toString();
+        List<Uri> media = mTray.getPhotos();
+        if (recipients.isEmpty() || (body.isEmpty() && media.isEmpty())) return;
+
+        TextManager.Builder message = mManager.send(body);
+        for (Uri uri : media) message.addAttachment(ComposerImages.attachmentFor(this, uri));
+        message.to(recipients);
+        mTray.clearSent();
+        InteractionHaptics.confirm(findViewById(R.id.toolbar));
+        finish();
     }
 
     private void startContactSearch() {

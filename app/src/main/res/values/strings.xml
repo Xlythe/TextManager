@@ -34,6 +34,9 @@
     <string name="compose_hint">To</string>
     <string name="compose_msg_hint">Message</string>
     <string name="compose_msg_hint_long">Type a message</string>
+    <string name="compose_attach_media">Attach photos or videos</string>
+    <string name="compose_adding_attachments">Adding attachments…</string>
+    <string name="compose_attachment_unavailable">Couldn’t add the selected media</string>
     <!-- The + that swaps the field for the attachments in a short window, and back. -->
     <string name="attach">Attach</string>
     <string name="attach_close">Back to the message</string>
