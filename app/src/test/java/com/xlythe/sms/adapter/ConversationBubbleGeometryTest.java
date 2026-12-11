@@ -18,10 +18,12 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(shadows = ShadowTextManager.class, qualifiers = "mdpi")
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
 public class ConversationBubbleGeometryTest {
     private final Context context = RuntimeEnvironment.getApplication();
 

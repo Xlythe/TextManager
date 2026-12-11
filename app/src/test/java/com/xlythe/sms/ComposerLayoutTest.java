@@ -9,19 +9,21 @@ import android.app.Application;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.widget.HorizontalScrollView;
 import android.widget.TextView;
 
 import androidx.appcompat.view.menu.MenuBuilder;
 
-import com.xlythe.textmanager.text.ShadowTextManager;
+import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.ShadowContact;
+import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.TestThreads;
-import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.text.Text;
 
 import org.junit.After;
@@ -194,6 +196,24 @@ public class ComposerLayoutTest {
             assertTrue(attachment.isShown());
             assertTouchTarget(attachment);
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w220dp-h320dp")
+    public void attachmentsScrollWhenACoverWindowLeavesLessRoomForThem() {
+        Row row = openComposer();
+        showAttachments(row);
+        HorizontalScrollView strip = controller.get().findViewById(R.id.attachments);
+        assertTouchTarget(row.plus);
+        for (View attachment : row.attachments) {
+            assertTouchTarget(attachment);
+        }
+        assertTrue(strip.canScrollHorizontally(1));
+        View last = row.attachments[3];
+        strip.scrollTo(row.right(last), 0);
+        Rect visible = new Rect();
+        assertTrue(last.getGlobalVisibleRect(visible));
+        assertEquals(last.getWidth(), visible.width());
     }
 
     /** Opens a conversation and returns its composer's row, laid out. */

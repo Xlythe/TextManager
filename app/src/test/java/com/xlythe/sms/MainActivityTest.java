@@ -38,6 +38,7 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.view.ActionMode;
+import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
@@ -137,6 +138,28 @@ public class MainActivityTest {
 
         assertSame(adapter, list.getAdapter());
         assertEquals(decorations, list.getItemDecorationCount());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h340dp")
+    public void coverInboxOffersNewMessageInThePinnedToolbar() {
+        roles.removeHeldRole(RoleManager.ROLE_SMS);
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        Toolbar toolbar = activity.findViewById(R.id.toolbar);
+        ShadowLooper.idleMainLooper();
+        assertFalse(toolbar.getMenu().findItem(R.id.action_compose).isVisible());
+
+        roles.addHeldRole(RoleManager.ROLE_SMS);
+        controller.pause().resume();
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, ((AppBarLayout.LayoutParams) toolbar.getLayoutParams()).getScrollFlags());
+        assertEquals(View.GONE, activity.findViewById(R.id.fab).getVisibility());
+        assertTrue(toolbar.getMenu().findItem(R.id.action_compose).isVisible());
+        assertTrue(toolbar.getMenu().performIdentifierAction(R.id.action_compose, 0));
+        assertEquals(ComposeActivity.class.getName(), shadowOf(activity).getNextStartedActivity()
+                .getComponent().getClassName());
         controller.pause().stop().destroy();
     }
 
