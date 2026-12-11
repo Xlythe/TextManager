@@ -128,8 +128,28 @@ public class MessageActivity extends ThemedMessagingActivity
     // True once the name pill was tapped to bring the bar back while typing. Cleared when the
     // keyboard and the panel close.
     private boolean mToolbarRequested;
-    // Keeps a short window's bar and name pill in step with the keyboard and the panels.
-    private final ViewTreeObserver.OnGlobalLayoutListener mCompactChromeUpdater = this::updateCompactChrome;
+    // Swap's attachment visibility can change when the keyboard or the field takes over.
+    private final ViewTreeObserver.OnGlobalLayoutListener mComposerLayoutUpdater = () -> {
+        updateComposerBack();
+        updateCompactChrome();
+    };
+    private final OnBackPressedCallback mComposerBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            if (getSupportFragmentManager().findFragmentByTag("voice-note") != null) {
+                getSupportFragmentManager().popBackStack();
+            } else if (mEditText.getFragmentVisibility()) {
+                mEditText.hideKeyboard();
+            } else if (mAttachmentsShown) {
+                setAttachmentsShown(false);
+            } else {
+                // A panel can close between the start and commit of Back.
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+            updateComposerBack();
+        }
+    };
     private SwapEditText mEditText;
     private ImageView mSendButton;
     /**
@@ -190,25 +210,13 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 34) {
+            // Android's custom cross-activity preview scales the closing conversation to 90%.
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE,
+                    R.anim.inbox_back_enter, R.anim.conversation_back_exit);
+        }
         setContentView(isCompact(getResources().getConfiguration())
                 ? R.layout.activity_message_compact : R.layout.activity_message);
-        getSupportFragmentManager().addOnBackStackChangedListener(this::updateComposer);
-        updateComposer();
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (getSupportFragmentManager().findFragmentByTag("voice-note") != null) {
-                    getSupportFragmentManager().popBackStack();
-                } else if (mEditText.getFragmentVisibility()) {
-                    mEditText.hideKeyboard();
-                } else if (mAttachmentsShown) {
-                    setAttachmentsShown(false);
-                } else {
-                    setEnabled(false);
-                    getOnBackPressedDispatcher().onBackPressed();
-                }
-            }
-        });
         mToolbar = findViewById(R.id.toolbar);
         setSupportActionBar(mToolbar);
 
@@ -316,8 +324,8 @@ public class MessageActivity extends ThemedMessagingActivity
                 mToolbarRequested = true;
                 updateCompactChrome();
             });
-            getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(mCompactChromeUpdater);
         }
+        getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(mComposerLayoutUpdater);
 
         mRecyclerView = (RecyclerView) findViewById(R.id.list);
         mRecyclerView.setHasFixedSize(false);
@@ -348,6 +356,9 @@ public class MessageActivity extends ThemedMessagingActivity
         mCameraAttachments = findViewById(R.id.camera_button);
         mStickerAttachments = findViewById(R.id.sticker);
         mMicAttachments = findViewById(R.id.mic);
+        getOnBackPressedDispatcher().addCallback(this, mComposerBack);
+        getSupportFragmentManager().addOnBackStackChangedListener(this::updateComposer);
+        updateComposer();
 
         // Hide the camera fragment if the device has no camera
         mCameraAttachments.setVisibility(getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) ? View.VISIBLE : View.GONE);
@@ -465,6 +476,7 @@ public class MessageActivity extends ThemedMessagingActivity
             mEditText.showFragment(StickerFragment.newInstance(text));
 
         }
+        updateComposerBack();
         updateCompactChrome();
     }
 
@@ -509,6 +521,7 @@ public class MessageActivity extends ThemedMessagingActivity
         mEditText.setVisibility(shown ? View.GONE : View.VISIBLE);
         mAttachments.setVisibility(shown ? View.VISIBLE : View.GONE);
         mSendButton.setVisibility(shown ? View.GONE : View.VISIBLE);
+        updateComposerBack();
     }
 
     /**
@@ -570,6 +583,13 @@ public class MessageActivity extends ThemedMessagingActivity
         boolean recording = getSupportFragmentManager().findFragmentByTag("voice-note") != null;
         findViewById(R.id.text_composer).setVisibility(recording ? View.GONE : View.VISIBLE);
         findViewById(R.id.voice_container).setVisibility(recording ? View.VISIBLE : View.GONE);
+        updateComposerBack();
+    }
+
+    private void updateComposerBack() {
+        // Leave Back to Android when closing the conversation, so it can preview the inbox.
+        mComposerBack.setEnabled(mAttachmentsShown || mEditText.getFragmentVisibility()
+                || getSupportFragmentManager().findFragmentByTag("voice-note") != null);
     }
 
     @Override public boolean sendVoiceNote(File note) {
@@ -598,7 +618,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     protected void onDestroy() {
-        getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(mCompactChromeUpdater);
+        getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(mComposerLayoutUpdater);
         // Photos left waiting when the conversation closes aren't kept; a rotation keeps them.
         if (mTray != null && isFinishing()) {
             mTray.discard();
