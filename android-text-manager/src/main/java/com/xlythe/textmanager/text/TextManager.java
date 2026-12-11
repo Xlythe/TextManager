@@ -122,6 +122,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     private final Context mContext;
     private final MessageObserverRegistry mObservers = new MessageObserverRegistry();
+    private final Handler mObserverHandler = new Handler(Looper.getMainLooper());
 
     /** The user's own contact as last looked up, or null until it is looked up again. */
     @Nullable
@@ -184,7 +185,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     public synchronized void registerObserver(MessageObserver observer) {
         if (!observingConversations && TelephonyPermissions.has(mContext, Manifest.permission.READ_SMS)) {
             mContext.getContentResolver().registerContentObserver(Telephony.MmsSms.CONTENT_CONVERSATIONS_URI,
-                    true, new TextObserver(new Handler(Looper.getMainLooper())));
+                    true, new TextObserver(mObserverHandler));
             observingConversations = true;
         }
         mObservers.register(observer);
@@ -192,6 +193,10 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     public void unregisterObserver(MessageObserver observer) {
         mObservers.unregister(observer);
+    }
+
+    void onOutgoingMessageStored(String token, Uri row) {
+        mObserverHandler.post(() -> mObservers.notifyOutgoingMessageStored(token, row));
     }
 
     private class TextObserver extends ContentObserver {
@@ -225,6 +230,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         private boolean mSeparateParts;
         private boolean mDeliveryReports = true;
         private boolean explicitSubscription;
+        @Nullable private String sendToken;
         private int mSubscriptionId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
 
         private Builder(Context context, @NonNull String message) {
@@ -259,7 +265,14 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
             for (Attachment attachment : additionalAttachments) builder.addAttachment(attachment);
             builder.subscriptionId(subscription);
 
-            SendService.schedule(mContext, builder.build(), mSeparateParts, mDeliveryReports, mSubject, mMmsDeliveryReport, mMmsReadReport);
+            SendService.schedule(mContext, builder.build(), mSeparateParts, mDeliveryReports,
+                    mSubject, mMmsDeliveryReport, mMmsReadReport, sendToken);
+        }
+
+        /** Tells registered observers which provider row, if any, this send writes. */
+        public Builder notifyWhenStored(@Nullable String token) {
+            sendToken = token;
+            return this;
         }
 
         public Builder addAttachment(Attachment attachment) {

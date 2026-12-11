@@ -73,7 +73,11 @@ public class AttachmentAdapter extends RecyclerView.Adapter<AttachmentAdapter.Vi
         public void bind(Uri uri, boolean video, int order) {
             boolean sameItem = uri.equals(mUri);
             if (!sameItem) {
-                Glide.with(mContext).load(uri).into(mImage);
+                Glide.with(mContext)
+                        .load(uri)
+                        // The keyboard handoff draws a snapshot of this picker.
+                        .disallowHardwareConfig()
+                        .into(mImage);
             }
             mUri = uri;
             boolean picked = order > 0;
