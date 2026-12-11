@@ -28,6 +28,7 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <uses-feature android:name="android.hardware.telephony" android:required="true" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -73,6 +74,13 @@
 
         <!-- BroadcastReceiver that listens for replies to notifications -->
         <receiver android:name=".receiver.MessageReceiver$OnQuickReplyReceiver"/>
+
+        <receiver android:name=".codes.CopyCodeReceiver" android:exported="false" />
+        <service
+            android:name=".codes.CodeCleanupJob"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <activity android:name=".SettingsActivity" android:exported="false" />
 
         <!-- Shows all the user's texts -->
         <activity

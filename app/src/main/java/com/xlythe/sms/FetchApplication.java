@@ -5,6 +5,7 @@ import android.app.Application;
 import android.os.Bundle;
 import android.view.View;
 
+import com.xlythe.sms.codes.CodeCleanupJob;
 import com.xlythe.sms.util.InteractionHaptics;
 import com.xlythe.textmanager.text.TextManager;
 
@@ -20,6 +21,7 @@ public final class FetchApplication extends Application implements Application.A
         TextManager manager = TextManager.getInstance(this);
         manager.setMmsVideoEncoder(new MmsVideoTranscoder());
         manager.setSendFailureListener(this::onSendFailed);
+        CodeCleanupJob.ensureScheduled(this);
         registerActivityLifecycleCallbacks(this);
     }
 
