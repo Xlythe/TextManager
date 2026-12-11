@@ -41,6 +41,7 @@
 
         <EditText
             android:id="@+id/message"
+            style="@style/MessageText"
             android:inputType="textAutoCorrect|textCapSentences|textMultiLine"
             android:background="@android:color/transparent"
             android:scrollbars="vertical"

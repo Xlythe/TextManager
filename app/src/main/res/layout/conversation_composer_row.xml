@@ -29,6 +29,7 @@
 
             <com.xlythe.swap.SwapEditText
                 android:id="@+id/edit_text"
+                style="@style/MessageText"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -40,7 +41,6 @@
                 android:paddingTop="12dp"
                 android:paddingEnd="4dp"
                 android:paddingBottom="12dp"
-                android:textAlignment="viewStart"
                 android:textColorHint="@color/secondaryText"
                 android:textSize="16sp" />
 
