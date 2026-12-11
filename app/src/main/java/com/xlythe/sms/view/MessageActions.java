@@ -39,6 +39,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.xlythe.sms.R;
+import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Text;
 
@@ -99,6 +100,7 @@ public final class MessageActions {
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         // The card lines up with the message on screen, under the system bars too.
         WindowCompat.setDecorFitsSystemWindows(window, false);
+        SystemBars.protectLightNavigationButtons(window);
         if (Build.VERSION.SDK_INT >= 28) {
             window.getAttributes().layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;

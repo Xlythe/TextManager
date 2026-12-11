@@ -52,6 +52,7 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.tabs.TabLayout;
 import com.xlythe.sms.R;
+import com.xlythe.sms.util.SystemBars;
 import java.util.Objects;
 
 public class ThemedMessagingActivity extends AppCompatActivity {
@@ -73,8 +74,7 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     private int loads;
     // Whether the window puts the theme's colours back on its text after each layout
     private boolean recoloringText;
-    // The theme's status-bar colour over the strip behind the status bar. From Android 15 the
-    // window reaches behind the status bar, so the screen's own colour would show there instead
+    // The theme paints its status colour behind the transparent status bar.
     private final ColorDrawable statusBarStrip = new ColorDrawable();
     // Whether the strip is on the window yet
     private boolean stripShown;
@@ -108,6 +108,12 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         // screen in that mode rather than recreating it.
         if (conversation >= 0) getDelegate().setLocalNightMode(nightMode(messagingTheme));
         super.onCreate(state);
+        SystemBars.enableOnOlderAndroid(getWindow(), navigationSurface(messagingTheme));
+    }
+
+    @ColorInt
+    protected int navigationSurface(@Nullable MessagingTheme theme) {
+        return theme == null ? getColor(R.color.scheme_surface) : theme.color("surface");
     }
 
     /**
@@ -261,9 +267,7 @@ public class ThemedMessagingActivity extends AppCompatActivity {
             appLightNavigationBars = bars.isAppearanceLightNavigationBars();
         }
         bars.setAppearanceLightStatusBars(darkReadsBetterOn(statusBar));
-        bars.setAppearanceLightNavigationBars(ColorUtils.calculateLuminance(theme.color("surface")) > .44);
-        getWindow().setStatusBarColor(statusBar);
-        getWindow().setNavigationBarColor(theme.color("surface"));
+        bars.setAppearanceLightNavigationBars(darkReadsBetterOn(navigationSurface(theme)));
         statusBarStrip.setColor(statusBar);
         if (!stripShown) {
             stripShown = true;

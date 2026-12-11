@@ -345,9 +345,7 @@ public class MessageActivity extends ThemedMessagingActivity
         showConversationIdentity(recipients, name);
 
         int statusBarColor = ColorUtils.getDarkColor(this, mThread.getIdAsLong());
-        getWindow().setStatusBarColor(statusBarColor);
-        // From Android 15 the window reaches under a transparent status bar, so the layout draws the
-        // conversation's colour there itself. Before that it has no status bar to draw.
+        // Paint the conversation's colour in the layout behind the transparent status bar.
         View statusBarSpace = findViewById(R.id.status_bar_space);
         if (statusBarSpace != null) {
             statusBarSpace.setBackgroundColor(statusBarColor);

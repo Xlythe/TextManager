@@ -55,7 +55,7 @@ public class ShareMediaActivity extends ThemedMessagingActivity {
         SystemBars.pad(toolbar, false);
         SystemBars.pad(findViewById(R.id.share_header), false);
         SystemBars.pad(findViewById(R.id.list), false);
-        SystemBars.pad(findViewById(R.id.send_bar), true);
+        SystemBars.padForIme(findViewById(R.id.send_bar));
 
         mManager = TextManager.getInstance(getBaseContext());
 

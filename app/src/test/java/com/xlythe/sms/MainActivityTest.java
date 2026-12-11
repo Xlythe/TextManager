@@ -220,7 +220,7 @@ public class MainActivityTest {
 
     @Test
     public void selectingAConversationGivesTheStatusBarDarkIconsWhereTheActionBarReachesUnderIt() {
-        // From Android 15 the white selection bar reaches under the transparent status bar.
+        // The light selection bar reaches under the transparent status bar.
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
         WindowInsetsControllerCompat bars =
@@ -229,7 +229,7 @@ public class MainActivityTest {
         Thread thread = TestThreads.of(42, latest);
 
         activity.onItemLongClicked(thread);
-        assertEquals(Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM, bars.isAppearanceLightStatusBars());
+        assertTrue(bars.isAppearanceLightStatusBars());
 
         // Deselecting the only conversation closes the selection bar.
         activity.onItemLongClicked(thread);
@@ -240,7 +240,7 @@ public class MainActivityTest {
     @Test
     @Config(minSdk = 30)
     public void theAppBarStartsBelowTheStatusBarAndTheListEndsAboveTheNavigationBar() {
-        // From Android 15 the window reaches under the system bars, which is what's handed down here.
+        // The window hands the status and navigation insets to the layout.
         skipBubblePrompt();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();

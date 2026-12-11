@@ -59,7 +59,7 @@ public class InfoActivity extends ThemedMessagingActivity {
         setSupportActionBar(toolbar);
 
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-        // From Android 15 the window reaches under the system bars and any display cutout. The app
+        // The window reaches under the system bars and any display cutout. The app
         // bar pads itself for the status bar, the toolbar and each full-width row keep their content
         // clear of the sides, and the page scrolls clear of the bar below.
         SystemBars.pad(toolbar, false);
