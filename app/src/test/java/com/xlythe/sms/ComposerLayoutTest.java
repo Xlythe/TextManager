@@ -2,6 +2,7 @@ package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
@@ -15,11 +16,13 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.appcompat.view.menu.MenuBuilder;
 
 import com.xlythe.swap.SwapEditText;
+import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.ShadowContact;
 import com.xlythe.textmanager.text.ShadowTextManager;
@@ -151,6 +154,27 @@ public class ComposerLayoutTest {
         settle();
         assertTrue(mic.isShown());
         assertFalse(send.isShown());
+    }
+
+    @Test
+    @Config(minSdk = 29)
+    public void aPinkConversationStillPairsTheComposerIconsWithTheirButtonBackground() {
+        TelephonyTestSetup.install(context);
+        ColorUtils.setPreset(context, 42, 1);
+        openComposer();
+        MessageActivity activity = controller.get();
+        ImageView mic = activity.findViewById(R.id.voice_shortcut);
+        ImageView send = activity.findViewById(R.id.send);
+        SwapEditText field = activity.findViewById(R.id.edit_text);
+        int onContainer = activity.getColor(R.color.scheme_on_primary_container);
+
+        field.setText("On my way");
+        settle();
+
+        assertTrue(send.isEnabled());
+        assertNull(send.getColorFilter());
+        assertEquals(onContainer, send.getImageTintList().getDefaultColor());
+        assertEquals(onContainer, mic.getImageTintList().getDefaultColor());
     }
 
     @Test

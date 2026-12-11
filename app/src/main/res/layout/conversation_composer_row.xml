@@ -118,15 +118,13 @@
 
         <ImageView
             android:id="@+id/voice_shortcut"
-            style="@style/ConversationComposerIcon"
-            android:background="@drawable/conversation_composer_action"
+            style="@style/ConversationComposerAction"
             android:contentDescription="@string/voice_note"
             android:src="@drawable/voice_mic" />
 
         <ImageView
             android:id="@+id/send"
-            style="@style/ConversationComposerIcon"
-            android:background="@drawable/conversation_composer_action"
+            style="@style/ConversationComposerAction"
             android:contentDescription="@string/conversation_send"
             android:src="@drawable/ic_send"
             android:visibility="gone" />

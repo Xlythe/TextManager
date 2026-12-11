@@ -590,13 +590,6 @@ public class MessageActivity extends ThemedMessagingActivity
             mVoiceShortcut.setEnabled(canSend);
             mVoiceShortcut.setVisibility(sendable ? View.GONE : View.VISIBLE);
         }
-        if (sendable && canSend) {
-            mSendButton.setColorFilter(ColorUtils.getColor(this, mThread.getIdAsLong()), PorterDuff.Mode.SRC_ATOP);
-        } else {
-            mSendButton.clearColorFilter();
-            int color = getResources().getColor(R.color.button);
-            mSendButton.setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
-        }
     }
 
     public void onAttachmentClicked(View view){
