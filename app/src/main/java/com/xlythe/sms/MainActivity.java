@@ -46,6 +46,7 @@ import com.xlythe.sms.decoration.ThreadsItemDecoration;
 import com.xlythe.sms.service.FetchChooserTargetService;
 import com.xlythe.sms.util.ArrayUtils;
 import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.ShortcutUtils;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.MessageObserver;
@@ -109,6 +110,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private ViewGroup mEmptyState;
     private Toolbar mToolbar;
     private FloatingActionButton mFab;
+    private boolean mComposeInToolbar;
     private RecyclerView mRecyclerView;
     private ThreadAdapter mAdapter;
     /** The list's section headers, once the list is built; null before that. */
@@ -144,6 +146,13 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mManager = TextManager.getInstance(getApplicationContext());
 
         mToolbar = findViewById(R.id.toolbar);
+        mComposeInToolbar = CompactWindow.isCoverSized(getResources().getConfiguration());
+        if (mComposeInToolbar) {
+            mToolbar.setMinimumHeight(getResources().getDimensionPixelSize(R.dimen.compact_toolbar_height));
+            findViewById(R.id.band).setVisibility(View.GONE);
+            findViewById(R.id.empty_illustration).setVisibility(View.GONE);
+            findViewById(R.id.empty_text).setPadding(0, 0, 0, 0);
+        }
         setSupportActionBar(mToolbar);
         ((AppBarLayout) findViewById(R.id.appbar)).addOnOffsetChangedListener((appBarLayout, verticalOffset) -> mActionBarCollapsed = verticalOffset < 0);
 
@@ -156,6 +165,10 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mRecyclerView.setLayoutManager(new LinearLayoutManager(this));
 
         mFab = findViewById(R.id.fab);
+        if (mComposeInToolbar) {
+            mFab.setVisibility(View.GONE);
+        }
+        mFab.setEnabled(false);
         mFab.setOnClickListener(v -> startActivity(new Intent(this, ComposeActivity.class)));
 
         // From Android 15 the window reaches under the system bars. The app bar pads itself for the
@@ -181,9 +194,14 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         });
         // With gesture navigation nothing stands behind the handle, so a row scrolling under it reads
         // as struck through. The space there gets the veil the system draws behind three buttons.
-        SystemBars.fillBottomWithScrim(findViewById(R.id.navigation_bar_space),
+        View navigationBarSpace = findViewById(R.id.navigation_bar_space);
+        SystemBars.fillBottomWithScrim(navigationBarSpace,
                 messagingTheme() == null ? ContextCompat.getColor(this, R.color.navigation_bar_scrim)
                         : messagingTheme().color("surface"));
+        View.OnLayoutChangeListener updateOverlap = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                updateInboxBottomOverlap();
+        mFab.addOnLayoutChangeListener(updateOverlap);
+        navigationBarSpace.addOnLayoutChangeListener(updateOverlap);
     }
 
     @SuppressLint("NewApi")
@@ -231,11 +249,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             prompt.setActionTextColor(theme.color("onAccent"));
         }
         View promptView = prompt.getView();
-        View navigationBarSpace = findViewById(R.id.navigation_bar_space);
-        // The prompt sits on the navigation bar's space, so it covers the list from its own top down
-        // to that. Either can move first as the insets arrive, so both are followed.
         View.OnLayoutChangeListener overlap = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
-                SystemBars.setBottomOverlap(mRecyclerView, Math.max(0, navigationBarSpace.getTop() - promptView.getTop()));
+                updateInboxBottomOverlap();
         // A snackbar only goes from start to end by default, which a swipe the other way can't tell.
         BaseTransientBottomBar.Behavior swipe = new BubblePromptSwipeBehavior();
         prompt.setAction(R.string.error_bubble_permissions_resolve, v -> {
@@ -253,15 +268,13 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
                     markHasRequestedBubblePermissions();
                 }
                 promptView.removeOnLayoutChangeListener(overlap);
-                navigationBarSpace.removeOnLayoutChangeListener(overlap);
-                SystemBars.setBottomOverlap(mRecyclerView, 0);
                 if (mBubblePrompt == dismissed) {
                     mBubblePrompt = null;
                 }
+                updateInboxBottomOverlap();
             }
         });
         promptView.addOnLayoutChangeListener(overlap);
-        navigationBarSpace.addOnLayoutChangeListener(overlap);
         mBubblePrompt = prompt;
         prompt.show();
     }
@@ -302,6 +315,20 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         }
     }
 
+    /** Lets the last row scroll above the floating button, including when it sits above the prompt. */
+    private void updateInboxBottomOverlap() {
+        int overlap = 0;
+        if (mBubblePrompt != null && mBubblePrompt.getView().isLaidOut()) {
+            View navigationBarSpace = findViewById(R.id.navigation_bar_space);
+            overlap = Math.max(0, navigationBarSpace.getTop() - mBubblePrompt.getView().getTop());
+        }
+        if (mFab.isOrWillBeShown() && mFab.getHeight() > 0) {
+            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) mFab.getLayoutParams();
+            overlap += mFab.getHeight() + params.bottomMargin;
+        }
+        SystemBars.setBottomOverlap(mRecyclerView, overlap);
+    }
+
     @Override
     protected void onDestroy() {
         mManager.unregisterObserver(mMessageObserver);
@@ -333,12 +360,24 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         }
 
         AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
-        params.setScrollFlags(TOOLBAR_SCROLL_FLAGS);
+        params.setScrollFlags(mComposeInToolbar ? 0 : TOOLBAR_SCROLL_FLAGS);
         mToolbar.setLayoutParams(params);
 
-        mFab.setEnabled(true);
-        mFab.show();
+        setComposeAvailable(true);
         updateEmptyState();
+    }
+
+    private void setComposeAvailable(boolean available) {
+        boolean changed = mFab.isEnabled() != available;
+        mFab.setEnabled(available);
+        if (mComposeInToolbar) {
+            if (changed) invalidateOptionsMenu();
+        } else if (available) {
+            mFab.show();
+        } else {
+            mFab.hide();
+        }
+        updateInboxBottomOverlap();
     }
 
     private void updateEmptyState() {
@@ -362,8 +401,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mToolbar.setLayoutParams(params);
 
         // Nothing can be sent until then, so there's no button to start a conversation.
-        mFab.setEnabled(false);
-        mFab.hide();
+        setComposeAvailable(false);
         mRecyclerView.setVisibility(View.GONE);
         mEmptyState.setVisibility(View.GONE);
     }
@@ -382,7 +420,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         params.setScrollFlags(0);
         mToolbar.setLayoutParams(params);
 
-        mFab.setEnabled(false);
+        setComposeAvailable(false);
         mRecyclerView.setVisibility(View.GONE);
         mEmptyState.setVisibility(View.GONE);
     }
@@ -506,7 +544,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             SystemBars.setActionModeShowing(getWindow(), false);
             setBandColor(R.color.inbox_band);
             AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) mToolbar.getLayoutParams();
-            params.setScrollFlags(TOOLBAR_SCROLL_FLAGS);
+            params.setScrollFlags(mComposeInToolbar ? 0 : TOOLBAR_SCROLL_FLAGS);
             mToolbar.setLayoutParams(params);
             mRecyclerView.setNestedScrollingEnabled(true);
         }
@@ -516,6 +554,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     public boolean onCreateOptionsMenu(Menu menu) {
         // Inflate the menu; this adds items to the action bar if it is present.
         getMenuInflater().inflate(R.menu.menu_main, menu);
+        menu.findItem(R.id.action_compose).setVisible(mComposeInToolbar && mFab.isEnabled());
         return true;
     }
 
@@ -523,6 +562,10 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
 
+        if (id == R.id.action_compose && mFab.isEnabled()) {
+            startActivity(new Intent(this, ComposeActivity.class));
+            return true;
+        }
         if (id == R.id.action_search) {
             Snackbar.make(findViewById(R.id.list), "Search not yet added", Snackbar.LENGTH_LONG)
                     .setAction("Action", null).show();

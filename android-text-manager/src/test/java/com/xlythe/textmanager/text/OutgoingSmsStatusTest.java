@@ -24,6 +24,7 @@ import androidx.work.Configuration;
 import androidx.work.testing.SynchronousExecutor;
 import androidx.work.testing.WorkManagerTestInitHelper;
 
+import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.util.Utils;
 
 import org.junit.Before;
@@ -159,6 +160,29 @@ public class OutgoingSmsStatusTest {
         assertEquals(Status.FAILED, parse(row(SENT, STATUS_FAILED)).getStatus());
         assertEquals(Status.NONE, parse(row(SENT, STATUS_PENDING)).getStatus());
         assertEquals(Status.COMPLETE, parse(row(SENT, STATUS_COMPLETE)).getStatus());
+    }
+
+    @Test
+    public void trackedSendsReportTheirExactRowsEvenWithIdenticalBodies() {
+        TextManager manager = TextManager.getInstance(context);
+        Map<String, Uri> stored = new HashMap<>();
+        manager.registerObserver(new MessageObserver() {
+            @Override public void notifyDataChanged() {}
+
+            @Override
+            public void notifyOutgoingMessageStored(String token, Uri row) {
+                stored.put(token, row);
+            }
+        });
+        manager.send("hello").notifyWhenStored("first").usingSubscription(SUBSCRIPTION)
+                .to(new Contact("+16505550123"));
+        manager.send("hello").notifyWhenStored("second").usingSubscription(SUBSCRIPTION)
+                .to(new Contact("+16505550123"));
+        ShadowLooper.idleMainLooper();
+
+        assertEquals(2, stored.size());
+        assertEquals(Uri.parse("content://sms/1"), stored.get("first"));
+        assertEquals(Uri.parse("content://sms/2"), stored.get("second"));
     }
 
     private ShadowSmsManager.TextSmsParams send(boolean deliveryReports) {

@@ -53,6 +53,7 @@ public class SendService extends Worker {
     private static final String ACTION_SMS_DELIVERED = "com.xlythe.textmanager.text.SMS_DELIVERED";
     private static final String ACTION_MMS_SENT = "com.xlythe.textmanager.text.MMS_SENT";
     private static final String EXTRA_TEXT = "text";
+    private static final String EXTRA_SEND_TOKEN = "send_token";
     private static final String EXTRA_SMS_MESSAGE_ID = "sms_message_id";
     private static final String EXTRA_SMS_PART_INDEX = "sms_part_index";
     private static final String EXTRA_SMS_PART_COUNT = "sms_part_count";
@@ -67,16 +68,17 @@ public class SendService extends Worker {
     }
 
     static void schedule(Context context, Text text, boolean separateParts, boolean deliveryReports) {
-        schedule(context, text, separateParts, deliveryReports, null, false, false);
+        schedule(context, text, separateParts, deliveryReports, null, false, false, null);
     }
 
     static void schedule(Context context, Text text, boolean separateParts, boolean deliveryReports,
-            String subject, boolean mmsDeliveryReport, boolean mmsReadReport) {
+            String subject, boolean mmsDeliveryReport, boolean mmsReadReport, @Nullable String sendToken) {
         Data.Builder options = new Data.Builder()
                 .putBoolean("mms_delivery_report", mmsDeliveryReport)
                 .putBoolean("mms_read_report", mmsReadReport)
                 .putBoolean(SEPARATE_PARTS, separateParts)
-                .putBoolean(DELIVERY_REPORTS, deliveryReports);
+                .putBoolean(DELIVERY_REPORTS, deliveryReports)
+                .putString(EXTRA_SEND_TOKEN, sendToken);
         enqueue(context, options, text.toBytes(), subject);
     }
 
@@ -216,6 +218,7 @@ public class SendService extends Worker {
             if (data == null || data.length == 0 || data.length > MmsMedia.forSubscription(subscription).maxBytes) return Result.failure();
             messageUri = storeMMS(id, subscription, request);
             if (messageUri == null) return Result.failure();
+            notifyStored(messageUri);
             if (Build.VERSION.SDK_INT < 21) {
                 SendConf confirmation = verifyConfirmation(request.getTransactionId(), LegacyMmsTransport.transfer(context, null, data));
                 finishMms(context, messageUri, true, confirmation.getMessageId());
@@ -295,6 +298,7 @@ public class SendService extends Worker {
                 Log.e(TAG, "Failed to persist outgoing SMS " + request.getMessageId());
                 return false;
             }
+            notifyStored(uri);
             SmsSendRequest persistedRequest =
                     new SmsSendRequest(
                             uri.getLastPathSegment(),
@@ -347,6 +351,13 @@ public class SendService extends Worker {
         new SmsSendCoordinator<>(gateway, uri == null ? null : callbackFactory).send(request,
                 getInputData().getBoolean(SEPARATE_PARTS, false),
                 deliveryReports);
+    }
+
+    private void notifyStored(Uri row) {
+        String token = getInputData().getString(EXTRA_SEND_TOKEN);
+        if (token != null) {
+            TextManager.getInstance(getApplicationContext()).onOutgoingMessageStored(token, row);
+        }
     }
 
     private void markSmsFailed(Uri uri) {

@@ -41,9 +41,12 @@ import com.xlythe.sms.fragment.CameraFragment;
 import com.xlythe.sms.fragment.GalleryFragment;
 import com.xlythe.sms.fragment.StickerFragment;
 import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.InteractionHaptics;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.MessageActions;
+import com.xlythe.sms.view.PickerImeHandoff;
+import com.xlythe.sms.view.SentBubbleMotion;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Attachment;
@@ -128,8 +131,28 @@ public class MessageActivity extends ThemedMessagingActivity
     // True once the name pill was tapped to bring the bar back while typing. Cleared when the
     // keyboard and the panel close.
     private boolean mToolbarRequested;
-    // Keeps a short window's bar and name pill in step with the keyboard and the panels.
-    private final ViewTreeObserver.OnGlobalLayoutListener mCompactChromeUpdater = this::updateCompactChrome;
+    // Swap's attachment visibility can change when the keyboard or the field takes over.
+    private final ViewTreeObserver.OnGlobalLayoutListener mComposerLayoutUpdater = () -> {
+        updateComposerBack();
+        updateCompactChrome();
+    };
+    private final OnBackPressedCallback mComposerBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            if (getSupportFragmentManager().findFragmentByTag("voice-note") != null) {
+                getSupportFragmentManager().popBackStack();
+            } else if (mEditText.getFragmentVisibility()) {
+                mEditText.hideKeyboard();
+            } else if (mAttachmentsShown) {
+                setAttachmentsShown(false);
+            } else {
+                // A panel can close between the start and commit of Back.
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+            updateComposerBack();
+        }
+    };
     private SwapEditText mEditText;
     private ImageView mSendButton;
     /**
@@ -141,7 +164,14 @@ public class MessageActivity extends ThemedMessagingActivity
     private TextManager mManager;
     private RecyclerView mRecyclerView;
     private MessageAdapter mAdapter;
+    @Nullable private SentBubbleMotion mSendMotion;
+    @Nullable private PickerImeHandoff mPickerHandoff;
     private final MessageObserver mMessageObserver = new MessageObserver() {
+        @Override
+        public void notifyOutgoingMessageStored(String token, Uri row) {
+            if (mSendMotion != null) mSendMotion.onStored(token, row);
+        }
+
         @Override
         public void notifyDataChanged() {
             boolean scroll = isScrolledToBottom(mRecyclerView);
@@ -190,30 +220,23 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 34) {
+            // Android's custom cross-activity preview scales the closing conversation to 90%.
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE,
+                    R.anim.inbox_back_enter, R.anim.conversation_back_exit);
+        }
         setContentView(isCompact(getResources().getConfiguration())
                 ? R.layout.activity_message_compact : R.layout.activity_message);
-        getSupportFragmentManager().addOnBackStackChangedListener(this::updateComposer);
-        updateComposer();
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (getSupportFragmentManager().findFragmentByTag("voice-note") != null) {
-                    getSupportFragmentManager().popBackStack();
-                } else if (mEditText.getFragmentVisibility()) {
-                    mEditText.hideKeyboard();
-                } else if (mAttachmentsShown) {
-                    setAttachmentsShown(false);
-                } else {
-                    setEnabled(false);
-                    getOnBackPressedDispatcher().onBackPressed();
-                }
-            }
-        });
         mToolbar = findViewById(R.id.toolbar);
         setSupportActionBar(mToolbar);
 
         mEditText = findViewById(R.id.edit_text);
         mSendButton = findViewById(R.id.send);
+        if (CompactWindow.isCoverSized(getResources().getConfiguration())) {
+            int padding = getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
+            mEditText.setPaddingRelative(mEditText.getPaddingStart(), padding, mEditText.getPaddingEnd(), padding);
+            mEditText.setMaxLines(2);
+        }
 
         setSendable(false);
         mSendButton.setOnClickListener(v -> send());
@@ -314,11 +337,14 @@ public class MessageActivity extends ThemedMessagingActivity
                 mToolbarRequested = true;
                 updateCompactChrome();
             });
-            getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(mCompactChromeUpdater);
         }
+        getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(mComposerLayoutUpdater);
 
         mRecyclerView = (RecyclerView) findViewById(R.id.list);
         mRecyclerView.setHasFixedSize(false);
+        mSendMotion = new SentBubbleMotion(findViewById(android.R.id.content), mRecyclerView);
+        mPickerHandoff = new PickerImeHandoff(findViewById(R.id.keyboard_panel),
+                findViewById(R.id.container), mEditText);
 
         final LinearLayoutManager layoutManager = new LinearLayoutManager(this);
         layoutManager.setStackFromEnd(true);
@@ -346,6 +372,9 @@ public class MessageActivity extends ThemedMessagingActivity
         mCameraAttachments = findViewById(R.id.camera_button);
         mStickerAttachments = findViewById(R.id.sticker);
         mMicAttachments = findViewById(R.id.mic);
+        getOnBackPressedDispatcher().addCallback(this, mComposerBack);
+        getSupportFragmentManager().addOnBackStackChangedListener(this::updateComposer);
+        updateComposer();
 
         // Hide the camera fragment if the device has no camera
         mCameraAttachments.setVisibility(getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) ? View.VISIBLE : View.GONE);
@@ -463,6 +492,7 @@ public class MessageActivity extends ThemedMessagingActivity
             mEditText.showFragment(StickerFragment.newInstance(text));
 
         }
+        updateComposerBack();
         updateCompactChrome();
     }
 
@@ -480,12 +510,21 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         boolean panelOpen = mEditText.getFragmentVisibility();
         if (shown) {
+            if (mPickerHandoff != null) mPickerHandoff.finish();
             mEditText.hideKeyboard();
+        } else if (panelOpen && mPickerHandoff != null) {
+            mPickerHandoff.begin();
         }
-        showAttachments(shown, /* animate= */ true);
+        // While returning from a picker, keep the panel in place until the IME takes over.
+        // A separate row transition can hide the editor before it gets keyboard focus.
+        showAttachments(shown, /* animate= */ !panelOpen);
         if (!shown && panelOpen) {
-            mEditText.requestFocus();
-            mEditText.showKeyboard();
+            if (mEditText.hasFocus()) {
+                mEditText.showKeyboard();
+            } else {
+                // Swap asks the IME to open when the editor gains focus.
+                mEditText.requestFocus();
+            }
         }
     }
 
@@ -507,6 +546,7 @@ public class MessageActivity extends ThemedMessagingActivity
         mEditText.setVisibility(shown ? View.GONE : View.VISIBLE);
         mAttachments.setVisibility(shown ? View.VISIBLE : View.GONE);
         mSendButton.setVisibility(shown ? View.GONE : View.VISIBLE);
+        updateComposerBack();
     }
 
     /**
@@ -568,11 +608,19 @@ public class MessageActivity extends ThemedMessagingActivity
         boolean recording = getSupportFragmentManager().findFragmentByTag("voice-note") != null;
         findViewById(R.id.text_composer).setVisibility(recording ? View.GONE : View.VISIBLE);
         findViewById(R.id.voice_container).setVisibility(recording ? View.VISIBLE : View.GONE);
+        updateComposerBack();
+    }
+
+    private void updateComposerBack() {
+        // Leave Back to Android when closing the conversation, so it can preview the inbox.
+        mComposerBack.setEnabled(mAttachmentsShown || mEditText.getFragmentVisibility()
+                || getSupportFragmentManager().findFragmentByTag("voice-note") != null);
     }
 
     @Override public boolean sendVoiceNote(File note) {
         if (!mManager.isDefaultSmsPackage()) return false;
-        mManager.send(new VoiceAttachment(Uri.fromFile(note))).to(mThread);
+        mManager.send(new VoiceAttachment(Uri.fromFile(note)))
+                .notifyWhenStored(captureSend(findViewById(R.id.voice_send))).to(mThread);
         return true;
     }
 
@@ -596,7 +644,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     protected void onDestroy() {
-        getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(mCompactChromeUpdater);
+        getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(mComposerLayoutUpdater);
         // Photos left waiting when the conversation closes aren't kept; a rotation keeps them.
         if (mTray != null && isFinishing()) {
             mTray.discard();
@@ -605,6 +653,8 @@ public class MessageActivity extends ThemedMessagingActivity
             mAdapter.destroy();
             mManager.unregisterObserver(mMessageObserver);
         }
+        if (mSendMotion != null) mSendMotion.destroy();
+        if (mPickerHandoff != null) mPickerHandoff.destroy();
         super.onDestroy();
     }
 
@@ -759,6 +809,8 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     protected void onPause() {
+        if (mSendMotion != null) mSendMotion.clear();
+        if (mPickerHandoff != null) mPickerHandoff.finish();
         sActiveThread = null;
         super.onPause();
     }
@@ -770,10 +822,15 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     protected void send() {
+        send(mSendButton);
+    }
+
+    private void send(@Nullable View origin) {
+        String token = captureSend(origin);
         final String message = mEditText.getText().toString();
         List<Uri> photos = mTray.getPhotos();
         if (photos.isEmpty()) {
-            mManager.send(message).to(mThread);
+            mManager.send(message).notifyWhenStored(token).to(mThread);
         } else {
             // One message carries the text and every photo waiting, as MMS allows.
             TextManager.Builder builder = TextUtils.getTrimmedLength(message) > 0
@@ -782,11 +839,16 @@ public class MessageActivity extends ThemedMessagingActivity
             for (int i = 1; i < photos.size(); i++) {
                 builder.addAttachment(photo(photos.get(i)));
             }
-            builder.to(mThread);
+            builder.notifyWhenStored(token).to(mThread);
             mTray.clearSent();
         }
         InteractionHaptics.confirm(mRecyclerView);
         mEditText.setText(null);
+    }
+
+    @Nullable
+    private String captureSend(@Nullable View origin) {
+        return mSendMotion == null ? null : mSendMotion.capture(origin);
     }
 
     /**
@@ -821,7 +883,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public void sendPicks() {
-        send();
+        send(findViewById(R.id.send_picks));
         // Back in the conversation, with the field and its Send button where the panel was.
         mEditText.hideKeyboard();
         setAttachmentsShown(false);
