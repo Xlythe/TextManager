@@ -179,7 +179,7 @@ public final class Text implements Message, Parcelable, Comparable<Text> {
     }
 
     @SuppressLint("Range")
-    private String getMessageType(Cursor cursor) {
+    private static String getMessageType(Cursor cursor) {
         int typeIndex = cursor.getColumnIndex(Mock.Telephony.MmsSms.TYPE_DISCRIMINATOR_COLUMN);
         if (typeIndex < 0) {
             // Type column not in projection, use another discriminator
@@ -629,6 +629,45 @@ public final class Text implements Message, Parcelable, Comparable<Text> {
 
         public Text getText() {
             return new Text(this);
+        }
+
+        /** Whether this snapshot added an incoming row at the newest end of the conversation. */
+        public boolean hasNewIncomingAtEnd(TextCursor before) {
+            int previousPosition = before.getPosition();
+            int position = getPosition();
+            try {
+                if (!before.moveToLast() || !moveToLast()) return false;
+
+                long previousEnd = before.rowTimestamp();
+                Set<Long> previousEndRows = new HashSet<>();
+                do {
+                    previousEndRows.add(before.rowIdentity());
+                } while (before.moveToPrevious() && before.rowTimestamp() == previousEnd);
+
+                do {
+                    long timestamp = rowTimestamp();
+                    if (timestamp < previousEnd) break;
+                    // SMS and MMS can share both a normalized timestamp and a numeric ID.
+                    if (!previousEndRows.contains(rowIdentity())
+                            && isIncomingMessage(this, TYPE_SMS.equals(getMessageType(this)))) {
+                        return true;
+                    }
+                } while (moveToPrevious());
+                return false;
+            } finally {
+                before.moveToPosition(previousPosition);
+                moveToPosition(position);
+            }
+        }
+
+        private long rowTimestamp() {
+            long date = getLong(getColumnIndexOrThrow(Mock.Telephony.Sms.DATE));
+            return TYPE_MMS.equals(getMessageType(this)) ? date * SEC_TO_MILLI : date;
+        }
+
+        private long rowIdentity() {
+            long id = getLong(getColumnIndexOrThrow(BaseColumns._ID));
+            return id * 2 + (TYPE_MMS.equals(getMessageType(this)) ? 1 : 0);
         }
 
         @Override
