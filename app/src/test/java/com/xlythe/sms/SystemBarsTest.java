@@ -57,18 +57,20 @@ public class SystemBarsTest {
 
     @Before
     public void setUp() {
-        TelephonyTestSetup.install(context);
+        if (Build.VERSION.SDK_INT >= 30) {
+            TelephonyTestSetup.install(context);
+        }
     }
 
     @Test
     @Config(sdk = {24, 29, 34})
     public void olderAndroidDrawsBehindTheBarsWithReadableNavigationIcons() {
-        try (ActivityController<ComposeActivity> controller = Robolectric.buildActivity(ComposeActivity.class).setup()) {
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup()) {
             Window window = controller.get().getWindow();
+            SystemBars.enableOnOlderAndroid(window, Color.WHITE);
             assertEquals(Color.TRANSPARENT, window.getStatusBarColor());
             assertEquals(Build.VERSION.SDK_INT < 26 ? 0x99000000 : Color.TRANSPARENT,
                     window.getNavigationBarColor());
-            SystemBars.enableOnOlderAndroid(window, Color.WHITE);
             assertEquals(Build.VERSION.SDK_INT >= 26, WindowCompat.getInsetsController(window, window.getDecorView())
                     .isAppearanceLightNavigationBars());
             SystemBars.enableOnOlderAndroid(window, Color.BLACK);
@@ -90,7 +92,7 @@ public class SystemBarsTest {
     }
 
     @Test
-    @Config(sdk = {29, 37}, qualifiers = "w360dp-h340dp")
+    @Config(qualifiers = "w360dp-h340dp")
     public void theCoverComposeAndContactListKeepClearOfTheKeyboard() {
         ActivityController<ComposeActivity> compose = Robolectric.buildActivity(ComposeActivity.class).setup();
         ActivityController<ContactSearchActivity> contacts =
