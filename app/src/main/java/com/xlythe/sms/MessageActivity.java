@@ -145,6 +145,7 @@ public class MessageActivity extends ThemedMessagingActivity
     private boolean mCompactPanelOpen;
     private boolean mCompactPillHidden;
     private boolean mCompactSingleLine;
+    private boolean mCompactLatestAnchored;
     // Swap's attachment visibility can change when the keyboard or the field takes over.
     private final ViewTreeObserver.OnGlobalLayoutListener mComposerLayoutUpdater = () -> {
         updateComposerBack();
@@ -702,6 +703,7 @@ public class MessageActivity extends ThemedMessagingActivity
             mCompactPanelOpen = panel;
             mCompactPillHidden = false;
             mCompactSingleLine = false;
+            mCompactLatestAnchored = false;
         } else if (inputOpen && !mToolbarRequested && mRecyclerView != null && mRecyclerView.isLaidOut()
                 && getResources().getConfiguration().fontScale >= 1.5f
                 && mRecyclerView.getHeight() < getResources().getDimensionPixelSize(R.dimen.compact_min_transcript_height)) {
@@ -712,6 +714,14 @@ public class MessageActivity extends ThemedMessagingActivity
         int visibleLines = mCompactSingleLine ? 1
                 : inputOpen || CompactWindow.isCoverSized(getResources().getConfiguration()) ? 2 : 3;
         if (mEditText.getMaxLines() != visibleLines) mEditText.setMaxLines(visibleLines);
+        ViewGroup.LayoutParams field = mEditText.getLayoutParams();
+        int fieldHeight = mCompactSingleLine ? mEditText.getLineHeight()
+                + mEditText.getCompoundPaddingTop() + mEditText.getCompoundPaddingBottom()
+                : ViewGroup.LayoutParams.WRAP_CONTENT;
+        if (field.height != fieldHeight) {
+            field.height = fieldHeight;
+            mEditText.setLayoutParams(field);
+        }
         if (!inputOpen) {
             mToolbarRequested = false;
         }
@@ -723,6 +733,21 @@ public class MessageActivity extends ThemedMessagingActivity
         int pillVisibility = hideToolbar && !mCompactPillHidden ? View.VISIBLE : View.GONE;
         if (mNamePill.getVisibility() != pillVisibility) {
             mNamePill.setVisibility(pillVisibility);
+        }
+        if (hideToolbar && mCompactPillHidden && !mCompactLatestAnchored) {
+            anchorLatestMessageInCompactViewport();
+        }
+    }
+
+    private void anchorLatestMessageInCompactViewport() {
+        LinearLayoutManager manager = (LinearLayoutManager) mRecyclerView.getLayoutManager();
+        int latest = mAdapter.getItemCount() - 1;
+        if (latest < 0 || manager.findLastVisibleItemPosition() != latest) return;
+        View message = manager.findViewByPosition(latest);
+        if (message != null && message.getHeight() > mRecyclerView.getHeight()) {
+            // When the whole row cannot fit, show the message first instead of its timestamp.
+            mCompactLatestAnchored = true;
+            manager.scrollToPositionWithOffset(latest, 0);
         }
     }
 
