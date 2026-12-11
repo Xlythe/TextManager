@@ -11,8 +11,12 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
 import android.util.LruCache;
 import android.util.SparseIntArray;
 import android.view.LayoutInflater;
@@ -30,6 +34,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.xlythe.sms.R;
+import com.xlythe.sms.codes.VerificationCode;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.sms.util.DateFormatter;
@@ -242,15 +247,27 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     public static class LeftViewHolder extends MessageViewHolder {
         private final ImageView mProfile;
+        private final View copyVerificationCode;
 
         public LeftViewHolder(View v, MessageAdapter.OnClickListener listener) {
             super(v, listener);
             mProfile = v.findViewById(R.id.profile_image);
+            copyVerificationCode = v.findViewById(R.id.copy_verification_code);
         }
 
         @Override
         public void setMessage(Context context, Text text, boolean selected) {
             super.setMessage(context, text, selected);
+            VerificationCode code = VerificationCode.from(text);
+            copyVerificationCode.setVisibility(code == null ? View.GONE : View.VISIBLE);
+            if (code != null) {
+                SpannableString contents = new SpannableString(text.getBody());
+                contents.setSpan(new StyleSpan(Typeface.BOLD), code.start, code.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                mTextView.setText(contents);
+                copyVerificationCode.setOnClickListener(view -> code.copy(context));
+            } else {
+                copyVerificationCode.setOnClickListener(null);
+            }
 
             // This is if a message failed to download
             if (mDate != null) {

@@ -20,6 +20,9 @@ import com.xlythe.manager.notifications.messages.NotificationMessage;
 import com.xlythe.manager.notifications.messages.NotificationThread;
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
+import com.xlythe.sms.codes.CodeCleanupJob;
+import com.xlythe.sms.codes.CopyCodeReceiver;
+import com.xlythe.sms.codes.VerificationCode;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.util.BitmapUtils;
 import com.xlythe.sms.util.ShortcutUtils;
@@ -51,6 +54,7 @@ public class MessageReceiver extends TextReceiver {
             Log.w(TAG, "Ignoring an empty message callback");
             return;
         }
+        CodeCleanupJob.remember(context, text);
         if (Build.VERSION.SDK_INT >= 33
                 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -121,16 +125,19 @@ public class MessageReceiver extends TextReceiver {
                 .build();
 
         // State specific to the single text
-        NotificationMessage notificationMessage = new NotificationMessage.Builder(notificationThread)
+        NotificationMessage.Builder notificationMessage = new NotificationMessage.Builder(notificationThread)
                 .id(text.getId())
                 .sender(notificationContact)
                 .body(body(context, text))
                 .image(asBitmap(context, text)) // Null is acceptable
-                .setOnDismissIntent(createOnDismissIntent(context, text))
-                .build();
+                .setOnDismissIntent(createOnDismissIntent(context, text));
+        if (VerificationCode.from(text) != null && text.getIdAsLong() >= 0) {
+            notificationMessage.setPrivateCopyAction(context.getString(R.string.action_copy_code),
+                    CopyCodeReceiver.action(context, text));
+        }
 
         // Show the notification
-        notificationManager.notify(notificationMessage);
+        notificationManager.notify(notificationMessage.build());
 
         // Make sure we have a shortcut for this thread.
         if (Build.VERSION.SDK_INT >= 25) {
@@ -191,6 +198,9 @@ public class MessageReceiver extends TextReceiver {
 
     @Nullable
     static String body(Context context, Text text) {
+        if (VerificationCode.from(text) != null) {
+            return context.getString(R.string.verification_code_received);
+        }
         if (text.getBody() != null) {
             return text.getBody();
         }

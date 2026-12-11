@@ -22,6 +22,7 @@ import android.net.Uri;
 import androidx.core.content.ContextCompat;
 
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
+import com.xlythe.sms.R;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
@@ -38,6 +39,7 @@ import org.robolectric.shadows.ShadowApplication;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowNotificationManager;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,6 +76,16 @@ public class NotificationActionsTest {
             provider.attachInfo(context, info);
             ShadowContentResolver.registerProviderInternal(authority, provider);
         }
+    }
+
+    @Test
+    public void codeDigitsStayOutOfTheNotificationBody() {
+        String message = "Your verification code is 451920";
+        Text text = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123").message(message).build();
+        ReflectionHelpers.setField(text, "mIncoming", true);
+        assertEquals(context.getString(R.string.verification_code_received), MessageReceiver.body(context, text));
+        ReflectionHelpers.setField(text, "mIncoming", false);
+        assertEquals(message, MessageReceiver.body(context, text));
     }
 
     @Test

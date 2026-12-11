@@ -8,6 +8,15 @@
     <string name="action_send">Send</string>
     <string name="action_remove">Delete</string>
     <string name="action_copy">Copy text</string>
+    <string name="action_copy_code">Copy code</string>
+    <string name="verification_code">Verification code</string>
+    <string name="verification_code_received">Verification code received</string>
+    <string name="verification_code_copied">Code copied</string>
+    <string name="verification_code_settings">Verification codes</string>
+    <string name="settings">Settings</string>
+    <string name="verification_code_auto_delete">Delete codes after 24 hours</string>
+    <string name="verification_code_auto_delete_summary">Deletes new SMS messages that Fetch recognizes as verification codes.</string>
+    <string name="verification_code_auto_delete_unavailable">Couldn’t schedule automatic deletion</string>
     <string name="action_share">Share</string>
     <string name="action_reply">Reply</string>
 
