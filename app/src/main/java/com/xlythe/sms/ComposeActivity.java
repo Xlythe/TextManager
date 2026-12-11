@@ -11,8 +11,11 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.widget.TextView;
 
+import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.ContactEditText;
 import com.xlythe.textmanager.text.Contact;
@@ -24,6 +27,9 @@ import java.util.ArrayList;
 import androidx.annotation.Nullable;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.widget.NestedScrollView;
 
 import static com.xlythe.sms.ContactSearchActivity.EXTRA_CONTACTS;
 import static com.xlythe.sms.ContactSearchActivity.EXTRA_CURSOR;
@@ -42,12 +48,22 @@ public class ComposeActivity extends ThemedMessagingActivity {
 
         setContentView(R.layout.activity_compose);
         Toolbar toolbar = findViewById(R.id.toolbar);
+        boolean coverSized = CompactWindow.isCoverSized(getResources().getConfiguration());
+        if (coverSized) {
+            toolbar.setMinimumHeight(getResources().getDimensionPixelSize(R.dimen.compact_toolbar_height));
+            getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
         setSupportActionBar(toolbar);
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         // The app bar pads itself for the status bar; the toolbar's sides and the fields keep clear of
         // the other bars.
         SystemBars.pad(toolbar, false);
-        SystemBars.pad(findViewById(R.id.compose_fields), true);
+        NestedScrollView fields = findViewById(R.id.compose_fields);
+        if (coverSized) {
+            SystemBars.padForIme(fields);
+        } else {
+            SystemBars.pad(fields, true);
+        }
 
         mManager = TextManager.getInstance(getBaseContext());
 
@@ -59,6 +75,13 @@ public class ComposeActivity extends ThemedMessagingActivity {
 
         mContacts = findViewById(R.id.contacts);
         mMessage = findViewById(R.id.message);
+        if (coverSized) {
+            int padding = getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
+            mMessage.setPaddingRelative(padding, padding / 2, padding, padding / 2);
+            mMessage.setImeOptions(mMessage.getImeOptions() | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+            int minimumHeight = mMessage.getMinHeight();
+            fields.getViewTreeObserver().addOnGlobalLayoutListener(() -> fitCoverEditor(fields, minimumHeight));
+        }
 
         // A tap on the field opens the search: the first tap focuses it, later ones click it. The
         // window also focuses the field itself while it is first laid out (before Android 9, or
@@ -90,6 +113,24 @@ public class ComposeActivity extends ThemedMessagingActivity {
                 }
                 mMessage.setText(body);
             }
+        }
+    }
+
+    private void fitCoverEditor(NestedScrollView fields, int minimumHeight) {
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(fields);
+        boolean typing = mMessage.hasFocus() && insets != null
+                && insets.isVisible(WindowInsetsCompat.Type.ime());
+        int recipientVisibility = typing ? View.GONE : View.VISIBLE;
+        if (mContacts.getVisibility() != recipientVisibility) {
+            mContacts.setVisibility(recipientVisibility);
+            mMessage.setMinHeight(typing ? 0 : minimumHeight);
+            fields.scrollTo(0, 0);
+        }
+        // Bound the editor to the area above the IME so its own scrolling keeps the caret visible.
+        int available = fields.getHeight() - fields.getPaddingTop() - fields.getPaddingBottom();
+        int maximumHeight = typing ? Math.max(1, available) : Integer.MAX_VALUE;
+        if (mMessage.getMaxHeight() != maximumHeight) {
+            mMessage.setMaxHeight(maximumHeight);
         }
     }
 
