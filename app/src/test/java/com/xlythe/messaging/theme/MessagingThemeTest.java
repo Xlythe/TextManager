@@ -26,8 +26,11 @@ import android.os.Looper;
 import android.os.Process;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
+import com.xlythe.sms.R;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -267,6 +270,31 @@ public class MessagingThemeTest {
     assertFalse(selections.calledOnMain.get());
     again.destroy();
     controller.pause().stop().destroy();
+  }
+
+  @Test
+  public void aComposerActionUsesTheThemesButtonAndForegroundTogether() throws Exception {
+    installManager(APP_CERT);
+    JSONObject entry = theme(CAPOO);
+    int accent = 0xff492869;
+    entry.getJSONObject("colors").put("accent", "#492869").put("onAccent", "#ffffff");
+    serveCatalog(new JSONArray().put(entry));
+    selections.appWide = CAPOO;
+
+    try (ActivityController<InPlaceScreen> controller = Robolectric.buildActivity(InPlaceScreen.class).setup()) {
+      InPlaceScreen screen = controller.get();
+      FrameLayout actions = new FrameLayout(screen);
+      actions.setId(R.id.composer_action);
+      ImageView send = new ImageView(screen);
+      send.setId(R.id.send);
+      send.setBackgroundResource(R.drawable.conversation_composer_action);
+      actions.addView(send);
+      screen.setContentView(actions);
+      awaitWorker();
+
+      assertEquals(accent, send.getBackgroundTintList().getDefaultColor());
+      assertEquals(Color.WHITE, send.getImageTintList().getDefaultColor());
+    }
   }
 
   /** A themed screen that puts on a theme that loads late in place, as a call does. */

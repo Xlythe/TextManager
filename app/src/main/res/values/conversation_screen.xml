@@ -18,4 +18,9 @@
         <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
         <item name="tint">@color/icon_color</item>
     </style>
+
+    <style name="ConversationComposerAction" parent="ConversationComposerIcon">
+        <item name="android:background">@drawable/conversation_composer_action</item>
+        <item name="tint">@color/conversation_composer_action_icon</item>
+    </style>
 </resources>

@@ -314,6 +314,8 @@ public class ThemedMessagingActivity extends AppCompatActivity {
 
     private void decorate(View view, MessagingTheme theme) {
         String name = name(view);
+        boolean composerAction = view.getParent() instanceof View
+                && ((View) view.getParent()).getId() == R.id.composer_action;
         // Surfaces first, so the text on them is coloured for them.
         if (name.equals("text_composer") || name.equals("voice_container")) {
             Drawable composer = theme.image(this, "composer");
@@ -444,13 +446,22 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         } else if (view instanceof TextView) {
             colorText((TextView) view, name.contains("date") || name.contains("time")
                     || name.contains("subtitle") || name.contains("status"));
-        } else if (view instanceof ImageButton || view instanceof ImageView && isAction(name)) {
+        } else if (view instanceof ImageButton || view instanceof ImageView && (isAction(name) || composerAction)) {
             ImageView icon = (ImageView) view;
             Drawable replacement = theme.image(this, iconRole(name));
+            if (composerAction) {
+                icon.setBackgroundTintList(ColorStateList.valueOf(theme.color("accent")));
+            }
             if (replacement != null) {
                 icon.setImageTintList(null);
                 icon.clearColorFilter();
                 icon.setImageDrawable(replacement);
+            } else if (composerAction) {
+                int onAccent = readable(theme.color("onAccent"), theme.color("accent"));
+                icon.clearColorFilter();
+                icon.setImageTintList(new ColorStateList(
+                        new int[][] {{-android.R.attr.state_enabled}, {}},
+                        new int[] {ColorUtils.setAlphaComponent(onAccent, 97), onAccent}));
             } else {
                 icon.setColorFilter(theme.color("accent"));
             }
@@ -470,6 +481,7 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     private static String iconRole(String name) {
         if (name.equals("plus") || name.equals("attach")) return "attach";
         if (name.equals("sticker")) return "sticker";
+        if (name.equals("voice_shortcut")) return "mic";
         return name;
     }
 
