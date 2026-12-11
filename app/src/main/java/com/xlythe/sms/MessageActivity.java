@@ -41,6 +41,7 @@ import com.xlythe.sms.fragment.CameraFragment;
 import com.xlythe.sms.fragment.GalleryFragment;
 import com.xlythe.sms.fragment.StickerFragment;
 import com.xlythe.sms.util.ColorUtils;
+import com.xlythe.sms.util.CompactWindow;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.MessageActions;
 import com.xlythe.swap.SwapEditText;
@@ -213,6 +214,11 @@ public class MessageActivity extends ThemedMessagingActivity
 
         mEditText = findViewById(R.id.edit_text);
         mSendButton = findViewById(R.id.send);
+        if (CompactWindow.isCoverSized(getResources().getConfiguration())) {
+            int padding = getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
+            mEditText.setPaddingRelative(mEditText.getPaddingStart(), padding, mEditText.getPaddingEnd(), padding);
+            mEditText.setMaxLines(2);
+        }
 
         setSendable(false);
         mSendButton.setOnClickListener(v -> send());

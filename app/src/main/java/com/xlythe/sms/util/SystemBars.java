@@ -45,13 +45,24 @@ public final class SystemBars {
     /** Adds the system bars on the view's sides, and below it if asked, to the padding it has now. */
     @MainThread
     public static void pad(View view, boolean bottom) {
+        pad(view, bottom, false);
+    }
+
+    /** Pads a scrollable area above the keyboard in an edge-to-edge window. */
+    @MainThread
+    public static void padForIme(View view) {
+        pad(view, true, Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM);
+    }
+
+    private static void pad(View view, boolean bottom, boolean ime) {
         int left = view.getPaddingLeft();
         int right = view.getPaddingRight();
         int below = view.getPaddingBottom();
         view.setTag(R.id.system_bars_padding_bottom, below);
         ViewCompat.setOnApplyWindowInsetsListener(view, (v, insets) -> {
             Insets bars = of(insets);
-            int paddingBottom = bottom ? below + bars.bottom : below;
+            int keyboard = ime ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
+            int paddingBottom = bottom ? below + Math.max(bars.bottom, keyboard) : below;
             v.setTag(R.id.system_bars_padding_bottom, paddingBottom);
             v.setPadding(left + bars.left, v.getPaddingTop(), right + bars.right, paddingBottom + tagOf(v, R.id.system_bars_overlap));
             return insets;
