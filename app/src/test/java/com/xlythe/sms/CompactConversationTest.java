@@ -14,6 +14,7 @@ import android.content.pm.ProviderInfo;
 import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.appcompat.widget.Toolbar;
@@ -218,6 +219,11 @@ public class CompactConversationTest {
         MessageActivity activity = open();
         Toolbar toolbar = activity.findViewById(R.id.toolbar);
         TextView pill = activity.findViewById(R.id.name_pill);
+        View transcript = activity.findViewById(R.id.list);
+        SwapEditText editor = composer(activity);
+        String draft = "First line\nSecond line\nThird line";
+        editor.setText(draft);
+        assertEquals(3, editor.getMaxLines());
         assertEquals(View.VISIBLE, toolbar.getVisibility());
         assertEquals(View.GONE, pill.getVisibility());
 
@@ -227,6 +233,9 @@ public class CompactConversationTest {
         assertTrue(composer(activity).getFragmentVisibility());
         assertEquals(View.GONE, toolbar.getVisibility());
         assertEquals(View.VISIBLE, pill.getVisibility());
+        assertTrue("The name pill must leave the list unobstructed", bottomOf(pill) <= topOf(transcript));
+        assertEquals(2, editor.getMaxLines());
+        assertEquals(draft, editor.getText().toString());
         TextView title = activity.findViewById(R.id.conversation_name);
         assertEquals(title.getText().toString(), pill.getText().toString());
 
@@ -242,6 +251,7 @@ public class CompactConversationTest {
         settle();
         assertFalse(composer(activity).getFragmentVisibility());
         assertEquals(View.VISIBLE, toolbar.getVisibility());
+        assertEquals(3, editor.getMaxLines());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
         activity.findViewById(R.id.gallery).performClick();
         settle();
@@ -260,6 +270,35 @@ public class CompactConversationTest {
         assertTrue(composer(activity).getFragmentVisibility());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.attachments).getVisibility());
         assertFalse(activity.findViewById(R.id.edit_text).isShown());
+    }
+
+    @Test
+    public void aTallPanelAtLargeTextLeavesRoomForTheTranscript() {
+        float originalFontScale = RuntimeEnvironment.getFontScale();
+        RuntimeEnvironment.setFontScale(2f);
+        try {
+            MessageActivity activity = open();
+            activity.findViewById(R.id.attach).performClick();
+            activity.findViewById(R.id.sticker).performClick();
+            settle();
+            View transcript = activity.findViewById(R.id.list);
+            View pill = activity.findViewById(R.id.name_pill);
+            View panel = activity.findViewById(R.id.container);
+            assertEquals(View.VISIBLE, pill.getVisibility());
+
+            // Match a panel that remembers a tall keyboard, leaving just 40 dp before adaptation.
+            ViewGroup.LayoutParams params = panel.getLayoutParams();
+            params.height = panel.getHeight() + transcript.getHeight() - dp(40);
+            panel.setLayoutParams(params);
+            settle();
+
+            assertTrue(composer(activity).getFragmentVisibility());
+            assertEquals(View.GONE, pill.getVisibility());
+            assertTrue(transcript.getHeight() >= activity.getResources()
+                    .getDimensionPixelSize(R.dimen.compact_min_transcript_height));
+        } finally {
+            RuntimeEnvironment.setFontScale(originalFontScale);
+        }
     }
 
     @Test

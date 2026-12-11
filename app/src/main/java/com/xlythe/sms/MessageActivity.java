@@ -141,6 +141,11 @@ public class MessageActivity extends ThemedMessagingActivity
     // True once the name pill was tapped to bring the bar back while typing. Cleared when the
     // keyboard and the panel close.
     private boolean mToolbarRequested;
+    private boolean mCompactKeyboardOpen;
+    private boolean mCompactPanelOpen;
+    private boolean mCompactPillHidden;
+    private boolean mCompactSingleLine;
+    private boolean mCompactLatestAnchored;
     // Swap's attachment visibility can change when the keyboard or the field takes over.
     private final ViewTreeObserver.OnGlobalLayoutListener mComposerLayoutUpdater = () -> {
         updateComposerBack();
@@ -250,12 +255,11 @@ public class MessageActivity extends ThemedMessagingActivity
         mSendButton = findViewById(R.id.send);
         setupAdaptiveLayout();
         Configuration configuration = getResources().getConfiguration();
-        if (CompactWindow.isCoverSized(configuration)) {
+        if (isCompact(configuration)) {
+            mEditText.setImeOptions(mEditText.getImeOptions() | EditorInfo.IME_FLAG_NO_FULLSCREEN);
             int padding = getResources().getDimensionPixelSize(R.dimen.cover_content_padding);
             mEditText.setPaddingRelative(mEditText.getPaddingStart(), padding, mEditText.getPaddingEnd(), padding);
-            mEditText.setMaxLines(2);
-        } else if (isCompact(configuration)) {
-            mEditText.setMaxLines(3);
+            mEditText.setMaxLines(CompactWindow.isCoverSized(configuration) ? 2 : 3);
         }
 
         setSendable(false);
@@ -691,7 +695,33 @@ public class MessageActivity extends ThemedMessagingActivity
         if (mNamePill == null) {
             return;
         }
-        boolean inputOpen = mEditText.getKeyboardVisibility() || mEditText.getFragmentVisibility();
+        boolean keyboard = mEditText.getKeyboardVisibility();
+        boolean panel = mEditText.getFragmentVisibility();
+        boolean inputOpen = keyboard || panel;
+        if (keyboard != mCompactKeyboardOpen || panel != mCompactPanelOpen) {
+            mCompactKeyboardOpen = keyboard;
+            mCompactPanelOpen = panel;
+            mCompactPillHidden = false;
+            mCompactSingleLine = false;
+            mCompactLatestAnchored = false;
+        } else if (inputOpen && !mToolbarRequested && mRecyclerView != null && mRecyclerView.isLaidOut()
+                && getResources().getConfiguration().fontScale >= 1.5f
+                && mRecyclerView.getHeight() < getResources().getDimensionPixelSize(R.dimen.compact_min_transcript_height)) {
+            // Prioritize a message over the optional title and extra draft lines in a tight window.
+            mCompactPillHidden = true;
+            mCompactSingleLine = keyboard;
+        }
+        int visibleLines = mCompactSingleLine ? 1
+                : inputOpen || CompactWindow.isCoverSized(getResources().getConfiguration()) ? 2 : 3;
+        if (mEditText.getMaxLines() != visibleLines) mEditText.setMaxLines(visibleLines);
+        ViewGroup.LayoutParams field = mEditText.getLayoutParams();
+        int fieldHeight = mCompactSingleLine ? mEditText.getLineHeight()
+                + mEditText.getCompoundPaddingTop() + mEditText.getCompoundPaddingBottom()
+                : ViewGroup.LayoutParams.WRAP_CONTENT;
+        if (field.height != fieldHeight) {
+            field.height = fieldHeight;
+            mEditText.setLayoutParams(field);
+        }
         if (!inputOpen) {
             mToolbarRequested = false;
         }
@@ -700,9 +730,24 @@ public class MessageActivity extends ThemedMessagingActivity
         if (mToolbar.getVisibility() != toolbarVisibility) {
             mToolbar.setVisibility(toolbarVisibility);
         }
-        int pillVisibility = hideToolbar ? View.VISIBLE : View.GONE;
+        int pillVisibility = hideToolbar && !mCompactPillHidden ? View.VISIBLE : View.GONE;
         if (mNamePill.getVisibility() != pillVisibility) {
             mNamePill.setVisibility(pillVisibility);
+        }
+        if (hideToolbar && mCompactPillHidden && !mCompactLatestAnchored) {
+            anchorLatestMessageInCompactViewport();
+        }
+    }
+
+    private void anchorLatestMessageInCompactViewport() {
+        LinearLayoutManager manager = (LinearLayoutManager) mRecyclerView.getLayoutManager();
+        int latest = mAdapter.getItemCount() - 1;
+        if (latest < 0 || manager.findLastVisibleItemPosition() != latest) return;
+        View message = manager.findViewByPosition(latest);
+        if (message != null && message.getHeight() > mRecyclerView.getHeight()) {
+            // When the whole row cannot fit, show the message first instead of its timestamp.
+            mCompactLatestAnchored = true;
+            manager.scrollToPositionWithOffset(latest, 0);
         }
     }
 

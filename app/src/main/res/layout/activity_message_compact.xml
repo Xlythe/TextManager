@@ -29,6 +29,25 @@
         app:titleTextColor="@color/titleText"
         app:popupTheme="@style/AppTheme.PopupOverlay" />
 
+    <!-- The identity has its own space above the transcript while the full bar is hidden. -->
+    <TextView
+        android:id="@+id/name_pill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/name_pill_bg"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:maxWidth="320dp"
+        android:minHeight="36dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:textColor="@color/titleText"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <com.xlythe.sms.view.TabletopConversation
         android:id="@+id/transcript_and_composer"
         android:layout_width="match_parent"
@@ -38,39 +57,13 @@
         android:divider="@drawable/divider_compose"
         android:showDividers="middle">
 
-        <FrameLayout
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/list"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/list"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:scrollbars="vertical" />
-
-            <!-- Who this is with, while the bar is out of the way. Tapping it brings the bar back. -->
-            <TextView
-                android:id="@+id/name_pill"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/name_pill_bg"
-                android:elevation="3dp"
-                android:ellipsize="end"
-                android:gravity="center_vertical"
-                android:maxLines="1"
-                android:maxWidth="320dp"
-                android:minHeight="36dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:textColor="@color/titleText"
-                android:textSize="14sp"
-                android:visibility="gone" />
-
-        </FrameLayout>
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:scrollbars="vertical" />
 
         <LinearLayout
             android:id="@+id/text_composer"
