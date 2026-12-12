@@ -13,6 +13,8 @@ import android.os.Build;
 import android.util.Log;
 
 import com.bumptech.glide.Glide;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
 import com.xlythe.manager.notifications.messages.NotificationChannel;
 import com.xlythe.manager.notifications.messages.NotificationContact;
@@ -21,6 +23,7 @@ import com.xlythe.manager.notifications.messages.NotificationThread;
 import com.xlythe.sms.InboxOrganization;
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
+import com.xlythe.sms.SmartReplies;
 import com.xlythe.sms.codes.CodeCleanupJob;
 import com.xlythe.sms.codes.CopyCodeReceiver;
 import com.xlythe.sms.codes.VerificationCode;
@@ -33,9 +36,12 @@ import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.TextReceiver;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
@@ -69,7 +75,7 @@ public class MessageReceiver extends TextReceiver {
                     Log.w(TAG, "Could not update the archived conversation", failure);
                 }
                 if (visible) return;
-                notify(context, text);
+                notify(context, text, SmartReplies.suggest(context, text));
             } finally {
                 if (pending != null) pending.finish();
             }
@@ -77,7 +83,7 @@ public class MessageReceiver extends TextReceiver {
     }
 
     @WorkerThread
-    private void notify(Context context, Text text) {
+    private void notify(Context context, Text text, Task<List<String>> replies) {
         if (Build.VERSION.SDK_INT >= 33
                 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -136,13 +142,28 @@ public class MessageReceiver extends TextReceiver {
                     CopyCodeReceiver.action(context, text));
         }
 
-        // Show the notification
-        notificationManager.notify(notificationMessage.build());
+        // Keep notifications prompt while the optional model is loading or unavailable.
+        List<String> replyChoices = notificationReplies(replies);
+        if (!MessageActivity.isVisible(text.getThreadId())) {
+            notificationManager.notify(notificationMessage.build(), replyChoices);
+        }
 
         // Make sure we have a shortcut for this thread.
         if (Build.VERSION.SDK_INT >= 25) {
             ShortcutUtils.publish(context, Collections.singletonList(ShortcutUtils.createShortcutInfo(context, text)));
         }
+    }
+
+    @WorkerThread
+    private static List<String> notificationReplies(Task<List<String>> replies) {
+        try {
+            return Tasks.await(replies, 2, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            java.lang.Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException unavailable) {
+            // A reply can still be typed when the model has no timely suggestions.
+        }
+        return Collections.emptyList();
     }
 
     /**

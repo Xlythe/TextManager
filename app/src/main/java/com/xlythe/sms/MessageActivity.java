@@ -62,6 +62,7 @@ import com.xlythe.sms.view.MessageDetails;
 import com.xlythe.sms.view.MessageReaction;
 import com.xlythe.sms.view.PickerImeHandoff;
 import com.xlythe.sms.view.SentBubbleMotion;
+import com.xlythe.sms.view.SmartReplyStrip;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Attachment;
@@ -75,6 +76,7 @@ import com.xlythe.textmanager.text.util.Utils;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -154,6 +156,9 @@ public class MessageActivity extends ThemedMessagingActivity
     @Nullable private TextView mNamePill;
     // The photos waiting in the composer to go with the next message.
     private ComposerTray mTray;
+    private SmartReplyStrip mSmartReplies;
+    @Nullable private String mReplyAnchor;
+    private int mReplyRequest;
     private MediaAttachmentImport mMediaImport;
     private final ActivityResultLauncher<String[]> mOpenFiles = registerForActivityResult(
             new ActivityResultContracts.OpenMultipleDocuments(), this::importFiles);
@@ -231,6 +236,7 @@ public class MessageActivity extends ThemedMessagingActivity
             Text.TextCursor updated = mManager.getMessageCursor(mThread);
             boolean incomingBelow = !followingLatest && updated.hasNewIncomingAtEnd(mAdapter.getCursor());
             mAdapter.swapCursor(updated);
+            refreshSmartReplies();
             invalidateOptionsMenu();
             // Messages that arrive while the conversation is in the background stay unread.
             if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
@@ -285,6 +291,8 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         setContentView(isCompact(getResources().getConfiguration())
                 ? R.layout.activity_message_compact : R.layout.activity_message);
+        mSmartReplies = findViewById(isCompact(getResources().getConfiguration())
+                ? R.id.compact_smart_replies : R.id.smart_replies);
         mToolbar = findViewById(R.id.toolbar);
         setSupportActionBar(mToolbar);
 
@@ -472,6 +480,7 @@ public class MessageActivity extends ThemedMessagingActivity
                 if (mJumpToLatest.getVisibility() == View.VISIBLE && isAtLatestMessage()) {
                     mJumpToLatest.setVisibility(View.GONE);
                 }
+                updateSmartReplyVisibility();
             }
 
             @Override
@@ -692,6 +701,49 @@ public class MessageActivity extends ThemedMessagingActivity
     private void updateSendable() {
         boolean photos = mTray != null && !mTray.isEmpty();
         setSendable(photos || TextUtils.getTrimmedLength(mEditText.getText()) > 0);
+        updateSmartReplyVisibility();
+    }
+
+    private void refreshSmartReplies() {
+        Text latest = mAdapter.getLatestMessage();
+        String anchor = SmartReplies.canSuggest(latest) ? latest.getId() : null;
+        if (Objects.equals(mReplyAnchor, anchor)) return;
+        mReplyAnchor = anchor;
+        int request = ++mReplyRequest;
+        mSmartReplies.setReplies(Collections.emptyList(), this::editSuggestedReply);
+        updateSmartReplyVisibility();
+        if (anchor == null) return;
+        SmartReplies.suggest(this, latest).addOnCompleteListener(this, task -> {
+            if (request != mReplyRequest || isFinishing()) return;
+            if (task.isSuccessful()) mSmartReplies.setReplies(task.getResult(), this::editSuggestedReply);
+            updateSmartReplyVisibility();
+        });
+    }
+
+    private void updateSmartReplyVisibility() {
+        if (mSmartReplies == null) return;
+        boolean show = mSmartReplies.hasReplies() && mAdapter != null && isAtLatestMessage()
+                && !mAttachmentsShown && findViewById(R.id.text_composer).getVisibility() == View.VISIBLE
+                && mTray.isEmpty() && TextUtils.getTrimmedLength(mEditText.getText()) == 0
+                && mManager.isDefaultSmsPackage();
+        mSmartReplies.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (mSmartReplies.getId() == R.id.compact_smart_replies) {
+            int hint = show ? R.string.compose_msg_hint_compact : R.string.compose_msg_hint_long;
+            if (!TextUtils.equals(mEditText.getHint(), getText(hint))) mEditText.setHint(hint);
+            int padding = getResources().getDimensionPixelSize(show
+                    ? R.dimen.compact_reply_editor_padding_start : R.dimen.composer_editor_padding_start);
+            if (mEditText.getPaddingStart() != padding) {
+                mEditText.setPaddingRelative(padding, mEditText.getPaddingTop(),
+                        mEditText.getPaddingEnd(), mEditText.getPaddingBottom());
+            }
+        }
+    }
+
+    private void editSuggestedReply(String suggestion) {
+        if (mSmartReplies.getVisibility() != View.VISIBLE) return;
+        mEditText.setText(suggestion);
+        mEditText.setSelection(mEditText.length());
+        mEditText.requestFocus();
     }
 
     public void setSendable(boolean sendable){
@@ -785,6 +837,7 @@ public class MessageActivity extends ThemedMessagingActivity
         mComposerField.setVisibility(shown ? View.GONE : View.VISIBLE);
         mAttachments.setVisibility(shown ? View.VISIBLE : View.GONE);
         mComposerAction.setVisibility(shown ? View.GONE : View.VISIBLE);
+        updateSmartReplyVisibility();
         updateComposerBack();
     }
 
@@ -888,6 +941,7 @@ public class MessageActivity extends ThemedMessagingActivity
         boolean recording = getSupportFragmentManager().findFragmentByTag("voice-note") != null;
         findViewById(R.id.text_composer).setVisibility(recording ? View.GONE : View.VISIBLE);
         findViewById(R.id.voice_container).setVisibility(recording ? View.VISIBLE : View.GONE);
+        updateSmartReplyVisibility();
         updateComposerBack();
     }
 
@@ -1124,6 +1178,8 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         mManager.markAsRead(mThread);
         sActiveThread = mThread;
+        if (!mSmartReplies.hasReplies()) mReplyAnchor = null;
+        refreshSmartReplies();
         updateSendable();
     }
 
