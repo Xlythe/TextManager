@@ -152,6 +152,8 @@ public class SendService extends Worker {
     }
 
     private Result sendQueuedMessage() {
+        String scheduledId = getInputData().getString(ScheduledMessageDelivery.MESSAGE_ID);
+        if (scheduledId != null) return sendScheduled(UUID.fromString(scheduledId));
         if (!getInputData().getBoolean("file_payload", false)) {
             return send(getInputData().getByteArray(EXTRA_TEXT), getInputData().getString("mms_subject"));
         }
@@ -163,6 +165,35 @@ public class SendService extends Worker {
             return Result.failure();
         } finally {
             QueuedSend.delete(getApplicationContext(), getId());
+        }
+    }
+
+    private Result sendScheduled(UUID id) {
+        Context context = getApplicationContext();
+        try (ScheduledMessageStore drafts = new ScheduledMessageStore(context)) {
+            ScheduledMessage message = drafts.get(id);
+            if (message == null || message.failed) return Result.success();
+            if (message.sending) {
+                // An interrupted attempt may already have reached the provider.
+                drafts.finished(id, false);
+                return Result.failure();
+            }
+            long now = System.currentTimeMillis();
+            if (message.sendAt > now) return Result.retry();
+            Text draft = drafts.claim(id, now);
+            if (draft == null) return Result.success();
+            Result result = Result.failure();
+            try {
+                if (TextManager.getInstance(context).isDefaultSmsPackage()) {
+                    draft.setScheduledTime(now);
+                    result = send(draft.toBytes(), null);
+                }
+                return result;
+            } finally {
+                boolean dispatched = result instanceof Result.Success;
+                drafts.finished(id, dispatched);
+                if (dispatched) ScheduledAttachments.release(context, draft.getAttachments());
+            }
         }
     }
 

@@ -7,6 +7,7 @@ import android.view.View;
 
 import com.xlythe.sms.codes.CodeCleanupJob;
 import com.xlythe.sms.util.InteractionHaptics;
+import com.xlythe.textmanager.text.ScheduledMessageAlarm;
 import com.xlythe.textmanager.text.TextManager;
 
 import java.util.LinkedHashSet;
@@ -22,6 +23,7 @@ public final class FetchApplication extends Application implements Application.A
         manager.setMmsVideoEncoder(new MmsVideoTranscoder());
         manager.setSendFailureListener(this::onSendFailed);
         CodeCleanupJob.ensureScheduled(this);
+        ScheduledMessageAlarm.restorePending(this);
         registerActivityLifecycleCallbacks(this);
     }
 
