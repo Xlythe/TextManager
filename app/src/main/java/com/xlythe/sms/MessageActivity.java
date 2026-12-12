@@ -231,6 +231,7 @@ public class MessageActivity extends ThemedMessagingActivity
             Text.TextCursor updated = mManager.getMessageCursor(mThread);
             boolean incomingBelow = !followingLatest && updated.hasNewIncomingAtEnd(mAdapter.getCursor());
             mAdapter.swapCursor(updated);
+            if (mSendSim != null) mSendSim.refreshService();
             invalidateOptionsMenu();
             // Messages that arrive while the conversation is in the background stay unread.
             if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
@@ -452,9 +453,8 @@ public class MessageActivity extends ThemedMessagingActivity
         mAdapter = new MessageAdapter(this, mManager.getMessageCursor(mThread));
         mAdapter.setOnClickListener(this);
         mRecyclerView.setTextAdapter(mAdapter);
-        View serviceBanner = findViewById(R.id.sms_service_retry_banner);
         mManager.waitingForSmsService(mThread).observe(this,
-                waiting -> serviceBanner.setVisibility(Boolean.TRUE.equals(waiting) ? View.VISIBLE : View.GONE));
+                waiting -> mSendSim.setWaitingForService(Boolean.TRUE.equals(waiting)));
         if (savedInstanceState == null && getIntent().hasExtra(EXTRA_SEARCH_MATCH)) {
             long match = getIntent().getLongExtra(EXTRA_SEARCH_MATCH, RecyclerView.NO_ID);
             int position = mAdapter.findMessagePosition(match);

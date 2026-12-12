@@ -8,6 +8,8 @@
     android:orientation="vertical"
     app:layout_behavior="@string/appbar_scrolling_view_behavior"
     tools:showIn="@layout/activity_compose">
+    <include layout="@layout/sms_service_banner" />
+
     <androidx.core.widget.NestedScrollView
         android:id="@+id/compose_fields"
         android:layout_width="match_parent"
