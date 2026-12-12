@@ -112,7 +112,7 @@ final class ConversationInbox extends LinearLayout implements DefaultLifecycleOb
         }
     }
 
-    private void refresh() {
+    void refresh() {
         if (adapter != null) adapter.swapCursor(manager.getThreadCursor());
     }
 
