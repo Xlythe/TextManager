@@ -43,11 +43,12 @@ public final class InboxOrganization {
     }
 
     boolean hasSavedState() {
-        return !store.list().isEmpty();
+        return store.hasOrganization();
     }
 
     Result load(InboxFilter filter, boolean archive) {
         List<ConversationState.Row> saved = store.list();
+        saved.removeIf(row -> row.archivedAt == 0 && row.pinnedAt == 0);
         if (saved.isEmpty()) {
             return new Result(archive ? Collections.emptyList() : filter.load(manager), Collections.emptySet());
         }
@@ -69,6 +70,48 @@ public final class InboxOrganization {
                     pinned.contains(left.getIdAsLong())));
         }
         return new Result(visible, pinned);
+    }
+
+    boolean isStarred(Text message) {
+        return store.isStarred(message.getThreadIdAsLong(), messageKey(message));
+    }
+
+    @WorkerThread
+    boolean setStarred(Thread thread, Text message, boolean starred) {
+        String recipients = recipients(thread);
+        if (recipients.isEmpty()) return false;
+        store.setStarred(thread.getIdAsLong(), recipients, messageKey(message), starred);
+        return true;
+    }
+
+    @WorkerThread
+    List<Text> starredMessages() {
+        List<ConversationState.Row> saved = store.list();
+        saved.removeIf(row -> row.starred.isEmpty());
+        if (saved.isEmpty()) return Collections.emptyList();
+
+        List<Thread> threads = InboxFilter.ALL.load(manager);
+        Map<Long, ConversationState.Row> state = match(threads, saved);
+        List<Text> messages = new ArrayList<>();
+        for (Thread thread : threads) {
+            ConversationState.Row row = state.get(thread.getIdAsLong());
+            if (row == null) continue;
+            Set<String> remaining = new HashSet<>(row.starred);
+            try (Text.TextCursor cursor = manager.getMessageCursor(thread)) {
+                cursor.moveToPosition(cursor.getCount());
+                while (!java.lang.Thread.currentThread().isInterrupted() && !remaining.isEmpty()
+                        && cursor.moveToPrevious()) {
+                    Text message = cursor.getText();
+                    if (remaining.remove(messageKey(message))) messages.add(message);
+                }
+            }
+        }
+        messages.sort((left, right) -> Long.compare(right.getTimestamp(), left.getTimestamp()));
+        return messages;
+    }
+
+    private static String messageKey(Text message) {
+        return (message.isMms() ? "mms:" : "sms:") + message.getIdAsLong() + ":" + message.getTimestamp();
     }
 
     boolean setPinned(Thread thread, boolean pinned) {

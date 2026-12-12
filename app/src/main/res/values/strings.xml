@@ -210,4 +210,13 @@
     <string name="inbox_change_unavailable">Couldn’t update the conversation</string>
     <string name="inbox_swipe_action">Conversation swipe action</string>
     <string name="inbox_mark_read">Mark as read</string>
+    <string name="message_star">Star</string>
+    <string name="message_unstar">Remove star</string>
+    <string name="message_starred">Message starred</string>
+    <string name="message_unstarred">Star removed</string>
+    <string name="message_star_failed">Couldn’t update the star</string>
+    <string name="search_starred">Starred</string>
+    <string name="search_starred_messages">Search starred messages</string>
+    <string name="search_no_starred">No starred messages</string>
+    <string name="search_attachment">Attachment</string>
 </resources>

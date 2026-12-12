@@ -78,6 +78,9 @@ public final class MessageActions {
         /** Saves one of the message's available attachments. */
         void onSave(@NonNull Text text);
 
+        /** Sets the message's star. */
+        default void onStar(@NonNull Text text, boolean starred) {}
+
         /** Shows the message's details. */
         void onDetails(@NonNull Text text);
 
@@ -114,7 +117,7 @@ public final class MessageActions {
      */
     @Nullable
     public static Dialog show(@NonNull Activity activity, @NonNull View[] parts, @NonNull Text text,
-                              boolean canDelete, @NonNull Listener listener) {
+                              boolean canDelete, @Nullable Boolean starred, @NonNull Listener listener) {
         boolean canCopy = !TextUtils.isEmpty(text.getBody());
         boolean canReact = canDelete && (canCopy || !text.getAttachments().isEmpty())
                 && text.getStatus() != Status.PENDING && text.getStatus() != Status.FAILED;
@@ -149,6 +152,7 @@ public final class MessageActions {
         View copy = dialog.findViewById(R.id.action_copy);
         View share = dialog.findViewById(R.id.action_share);
         View save = dialog.findViewById(R.id.action_save);
+        TextView star = dialog.findViewById(R.id.action_star);
         View details = dialog.findViewById(R.id.action_details);
         View delete = dialog.findViewById(R.id.action_delete);
 
@@ -181,6 +185,14 @@ public final class MessageActions {
             dialog.dismiss();
             listener.onSave(text);
         });
+        star.setVisibility(starred == null ? View.GONE : View.VISIBLE);
+        if (starred != null) {
+            star.setText(starred ? R.string.message_unstar : R.string.message_star);
+            star.setOnClickListener(v -> {
+                dialog.dismiss();
+                listener.onStar(text, !starred);
+            });
+        }
         details.setOnClickListener(v -> {
             dialog.dismiss();
             listener.onDetails(text);

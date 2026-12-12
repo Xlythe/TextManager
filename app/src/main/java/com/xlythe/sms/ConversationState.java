@@ -5,19 +5,24 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.text.TextUtils;
 
 import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Fetch's local inbox state, including the recipients needed to identify a restored thread. */
 final class ConversationState extends SQLiteOpenHelper {
     static final int MAX_PINNED = 3;
     private static final String TABLE = "conversation_state";
-    private static final String[] COLUMNS = {"thread_id", "recipients", "pinned_at", "archived_at"};
+    private static final String[] COLUMNS = {"thread_id", "recipients", "pinned_at", "archived_at", "starred"};
     private static ConversationState instance;
     private final MutableLiveData<Long> receivedWhileArchived = new MutableLiveData<>();
 
@@ -27,17 +32,20 @@ final class ConversationState extends SQLiteOpenHelper {
     }
 
     ConversationState(Context context) {
-        super(context, "conversation-state.db", null, 1);
+        super(context, "conversation-state.db", null, 2);
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE " + TABLE + " ("
                 + "thread_id INTEGER NOT NULL, recipients TEXT NOT NULL UNIQUE, "
                 + "pinned_at INTEGER NOT NULL, archived_at INTEGER NOT NULL, "
+                + "starred TEXT NOT NULL DEFAULT '', "
                 + "PRIMARY KEY (thread_id, recipients))");
     }
 
-    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {}
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN starred TEXT NOT NULL DEFAULT ''");
+    }
 
     List<Row> list() {
         List<Row> rows = new ArrayList<>();
@@ -54,15 +62,22 @@ final class ConversationState extends SQLiteOpenHelper {
         }
     }
 
+    boolean hasOrganization() {
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM " + TABLE + " WHERE archived_at>0 OR pinned_at>0 LIMIT 1", null)) {
+            return cursor.moveToFirst();
+        }
+    }
+
     LiveData<Long> receivedWhileArchived() {
         return receivedWhileArchived;
     }
 
     synchronized void reviveOnDelivery(long thread, String recipients, long arrivedAt) {
-        int changed = getWritableDatabase().delete(TABLE,
-                "recipients=? AND archived_at>0 AND archived_at<=? AND pinned_at=0",
-                new String[]{recipients, Long.toString(arrivedAt)});
-        if (changed > 0) receivedWhileArchived.postValue(thread);
+        Row row = find(recipients);
+        if (row != null && row.archivedAt > 0 && row.archivedAt <= arrivedAt && clearArchive(row)) {
+            receivedWhileArchived.postValue(thread);
+        }
     }
 
     synchronized boolean setPinned(long thread, String recipients, boolean pinned, long now) {
@@ -75,14 +90,16 @@ final class ConversationState extends SQLiteOpenHelper {
             }
         }
         long pinnedAt = pinned ? previous != null && previous.pinnedAt > 0 ? previous.pinnedAt : now : 0;
-        write(thread, recipients, pinnedAt, previous == null ? 0 : previous.archivedAt);
+        write(thread, recipients, pinnedAt, previous == null ? 0 : previous.archivedAt,
+                previous == null ? Collections.emptySet() : previous.starred);
         return true;
     }
 
     synchronized void setArchived(long thread, String recipients, boolean archived, long now) {
         Row previous = find(recipients);
         long pinnedAt = !archived && previous != null ? previous.pinnedAt : 0;
-        write(thread, recipients, pinnedAt, archived ? now : 0);
+        write(thread, recipients, pinnedAt, archived ? now : 0,
+                previous == null ? Collections.emptySet() : previous.starred);
     }
 
     synchronized void rekey(Row previous, long thread) {
@@ -94,8 +111,28 @@ final class ConversationState extends SQLiteOpenHelper {
     }
 
     synchronized boolean clearArchive(Row previous) {
-        return getWritableDatabase().delete(TABLE, "recipients=? AND archived_at=? AND pinned_at=0",
-                new String[]{previous.recipients, Long.toString(previous.archivedAt)}) == 1;
+        Row current = find(previous.recipients);
+        if (current == null || current.archivedAt == 0 || current.archivedAt != previous.archivedAt) return false;
+        write(current.thread, current.recipients, current.pinnedAt, 0, current.starred);
+        return true;
+    }
+
+    boolean isStarred(long thread, String key) {
+        try (Cursor cursor = getReadableDatabase().query(TABLE, COLUMNS, "thread_id=? AND starred!=''",
+                new String[]{Long.toString(thread)}, null, null, null)) {
+            while (cursor.moveToNext()) if (read(cursor).starred.contains(key)) return true;
+            return false;
+        }
+    }
+
+    synchronized void setStarred(long thread, String recipients, String key, boolean starred) {
+        Row previous = find(recipients);
+        if (previous == null && !starred) return;
+        Set<String> messages = previous == null ? new LinkedHashSet<>() : new LinkedHashSet<>(previous.starred);
+        if (starred) messages.add(key);
+        else messages.remove(key);
+        write(thread, recipients, previous == null ? 0 : previous.pinnedAt,
+                previous == null ? 0 : previous.archivedAt, messages);
     }
 
     synchronized void remove(long thread, String recipients) {
@@ -110,9 +147,9 @@ final class ConversationState extends SQLiteOpenHelper {
         }
     }
 
-    private void write(long thread, String recipients, long pinnedAt, long archivedAt) {
+    private void write(long thread, String recipients, long pinnedAt, long archivedAt, Set<String> starred) {
         SQLiteDatabase db = getWritableDatabase();
-        if (pinnedAt == 0 && archivedAt == 0) {
+        if (pinnedAt == 0 && archivedAt == 0 && starred.isEmpty()) {
             db.delete(TABLE, "recipients=?", new String[]{recipients});
             return;
         }
@@ -121,11 +158,14 @@ final class ConversationState extends SQLiteOpenHelper {
         values.put("recipients", recipients);
         values.put("pinned_at", pinnedAt);
         values.put("archived_at", archivedAt);
+        values.put("starred", TextUtils.join("\n", starred));
         db.replaceOrThrow(TABLE, null, values);
     }
 
     private static Row read(Cursor cursor) {
-        return new Row(cursor.getLong(0), cursor.getString(1), cursor.getLong(2), cursor.getLong(3));
+        String saved = cursor.getString(4);
+        Set<String> starred = saved.isEmpty() ? Collections.emptySet() : new LinkedHashSet<>(Arrays.asList(saved.split("\n")));
+        return new Row(cursor.getLong(0), cursor.getString(1), cursor.getLong(2), cursor.getLong(3), starred);
     }
 
     static final class Row {
@@ -133,12 +173,14 @@ final class ConversationState extends SQLiteOpenHelper {
         final String recipients;
         final long pinnedAt;
         final long archivedAt;
+        final Set<String> starred;
 
-        private Row(long thread, String recipients, long pinnedAt, long archivedAt) {
+        private Row(long thread, String recipients, long pinnedAt, long archivedAt, Set<String> starred) {
             this.thread = thread;
             this.recipients = recipients;
             this.pinnedAt = pinnedAt;
             this.archivedAt = archivedAt;
+            this.starred = starred;
         }
     }
 }
