@@ -236,4 +236,27 @@
     <string name="blocked_numbers">Blocked numbers</string>
     <string name="blocked_numbers_empty">No blocked numbers</string>
     <string name="blocked_numbers_unavailable">Blocked numbers are unavailable</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">App theme</string>
+    <string name="settings_theme_default">Default</string>
+    <string name="settings_theme_manager_unavailable">Choose themes in Sticker Pack Manager</string>
+    <string name="settings_text_size">Message text size</string>
+    <string name="settings_text_size_percent">%1$d%%</string>
+    <string name="settings_text_preview">This is how messages will look.</string>
+    <string name="settings_messages">Messages</string>
+    <string name="settings_photo_quality">Photo quality for MMS</string>
+    <string name="settings_photos_automatic">Automatic</string>
+    <string name="settings_photos_smaller">Smaller photos</string>
+    <string name="settings_new_message_sim">SIM for new messages</string>
+    <string name="settings_sim_unavailable">Selected SIM unavailable</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notification_controls">Notification controls</string>
+    <string name="settings_bubbles">Conversation bubbles</string>
+    <string name="settings_bubbles_card">Open conversations in floating bubbles</string>
+    <string name="settings_dismiss_bubbles">Dismiss bubble suggestion</string>
+    <string name="settings_enable_bubbles">Enable bubbles</string>
+    <string name="settings_bubbles_allowed">Allowed</string>
+    <string name="settings_bubbles_off">Off</string>
+    <string name="settings_system_unavailable">This Android setting is unavailable</string>
+    <string name="settings_privacy">Privacy</string>
 </resources>

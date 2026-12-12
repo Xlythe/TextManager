@@ -90,6 +90,28 @@ public class SendSimPickerTest {
         assertEquals(7, SendSimPicker.resolve(Collections.emptyList(), NONE, 7, NONE));
     }
 
+    @Test public void theSettingsChoiceAppliesToNewMessagesAndKeepsTheExistingConversationRoute() {
+        SendSimPicker settings = SendSimPicker.forSettings(activity, () -> {});
+        View row = activity.findViewById(R.id.action_message_sim);
+        try {
+            settings.pickPreference(row);
+            assertSame(row, ReflectionHelpers.getField(popup(settings), "mAnchor"));
+            choose(popup(settings), 2);
+            assertEquals("SIM 2 · Work", settings.preferenceLabel().toString());
+
+            AtomicInteger newRoute = new AtomicInteger(NONE);
+            new SendSimPicker(activity, (Bundle) null).send(null, newRoute::set);
+            assertEquals(7, newRoute.get());
+
+            AtomicInteger replyRoute = new AtomicInteger(NONE);
+            new SendSimPicker(activity, "57", () -> 4).send(null, replyRoute::set);
+            assertEquals(4, replyRoute.get());
+        } finally {
+            activity.getSharedPreferences("conversation_send_sim", 0)
+                    .edit().remove("new_message_sim").commit();
+        }
+    }
+
     @Test public void aSendWithoutADefaultWaitsForAChoiceAndCancelSendsNothing() {
         SendSimPicker picker = new SendSimPicker(activity, (Bundle) null);
         AtomicInteger sends = new AtomicInteger();

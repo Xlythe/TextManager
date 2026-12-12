@@ -8,11 +8,9 @@ import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -25,7 +23,6 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import com.xlythe.messaging.theme.MessagingTheme;
 import androidx.appcompat.view.ActionMode;
@@ -36,17 +33,14 @@ import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.graphics.Insets;
-import androidx.core.view.HapticFeedbackConstantsCompat;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.AppBarLayout;
-import com.google.android.material.behavior.SwipeDismissBehavior;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
-import com.google.android.material.snackbar.BaseTransientBottomBar;
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
 import com.xlythe.sms.InboxOrganization.Folder;
@@ -112,7 +106,6 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
 
     private static final int REQUEST_CODE_REQUIRED_PERMISSIONS = 1;
     private static final int REQUEST_CODE_DEFAULT_SMS = 1001;
-    private static final int REQUEST_CODE_BUBBLE_NOTIFICATIONS = 1003;
 
     private static final int TOOLBAR_SCROLL_FLAGS =
             AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL
@@ -120,7 +113,6 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
                     | AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP;
 
     private static final String KEY_REQUEST_PERMISSIONS_FLAG = "request_permissions";
-    private static final String KEY_REQUEST_BUBBLE_PERMISSIONS_FLAG = "request_bubble_permissions";
     private static final String KEY_INBOX_FILTER = "inbox_filter";
     static final String EXTRA_FOLDER = "open_inbox_folder";
     private static final Executor INBOX_EDITS = Executors.newSingleThreadExecutor();
@@ -174,10 +166,6 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             else showFolder(Folder.INBOX);
         }
     };
-
-    /** The snackbar asking for bubbles while it shows, so a return to the list doesn't stack another. */
-    @Nullable
-    private Snackbar mBubblePrompt;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -327,107 +315,11 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
 
         }
 
-        // Apps cannot show notifications as bubbles by default. This will prompt the user to enable the feature.
-        MessageBasedNotificationManager notificationManager = MessageBasedNotificationManager.from(this);
-        boolean hasNotificationPermissions = Build.VERSION.SDK_INT < 33 || hasPermissions(this, Manifest.permission.POST_NOTIFICATIONS);
-        if (Build.VERSION.SDK_INT >= 30
-                && hasNotificationPermissions
-                && !notificationManager.canDisplayBubbles()
-                && !hasRequestedBubblePermissions()
-                && (mBubblePrompt == null || !mBubblePrompt.isShownOrQueued())) {
-            showBubblePrompt();
-        }
     }
 
-    /**
-     * Asks for bubbles in a snackbar until the user answers it: Enable opens the setting, and a
-     * swipe either way turns the offer down. Both are remembered, so it doesn't come back. While it
-     * shows, the list leaves room for it so the last conversation can scroll above it.
-     */
-    @RequiresApi(30)
-    private void showBubblePrompt() {
-        Snackbar prompt = Snackbar.make(findViewById(R.id.list), R.string.error_bubble_permissions_not_granted,
-                Snackbar.LENGTH_INDEFINITE);
-        MessagingTheme theme = messagingTheme();
-        if (theme != null) {
-            prompt.setBackgroundTint(theme.color("surface"));
-            prompt.setTextColor(theme.color("text"));
-            prompt.setActionTextColor(theme.color("onAccent"));
-        }
-        View promptView = prompt.getView();
-        View.OnLayoutChangeListener overlap = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
-                updateInboxBottomOverlap();
-        // A snackbar only goes from start to end by default, which a swipe the other way can't tell.
-        BaseTransientBottomBar.Behavior swipe = new BubblePromptSwipeBehavior();
-        prompt.setAction(R.string.error_bubble_permissions_resolve, v -> {
-            markHasRequestedBubblePermissions();
-            startActivityForResult(
-                    new Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()),
-                    REQUEST_CODE_BUBBLE_NOTIFICATIONS);
-        });
-        prompt.setBehavior(swipe);
-        prompt.addCallback(new Snackbar.Callback() {
-            @Override
-            public void onDismissed(Snackbar dismissed, int event) {
-                if (event == DISMISS_EVENT_SWIPE) {
-                    markHasRequestedBubblePermissions();
-                }
-                promptView.removeOnLayoutChangeListener(overlap);
-                if (mBubblePrompt == dismissed) {
-                    mBubblePrompt = null;
-                }
-                updateInboxBottomOverlap();
-            }
-        });
-        promptView.addOnLayoutChangeListener(overlap);
-        mBubblePrompt = prompt;
-        prompt.show();
-    }
-
-    private static final class BubblePromptSwipeBehavior extends BaseTransientBottomBar.Behavior {
-        private static final float DISMISS_FRACTION = 0.5f;
-        private int startLeft;
-        private boolean armed;
-
-        BubblePromptSwipeBehavior() {
-            setSwipeDirection(SwipeDismissBehavior.SWIPE_DIRECTION_ANY);
-            setDragDismissDistance(DISMISS_FRACTION);
-        }
-
-        @Override
-        public boolean onInterceptTouchEvent(@NonNull CoordinatorLayout parent, @NonNull View child,
-                @NonNull MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                startLeft = child.getLeft();
-                armed = false;
-            }
-            return super.onInterceptTouchEvent(parent, child, event);
-        }
-
-        @Override
-        public boolean onTouchEvent(@NonNull CoordinatorLayout parent, @NonNull View child,
-                @NonNull MotionEvent event) {
-            boolean handled = super.onTouchEvent(parent, child, event);
-            if (event.getActionMasked() == MotionEvent.ACTION_MOVE && getDragState() == STATE_DRAGGING) {
-                boolean pastThreshold = Math.abs(child.getLeft() - startLeft)
-                        >= Math.round(child.getWidth() * DISMISS_FRACTION);
-                if (pastThreshold && !armed) {
-                    ViewCompat.performHapticFeedback(child, HapticFeedbackConstantsCompat.GESTURE_THRESHOLD_ACTIVATE);
-                }
-                armed = pastThreshold;
-            }
-            return handled;
-        }
-    }
-
-    /** Lets the last row scroll above the floating button, including when it sits above the prompt. */
+    /** Lets the last row scroll above the floating button. */
     private void updateInboxBottomOverlap() {
         int overlap = 0;
-        if (mBubblePrompt != null && mBubblePrompt.getView().isLaidOut()) {
-            View navigationBarSpace = findViewById(R.id.navigation_bar_space);
-            overlap = Math.max(0, navigationBarSpace.getTop() - mBubblePrompt.getView().getTop());
-        }
         if (mFab.getVisibility() == View.VISIBLE && mFab.isEnabled() && mFab.getHeight() > 0) {
             ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) mFab.getLayoutParams();
             overlap += mFab.getHeight() + params.bottomMargin;
@@ -937,22 +829,6 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         }
         SharedPreferences prefs = getPreferences(Context.MODE_PRIVATE);
         return shouldShowRationale || prefs.getBoolean(KEY_REQUEST_PERMISSIONS_FLAG, false);
-    }
-
-    /**
-     * Set a flag so that we don't ask for bubble permissions every time we're launched
-     * */
-    private void markHasRequestedBubblePermissions() {
-        SharedPreferences prefs = getPreferences(Context.MODE_PRIVATE);
-        prefs.edit().putBoolean(KEY_REQUEST_BUBBLE_PERMISSIONS_FLAG, true).apply();
-    }
-
-    /**
-     * Returns true if we've already asked for bubble permissions
-     * */
-    private boolean hasRequestedBubblePermissions() {
-        SharedPreferences prefs = getPreferences(Context.MODE_PRIVATE);
-        return prefs.getBoolean(KEY_REQUEST_BUBBLE_PERMISSIONS_FLAG, false);
     }
 
     @SuppressLint("InlinedApi")

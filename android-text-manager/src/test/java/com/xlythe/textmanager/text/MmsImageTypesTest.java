@@ -63,6 +63,34 @@ public class MmsImageTypesTest {
     }
 
     @Test
+    public void smallerPhotoQualityMakesOrdinaryPhotosSmaller() throws IOException {
+        Bitmap original = Bitmap.createBitmap(600, 450, Bitmap.Config.ARGB_8888);
+        ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+        try {
+            assertTrue(original.compress(Bitmap.CompressFormat.JPEG, 90, jpeg));
+        } finally {
+            original.recycle();
+        }
+        Uri uri = Uri.fromFile(file("quality.jpg", jpeg.toByteArray()));
+        PduPart part = new PduPart();
+        MmsMedia.Item item = new MmsMedia.Item(context, new ImageAttachment(uri, Attachment.Type.HIGH_RES_IMAGE), part);
+        MmsPhotoQuality.SMALLER.select(context);
+        try {
+            fallback.prepare(context, Collections.singletonList(item), fallback.maxBytes);
+        } finally {
+            MmsPhotoQuality.AUTOMATIC.select(context);
+        }
+        Bitmap resized = decode(part);
+        try {
+            assertEquals(480, resized.getWidth());
+            assertEquals(360, resized.getHeight());
+            assertTrue(part.getDataLength() <= 128 * 1024);
+        } finally {
+            resized.recycle();
+        }
+    }
+
+    @Test
     public void aPngThatFitsIsSentAsItIs() throws IOException {
         PduPart part = send("cutout.png");
         assertEquals("image/png", type(part));
