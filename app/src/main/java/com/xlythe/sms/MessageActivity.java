@@ -33,6 +33,7 @@ import android.view.Display;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.SubMenu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -80,6 +81,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.IntConsumer;
 
 import androidx.activity.OnBackPressedCallback;
@@ -1357,6 +1359,12 @@ public class MessageActivity extends ThemedMessagingActivity
         if (mThread != null) {
             menu.findItem(R.id.action_conversation_spam).setTitle(mOrganization.isSpam(mThread)
                     ? R.string.spam_not_spam : R.string.spam_actions);
+            SubMenu notifications = menu.findItem(R.id.action_conversation_notifications).getSubMenu();
+            boolean muted = ConversationNotifications.isMuted(this, mThread.getId());
+            notifications.setGroupVisible(R.id.conversation_mute_durations, !muted);
+            notifications.findItem(R.id.action_unmute).setVisible(muted);
+            notifications.findItem(R.id.action_conversation_notification_settings)
+                    .setVisible(Build.VERSION.SDK_INT >= 26 && mThread.getLatestMessage() != null);
         }
         return super.onPrepareOptionsMenu(menu);
     }
@@ -1370,6 +1378,22 @@ public class MessageActivity extends ThemedMessagingActivity
             return true;
         } else if (id == R.id.action_message_sim && mSendSim != null) {
             mSendSim.pickPreference();
+            return true;
+        } else if (id == R.id.action_conversation_notification_settings && mThread != null
+                && Build.VERSION.SDK_INT >= 26) {
+            Text latest = mThread.getLatestMessage();
+            if (latest != null) {
+                try {
+                    ConversationNotifications.openSettings(this, latest);
+                } catch (ActivityNotFoundException | SecurityException unavailable) {
+                    Snackbar.make(mToolbar, R.string.conversation_notification_settings_unavailable,
+                            Snackbar.LENGTH_SHORT).show();
+                }
+            }
+            return true;
+        } else if (mThread != null && (id == R.id.action_mute_one_hour || id == R.id.action_mute_eight_hours
+                || id == R.id.action_mute_always || id == R.id.action_unmute)) {
+            setConversationMute(id);
             return true;
         } else if (id == R.id.action_conversation_spam && mThread != null) {
             Thread selected = mThread;
@@ -1397,6 +1421,22 @@ public class MessageActivity extends ThemedMessagingActivity
         }
 
         return super.onOptionsItemSelected(item);
+    }
+
+    private void setConversationMute(int action) {
+        long endTime;
+        if (action == R.id.action_unmute) {
+            endTime = 0;
+        } else if (action == R.id.action_mute_always) {
+            endTime = Long.MAX_VALUE;
+        } else {
+            int hours = action == R.id.action_mute_one_hour ? 1 : 8;
+            endTime = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(hours);
+        }
+        ConversationNotifications.setMutedUntil(this, mThread.getId(), endTime);
+        invalidateOptionsMenu();
+        Snackbar.make(mToolbar, endTime == 0 ? R.string.conversation_notifications_unmuted
+                : R.string.conversation_notifications_muted, Snackbar.LENGTH_SHORT).show();
     }
 
 }

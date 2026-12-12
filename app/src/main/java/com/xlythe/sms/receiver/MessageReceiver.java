@@ -20,6 +20,7 @@ import com.xlythe.manager.notifications.messages.NotificationChannel;
 import com.xlythe.manager.notifications.messages.NotificationContact;
 import com.xlythe.manager.notifications.messages.NotificationMessage;
 import com.xlythe.manager.notifications.messages.NotificationThread;
+import com.xlythe.sms.ConversationNotifications;
 import com.xlythe.sms.InboxOrganization;
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
@@ -50,7 +51,6 @@ import androidx.core.app.TaskStackBuilder;
 
 public class MessageReceiver extends TextReceiver {
     private static final String TAG = "Fetch";
-    private static final String MESSAGE_CHANNEL_ID = "messages";
     private static final String ACTION_MARK_AS_READ = "com.xlythe.sms.action.MARK_AS_READ";
 
     // Notification work loads contacts, images and threads, so it runs off the main thread, in order.
@@ -93,31 +93,9 @@ public class MessageReceiver extends TextReceiver {
         MessageBasedNotificationManager notificationManager = MessageBasedNotificationManager.from(context);
 
         Contact sender = textManager.getSender(text).get();
-        Contact self = textManager.getSelf();
-
-        // Contact state.
-        NotificationContact notificationContact = new NotificationContact.Builder()
-                .id(personId(sender, "sender"))
-                .phoneNumber(sender.getNumber())
-                .name(sender.getDisplayName())
-                .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, sender)))
-                .build();
-        NotificationContact selfContact = new NotificationContact.Builder()
-                .id(personId(self, "self"))
-                .phoneNumber(self.getNumber())
-                .name(self.getDisplayName())
-                .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, self)))
-                .build();
-
-        // Global state for all notifications
-        NotificationChannel notificationChannel = new NotificationChannel.Builder()
-                .id(MESSAGE_CHANNEL_ID)
-                .appIcon(R.drawable.fetch_icon_notif)
-                .accentColor(context.getResources().getColor(R.color.colorPrimary))
-                .channelName(R.string.notification_channel_name)
-                .channelDescription(R.string.notification_channel_description)
-                .self(selfContact)
-                .build();
+        NotificationContact notificationContact = ConversationNotifications.person(context, sender, "sender");
+        NotificationChannel notificationChannel = ConversationNotifications.channel(context, textManager.getSelf());
+        boolean muted = ConversationNotifications.isMuted(context, text.getThreadId());
 
         // State specific to the conversation
         NotificationThread notificationThread = new NotificationThread.Builder(notificationChannel)
@@ -128,6 +106,7 @@ public class MessageReceiver extends TextReceiver {
                 .setMarkReadIntent(createReadIntent(context, text, ACTION_MARK_AS_READ))
                 .setOnQuickReplyIntent(createQuickReplyIntent(context, text))
                 .setShortcutIntent(createShortcutIntent(context, text.getThreadId()))
+                .setBubblesEnabled(!muted)
                 .build();
 
         // State specific to the single text
@@ -145,7 +124,7 @@ public class MessageReceiver extends TextReceiver {
         // Keep notifications prompt while the optional model is loading or unavailable.
         List<String> replyChoices = notificationReplies(replies);
         if (!MessageActivity.isVisible(text.getThreadId())) {
-            notificationManager.notify(notificationMessage.build(), replyChoices);
+            notificationManager.notify(notificationMessage.build(), replyChoices, muted);
         }
 
         // Make sure we have a shortcut for this thread.
@@ -164,17 +143,6 @@ public class MessageReceiver extends TextReceiver {
             // A reply can still be typed when the model has no timely suggestions.
         }
         return Collections.emptyList();
-    }
-
-    /**
-     * Identifies a person in a notification. Everyone without a contacts entry shares id -1, and the
-     * notification library treats matching ids as the same person, so they are told apart by number.
-     */
-    private static String personId(Contact contact, String fallback) {
-        if (contact.getIdAsLong() >= 0) {
-            return contact.getId();
-        }
-        return contact.getNumber() != null ? "tel:" + contact.getNumber() : fallback;
     }
 
     static PendingIntent createOnClickIntent(Context context, String threadId) {
