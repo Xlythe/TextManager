@@ -22,8 +22,8 @@ public class CursorIterationTest {
         MatrixCursor threads = new MatrixCursor(new String[] {Thread.THREAD_ID});
         threads.addRow(new Object[] {42L});
         threads.moveToFirst();
-        MatrixCursor unread = new MatrixCursor(new String[] {Thread.THREAD_ID});
-        unread.addRow(new Object[] {42L});
+        MatrixCursor unread = new MatrixCursor(new String[] {"_id", Mock.Telephony.Sms.THREAD_ID});
+        unread.addRow(new Object[] {17L, 42L});
 
         Thread.ThreadCursor cursor =
                 new Thread.ThreadCursor(threads, unread, Collections.emptyList());
