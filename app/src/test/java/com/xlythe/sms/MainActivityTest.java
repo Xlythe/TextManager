@@ -52,8 +52,9 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.AppBarLayout;
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.messaging.theme.MessagingTheme;
 import com.xlythe.sms.adapter.ThreadAdapter;
@@ -143,6 +144,20 @@ public class MainActivityTest {
     }
 
     @Test
+    public void theInboxSearchBarOpensSearchAndTheAvatarOpensSettings() {
+        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.inbox_search_bar).getVisibility());
+            activity.findViewById(R.id.inbox_search).performClick();
+            assertEquals(MessageSearchActivity.class.getName(),
+                    shadowOf(activity).getNextStartedActivity().getComponent().getClassName());
+            activity.findViewById(R.id.inbox_avatar).performClick();
+            assertEquals(SettingsActivity.class.getName(),
+                    shadowOf(activity).getNextStartedActivity().getComponent().getClassName());
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h340dp")
     public void coverInboxOffersNewMessageInThePinnedToolbar() {
         roles.removeHeldRole(RoleManager.ROLE_SMS);
@@ -187,7 +202,7 @@ public class MainActivityTest {
         assertTrue("the prompt isn't centred: " + above + " above, " + below + " below",
                 Math.abs(above - below) <= sheet.getHeight() / 10);
         // Nothing can be sent yet, so there's no button to start a conversation.
-        assertTrue(((FloatingActionButton) activity.findViewById(R.id.fab)).isOrWillBeHidden());
+        assertEquals(View.GONE, activity.findViewById(R.id.fab).getVisibility());
         MaterialButton set = prompt.findViewById(R.id.request_default_sms);
         assertEquals(activity.getString(R.string.default_sms_set), set.getText().toString());
         // Filled with the brand teal.
@@ -214,7 +229,7 @@ public class MainActivityTest {
 
         assertEquals(View.GONE, prompt.getVisibility());
         assertEquals(View.VISIBLE, controller.get().findViewById(R.id.empty_state).getVisibility());
-        assertTrue(((FloatingActionButton) controller.get().findViewById(R.id.fab)).isOrWillBeShown());
+        assertTrue(controller.get().findViewById(R.id.fab).isEnabled());
         controller.pause().stop().destroy();
     }
 
@@ -435,7 +450,10 @@ public class MainActivityTest {
         View band = activity.findViewById(R.id.band);
         // The band belongs to the app bar, so it stays when the toolbar scrolls away.
         assertSame(activity.findViewById(R.id.appbar), band.getParent());
-        assertEquals(activity.getResources().getDimensionPixelSize(R.dimen.inbox_band_height), band.getHeight());
+        ChipGroup filters = activity.findViewById(R.id.inbox_filters);
+        assertSame(band, filters.getParent());
+        assertEquals(View.VISIBLE, filters.getVisibility());
+        assertEquals(R.id.inbox_all, filters.getCheckedChipId());
         assertEquals(teal, colorOf(band));
         // The sheet's corners show what's behind them: the same teal.
         assertEquals(teal, colorOf(activity.findViewById(R.id.coordinator)));
@@ -536,8 +554,10 @@ public class MainActivityTest {
         Toolbar toolbar = activity.findViewById(R.id.toolbar);
         AppBarLayout appBar = activity.findViewById(R.id.appbar);
         RecyclerView list = activity.findViewById(R.id.list);
+        ExtendedFloatingActionButton startChat = activity.findViewById(R.id.fab);
         assertEquals(0, appBar.getTotalScrollRange());
         int expandedTop = topInWindow(toolbar);
+        assertTrue(startChat.isExtended());
 
         while (list.getItemDecorationCount() > 0) {
             list.removeItemDecorationAt(0);
@@ -555,6 +575,7 @@ public class MainActivityTest {
         assertTrue(appBar.getTotalScrollRange() > 0);
         drag(list, -list.getHeight() / 2);
         assertTrue(topInWindow(toolbar) < expandedTop);
+        assertFalse(startChat.isExtended());
 
         list.setAdapter(new PlainRows(1));
         ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);

@@ -32,60 +32,32 @@
             android:layout_height="wrap_content"
             android:minHeight="?attr/actionBarSize"
             android:background="@color/app_bar"
-            app:popupTheme="@style/AppTheme.PopupOverlay" />
+            app:popupTheme="@style/AppTheme.PopupOverlay">
+            <include layout="@layout/inbox_search_bar" />
+        </androidx.appcompat.widget.Toolbar>
 
         <!-- The teal runs on below the toolbar, and stays when the toolbar scrolls away. The rows'
              sheet starts under it, so a lifted bar casts its shadow where the rows go under. -->
-        <View
-            android:id="@+id/band"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/inbox_band_height"
-            android:background="@color/inbox_band" />
+        <include layout="@layout/inbox_filters" />
 
     </com.google.android.material.appbar.AppBarLayout>
 
     <include layout="@layout/content_main" />
 
-    <RelativeLayout
-        android:id="@+id/empty_state"
-        android:visibility="gone"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent">
-        <ImageView
-            android:layout_marginTop="20dp"
-            android:src="@drawable/empty_background"
-            android:scaleType="centerCrop"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"/>
-        <ImageView
-            android:id="@+id/empty_illustration"
-            android:src="@drawable/empty"
-            android:layout_centerHorizontal="true"
-            android:layout_above="@+id/empty_text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"/>
-
-        <TextView
-            android:paddingTop="24dp"
-            android:textSize="16sp"
-            android:textColor="@color/empty_text"
-            android:id="@+id/empty_text"
-            android:text="You have no conversations"
-            android:layout_centerInParent="true"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"/>
-    </RelativeLayout>
-
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
+    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
         android:id="@+id/fab"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_margin="@dimen/fab_margin"
-        android:contentDescription="@string/action_compose"
-        android:src="@drawable/ic_message"
+        android:contentDescription="@string/inbox_start_chat"
+        android:text="@string/inbox_start_chat"
+        android:textColor="@color/on_app_bar"
+        android:visibility="gone"
         app:backgroundTint="@color/app_bar"
-        app:tint="@color/on_app_bar" />
+        app:collapsedSize="56dp"
+        app:icon="@drawable/ic_message"
+        app:iconTint="@color/on_app_bar" />
 
     <!-- As tall as the navigation bar, set in MainActivity. The button keeps clear of it as it does of
          a snackbar, so with a snackbar up it sits on the snackbar, not a bar's height above it. -->
