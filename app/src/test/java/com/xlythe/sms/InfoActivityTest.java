@@ -3,6 +3,7 @@ package com.xlythe.sms;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -167,10 +168,8 @@ public class InfoActivityTest {
             assertTrue(edit.performClick());
             ShadowActivity.IntentForResult editor = shadowOf(details).getNextStartedActivityForResult();
             assertNotNull(editor);
-            assertEquals(Intent.ACTION_EDIT, editor.intent.getAction());
+            assertEquals(ContactEditorActivity.class.getName(), editor.intent.getComponent().getClassName());
             assertEquals(ContactsContract.Contacts.getLookupUri(7L, "saved"), editor.intent.getData());
-            assertEquals(ContactsContract.Contacts.CONTENT_ITEM_TYPE, editor.intent.getType());
-            assertTrue(editor.intent.getBooleanExtra("finishActivityOnSaveCompleted", false));
 
             contacts.name = "Maya Rivera";
             assertTrue(details.getActivityResultRegistry().dispatchResult(
@@ -192,8 +191,9 @@ public class InfoActivityTest {
             assertTrue(add.performClick());
             ShadowActivity.IntentForResult editor = shadowOf(details).getNextStartedActivityForResult();
             assertNotNull(editor);
-            assertEquals(Intent.ACTION_INSERT_OR_EDIT, editor.intent.getAction());
-            assertEquals("+12025550149", editor.intent.getStringExtra(ContactsContract.Intents.Insert.PHONE));
+            assertEquals(ContactEditorActivity.class.getName(), editor.intent.getComponent().getClassName());
+            assertNull(editor.intent.getData());
+            assertEquals("+12025550149", editor.intent.getStringExtra(ContactEditor.ADDRESS));
         }
     }
 

@@ -1,6 +1,5 @@
 package com.xlythe.sms;
 
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -13,7 +12,6 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
-import android.widget.Toast;
 import android.util.TypedValue;
 import android.view.Gravity;
 
@@ -53,7 +51,7 @@ public class InfoActivity extends ThemedMessagingActivity {
     private Thread thread;
     private final ActivityResultLauncher<Intent> openContactEditor = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(), result -> {
-                if (thread == null) return;
+                if (thread == null || result.getResultCode() != RESULT_OK) return;
                 showParticipants(ContactEditor.refreshParticipants(manager, thread.getLatestMessage()));
                 setResult(RESULT_OK);
             });
@@ -215,21 +213,15 @@ public class InfoActivity extends ThemedMessagingActivity {
         details.setText(detail);
         details.setVisibility(TextUtils.isEmpty(detail) ? View.GONE : View.VISIBLE);
 
-        Intent editor = ContactEditor.intentFor(contact);
+        Intent editor = ContactEditor.intentFor(this, contact, thread.getIdAsLong());
         if (editor == null) {
             edit.setVisibility(View.GONE);
         } else {
-            boolean saved = Intent.ACTION_EDIT.equals(editor.getAction());
+            boolean saved = editor.getData() != null;
             edit.setText(saved ? R.string.info_edit_contact : R.string.info_add_contact);
             edit.setContentDescription(getString(saved ? R.string.info_edit_contact_description
                     : R.string.info_add_contact_description, contact.getDisplayName()));
-            edit.setOnClickListener(v -> {
-                try {
-                    openContactEditor.launch(editor);
-                } catch (ActivityNotFoundException unavailable) {
-                    Toast.makeText(this, R.string.info_contact_editor_unavailable, Toast.LENGTH_SHORT).show();
-                }
-            });
+            edit.setOnClickListener(v -> openContactEditor.launch(editor));
         }
 
         if (manager == null) {
