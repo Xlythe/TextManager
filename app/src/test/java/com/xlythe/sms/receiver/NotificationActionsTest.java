@@ -2,12 +2,15 @@ package com.xlythe.sms.receiver;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
 import android.app.Activity;
 import android.app.Application;
+import android.app.Notification;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -39,9 +42,11 @@ import org.robolectric.shadows.ShadowApplication;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowNotificationManager;
+import org.robolectric.shadows.ShadowPendingIntent;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -106,7 +111,35 @@ public class NotificationActionsTest {
 
         assertFalse(finishedEarly);
         assertTrue(result.finished);
-        assertTrue(awaitNotification());
+        assertTrue(awaitNotificationsPresent(true));
+    }
+
+    @Test
+    @Config(minSdk = 29)
+    public void markingReadFromTheNotificationMarksItsThreadAndClearsTheAlert() throws Exception {
+        Text text = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123")
+                .message("See you at the station").build();
+        new MessageReceiver().onMessageReceived(context, text);
+        assertTrue(awaitNotificationsPresent(true));
+
+        ShadowNotificationManager notifications =
+                Shadow.extract(context.getSystemService(NotificationManager.class));
+        Notification.Action action = notifications.getAllNotifications().stream()
+                .filter(notification -> notification.actions != null)
+                .flatMap(notification -> Arrays.stream(notification.actions))
+                .filter(item -> item.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                .findFirst().orElse(null);
+        assertNotNull(action);
+        ShadowPendingIntent pending = Shadow.extract(action.actionIntent);
+        assertEquals(Uri.parse("sms://threads/42"), pending.getSavedIntent().getData());
+        assertTrue((pending.getFlags() & PendingIntent.FLAG_IMMUTABLE) != 0);
+
+        action.actionIntent.send();
+        assertTrue(awaitNotificationsPresent(false));
+        synchronized (updates) {
+            assertTrue(updates.contains(Uri.parse("content://sms/inbox")));
+            assertTrue(updates.contains(Uri.parse("content://mms/inbox")));
+        }
     }
 
     @Test
@@ -188,12 +221,13 @@ public class NotificationActionsTest {
     }
 
     /** The notification library posts on its own thread, so this waits up to ten seconds for it. */
-    private boolean awaitNotification() {
+    private boolean awaitNotificationsPresent(boolean present) {
         ShadowNotificationManager notifications =
                 Shadow.extract(context.getSystemService(NotificationManager.class));
         for (long waited = 0; ; waited += PAUSE_MILLIS) {
             ShadowLooper.idleMainLooper();
-            if (!notifications.getAllNotifications().isEmpty()) return true;
+            boolean hasNotifications = !notifications.getAllNotifications().isEmpty();
+            if (hasNotifications == present) return true;
             if (waited >= TimeUnit.SECONDS.toMillis(10) || !pause()) return false;
         }
     }
