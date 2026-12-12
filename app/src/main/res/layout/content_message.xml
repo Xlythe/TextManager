@@ -20,6 +20,11 @@
         android:orientation="vertical"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
+        <com.xlythe.sms.ScheduledMessagePanel
+            android:id="@+id/scheduled_messages"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
         <include layout="@layout/composer_photos" />
         <include layout="@layout/conversation_composer_row" />
 

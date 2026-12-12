@@ -42,6 +42,7 @@ import com.xlythe.textmanager.text.pdu.PduPersister;
 import com.xlythe.textmanager.text.util.PreKitKatUtils;
 import com.xlythe.textmanager.text.Mock.Telephony;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -50,12 +51,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 import androidx.annotation.NonNull;
 import androidx.lifecycle.LiveData;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
 import androidx.annotation.WorkerThread;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.Transformations;
+import androidx.work.WorkManager;
 
 /**
  * Manages sms and mms messages
@@ -232,6 +238,81 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     public void send(Text text) {
         SmsRadioRetry.cancel(mContext, text);
         SendService.schedule(mContext, text);
+    }
+
+    /** Keeps the current recipients, SIM, and attachments for a future send. */
+    @WorkerThread
+    public UUID scheduleMessage(@NonNull Thread thread, @NonNull String body,
+            @NonNull List<Attachment> attachments, int subscription, long sendAt) throws IOException {
+        if (!isDefaultSmsPackage() || sendAt <= System.currentTimeMillis()
+                || (TextUtils.getTrimmedLength(body) == 0 && attachments.isEmpty())) {
+            throw new IllegalArgumentException("A message, a recipient, and a future time are required");
+        }
+        Set<Contact> recipients = getMembersExceptMe(thread.getLatestMessage()).get();
+        if (recipients.isEmpty()) throw new IllegalArgumentException("No conversation recipients");
+        Text.Builder builder = new Text.Builder().addRecipients(recipients).message(body).subscriptionId(subscription);
+        List<Attachment> copies = new ArrayList<>();
+        UUID id = UUID.randomUUID();
+        try (ScheduledMessageStore store = new ScheduledMessageStore(mContext)) {
+            try {
+                for (Attachment attachment : attachments) {
+                    Attachment kept = ScheduledAttachments.keep(mContext, attachment);
+                    copies.add(kept);
+                    builder.addAttachment(kept);
+                }
+                store.insert(id, thread.getId(), builder.build(), sendAt);
+                ScheduledMessageDelivery.enqueue(mContext, store.get(id));
+                return id;
+            } catch (IOException | RuntimeException failure) {
+                store.delete(id);
+                ScheduledAttachments.release(mContext, copies);
+                throw failure;
+            }
+        }
+    }
+
+    public boolean canScheduleExactMessages() {
+        return ScheduledMessageDelivery.canSetExactAlarm(mContext);
+    }
+
+    /** A null body keeps the scheduled text, for Send now. */
+    @WorkerThread
+    public boolean rescheduleMessage(@NonNull UUID id, @Nullable String body, long sendAt) {
+        if (!isDefaultSmsPackage()) return false;
+        try (ScheduledMessageStore store = new ScheduledMessageStore(mContext)) {
+            ScheduledMessage current = store.get(id);
+            if (current == null || (body != null && TextUtils.getTrimmedLength(body) == 0
+                    && current.attachmentCount == 0)) return false;
+            UUID replacement = UUID.randomUUID();
+            if (!store.reschedule(id, replacement, body, sendAt)) return false;
+            ScheduledMessageDelivery.cancel(mContext, id);
+            ScheduledMessageDelivery.enqueue(mContext, store.get(replacement));
+            return true;
+        }
+    }
+
+    @WorkerThread
+    public boolean cancelScheduledMessage(@NonNull UUID id) {
+        try (ScheduledMessageStore store = new ScheduledMessageStore(mContext)) {
+            Text removed = store.delete(id);
+            if (removed == null) return false;
+            ScheduledMessageDelivery.cancel(mContext, id);
+            ScheduledAttachments.release(mContext, removed.getAttachments());
+            return true;
+        }
+    }
+
+    public LiveData<List<ScheduledMessage>> scheduledMessages(@NonNull Thread thread) {
+        try {
+            return Transformations.map(WorkManager.getInstance(mContext)
+                    .getWorkInfosByTagLiveData(ScheduledMessageDelivery.tag(thread.getId())), ignored -> {
+                        try (ScheduledMessageStore store = new ScheduledMessageStore(mContext)) {
+                            return store.list(thread.getId());
+                        }
+                    });
+        } catch (IllegalStateException notInitialized) {
+            return new MutableLiveData<>(Collections.emptyList());
+        }
     }
 
     /** Reports whether this conversation has an SMS queued for the return of cellular service. */

@@ -125,6 +125,8 @@ public class MessageActivity extends ThemedMessagingActivity
 
     private int conversationColorPreset;
     private SendSimPicker mSendSim;
+    private ScheduledMessagePanel mScheduledMessages;
+    private boolean mSchedulingDraft;
 
     public static final String EXTRA_THREAD = "thread";
     static final String EXTRA_SEARCH_MATCH = "search_match";
@@ -299,6 +301,9 @@ public class MessageActivity extends ThemedMessagingActivity
 
         setSendable(false);
         mSendButton.setOnClickListener(v -> send());
+        mSendButton.setOnLongClickListener(v -> scheduleDraft());
+        ViewCompat.addAccessibilityAction(mSendButton, getString(R.string.scheduled_message_action),
+                (view, arguments) -> scheduleDraft());
 
         mEditText.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_DONE) {
@@ -359,6 +364,8 @@ public class MessageActivity extends ThemedMessagingActivity
             return;
         }
         mSendSim = new SendSimPicker(this, mThread.getId(), this::recentSubscription);
+        mScheduledMessages = findViewById(R.id.scheduled_messages);
+        mScheduledMessages.bind(this, mManager, mThread);
         mMediaImport = new ViewModelProvider(this).get(MediaAttachmentImport.class);
         mMediaImport.importing().observe(this, importing -> onTrayChanged());
         mMediaImport.ready().observe(this, result -> {
@@ -1161,8 +1168,30 @@ public class MessageActivity extends ThemedMessagingActivity
         chooseSendSubscription(mSendButton, subscriptionId -> send(mSendButton, subscriptionId));
     }
 
+    private boolean scheduleDraft() {
+        if (mSchedulingDraft || isImportingFiles() || !mManager.isDefaultSmsPackage()) return false;
+        String body = mEditText.getText().toString();
+        List<Uri> photos = new ArrayList<>(mTray.getPhotos());
+        if (photos.isEmpty() && TextUtils.getTrimmedLength(body) == 0) return false;
+        mScheduledMessages.chooseTime(System.currentTimeMillis() + 60 * 60 * 1000, when ->
+                chooseSendSubscription(mSendButton, subscription -> {
+                    if (mSchedulingDraft || isImportingFiles()) return;
+                    mSchedulingDraft = true;
+                    List<Attachment> attachments = new ArrayList<>(photos.size());
+                    for (Uri uri : photos) attachments.add(photo(uri));
+                    mScheduledMessages.schedule(body, attachments, subscription, when, scheduled -> {
+                        mSchedulingDraft = false;
+                        if (scheduled && body.contentEquals(mEditText.getText()) && photos.equals(mTray.getPhotos())) {
+                            mTray.clearSent();
+                            mEditText.setText(null);
+                        }
+                    });
+                }));
+        return true;
+    }
+
     private boolean send(@Nullable View origin, int subscriptionId) {
-        if (isImportingFiles() || !mManager.isDefaultSmsPackage()) return false;
+        if (mSchedulingDraft || isImportingFiles() || !mManager.isDefaultSmsPackage()) return false;
         final String message = mEditText.getText().toString();
         List<Uri> photos = mTray.getPhotos();
         if (photos.isEmpty() && TextUtils.getTrimmedLength(message) == 0) return false;
