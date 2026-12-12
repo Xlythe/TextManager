@@ -62,9 +62,6 @@ public class ComposerImagesTest {
     // The application the activity runs in.
     private final Application context = RuntimeEnvironment.getApplication();
 
-    // The images handed to the sender, in order.
-    private final List<Uri> sent = new ArrayList<>();
-
     // The images held in the composer until Send, in order.
     private final List<Uri> held = new ArrayList<>();
 
@@ -79,19 +76,19 @@ public class ComposerImagesTest {
         ShadowContentResolver resolver = shadowOf(context.getContentResolver());
         resolver.registerInputStream(STICKER, new ByteArrayInputStream(GIF));
         controller = Robolectric.buildActivity(ComponentActivity.class).setup();
-        images = new ComposerImages(controller.get(), sent::add, held::add, Runnable::run);
+        images = new ComposerImages(controller.get(), held::add, Runnable::run);
     }
 
     @Test
-    public void aKeyboardStickerIsSentAtOnceAsACopy() throws IOException {
+    public void aKeyboardStickerWaitsInTheComposerAsACopy() throws IOException {
         ContentInfoCompat remaining = receive(ContentInfoCompat.SOURCE_INPUT_METHOD, image(STICKER, "image/gif"));
         shadowOf(Looper.getMainLooper()).idle();
 
         assertNull(remaining);
         assertNull("No confirmation for keyboard content", ShadowDialog.getLatestDialog());
-        assertEquals(1, sent.size());
-        File copy = new File(sent.get(0).getPath());
-        assertEquals("file", sent.get(0).getScheme());
+        assertEquals(1, held.size());
+        File copy = new File(held.get(0).getPath());
+        assertEquals("file", held.get(0).getScheme());
         assertEquals(new File(context.getCacheDir(), "composer"), copy.getParentFile());
         assertTrue(copy.getName().endsWith(".gif"));
         assertArrayEquals(GIF, read(copy));
@@ -103,7 +100,6 @@ public class ComposerImagesTest {
         shadowOf(Looper.getMainLooper()).idle();
 
         assertNull("No dialog asks first", ShadowDialog.getLatestDialog());
-        assertTrue("Nothing goes out before Send", sent.isEmpty());
         assertEquals(1, held.size());
         File copy = new File(held.get(0).getPath());
         assertEquals(new File(context.getCacheDir(), "composer"), copy.getParentFile());
@@ -120,7 +116,6 @@ public class ComposerImagesTest {
 
         assertNull("Neither one is pasted as text", remaining);
         assertEquals(1, held.size());
-        assertTrue(sent.isEmpty());
     }
 
     @Test
@@ -130,18 +125,16 @@ public class ComposerImagesTest {
 
         assertNull(ShadowDialog.getLatestDialog());
         assertEquals(1, held.size());
-        assertTrue(sent.isEmpty());
     }
 
     @Test
-    public void aPasteThatFinishesCopyingAfterTheScreenIsGoneIsDropped() {
-        receive(ContentInfoCompat.SOURCE_CLIPBOARD, image(STICKER, "image/gif"));
+    public void aKeyboardImageThatFinishesCopyingAfterTheScreenIsGoneIsDropped() {
+        receive(ContentInfoCompat.SOURCE_INPUT_METHOD, image(STICKER, "image/gif"));
         // The copy is done; the hand-off to the main thread hasn't run yet.
         controller.pause().stop().destroy();
         shadowOf(Looper.getMainLooper()).idle();
 
         assertTrue(held.isEmpty());
-        assertTrue(sent.isEmpty());
         assertEquals(0, copies());
     }
 
@@ -157,7 +150,7 @@ public class ComposerImagesTest {
         assertNotNull(remaining);
         assertEquals(1, remaining.getClip().getItemCount());
         assertEquals("hello", remaining.getClip().getItemAt(0).getText().toString());
-        assertEquals(1, sent.size());
+        assertEquals(1, held.size());
     }
 
     @Test
@@ -166,7 +159,7 @@ public class ComposerImagesTest {
         shadowOf(Looper.getMainLooper()).idle();
 
         assertNotNull(remaining);
-        assertTrue(sent.isEmpty());
+        assertTrue(held.isEmpty());
         assertEquals(0, copies());
     }
 
@@ -176,7 +169,7 @@ public class ComposerImagesTest {
         shadowOf(Looper.getMainLooper()).idle();
 
         assertNotNull(remaining);
-        assertTrue(sent.isEmpty());
+        assertTrue(held.isEmpty());
         assertEquals(0, copies());
     }
 
@@ -205,7 +198,7 @@ public class ComposerImagesTest {
         shadowOf(Looper.getMainLooper()).idle();
 
         assertNull("It's still ours to drop, not the composer's to paste as text", remaining);
-        assertTrue(sent.isEmpty());
+        assertTrue(held.isEmpty());
         assertEquals(0, copies());
     }
 

@@ -35,6 +35,7 @@ public class ShareMediaActivity extends ThemedMessagingActivity {
     private static final int REQUEST_CODE_CONTACT = 10001;
 
     private TextManager mManager;
+    private SendSimPicker mSendSim;
     private RecyclerView mRecyclerView;
     private RecyclerView mIconRecyclerView;
     private ShareMediaAdapter mAdapter;
@@ -65,6 +66,7 @@ public class ShareMediaActivity extends ThemedMessagingActivity {
             return;
         }
 
+        mSendSim = new SendSimPicker(this, savedInstanceState);
         mRecyclerView = findViewById(R.id.list);
         mIconRecyclerView = findViewById(R.id.icon_list);
         mImageView = findViewById(R.id.media);
@@ -108,29 +110,26 @@ public class ShareMediaActivity extends ThemedMessagingActivity {
         }
 
         mSend.setOnClickListener(v -> {
-            String message = mEditText.getText().toString();
-            for (Set<Contact> contacts: mAdapter.getSelectedItems()) {
-                if (message.isEmpty() && attachment != null) {
-                    mManager.send(attachment).to(contacts);
-                } else if (attachment != null) {
-                    mManager.send(message, attachment).to(contacts);
-                } else {
-                    mManager.send(message).to(contacts);
-                }
+            if (!mManager.isDefaultSmsPackage()) return;
+            if (mAdapter.getSelectedItemCount() == 0) {
+                finish();
+                return;
             }
-            if (mAdapter.getSelectedItemCount() > 0) {
-                InteractionHaptics.confirm(v);
-            }
-            if (mAdapter.getSelectedItemCount() == 1) {
-                // TODO: go to the thread instead
-                Intent intent = new Intent(getBaseContext(), MainActivity.class);
-                startActivity(intent);
-            } else if (mAdapter.getSelectedItemCount() > 1) {
-                Intent intent = new Intent(getBaseContext(), MainActivity.class);
-                startActivity(intent);
-            }
-            finish();
+            mSendSim.send(v, subscriptionId -> send(attachment, subscriptionId));
         });
+    }
+
+    private void send(@Nullable Attachment attachment, int subscriptionId) {
+        if (!mManager.isDefaultSmsPackage()) return;
+        String message = mEditText.getText().toString();
+        for (Set<Contact> contacts: mAdapter.getSelectedItems()) {
+            TextManager.Builder builder = attachment == null ? mManager.send(message)
+                    : message.isEmpty() ? mManager.send(attachment) : mManager.send(message, attachment);
+            builder.usingSubscription(subscriptionId).to(contacts);
+        }
+        InteractionHaptics.confirm(mSend);
+        startActivity(new Intent(getBaseContext(), MainActivity.class));
+        finish();
     }
 
     @Override
@@ -158,10 +157,25 @@ public class ShareMediaActivity extends ThemedMessagingActivity {
     }
 
     @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        if (mSendSim != null) mSendSim.prepareMenu(menu.findItem(R.id.action_message_sim));
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (mSendSim != null) mSendSim.saveState(state);
+    }
+
+    @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
 
-        if (id == R.id.action_search) {
+        if (id == R.id.action_message_sim && mSendSim != null) {
+            mSendSim.pickPreference();
+            return true;
+        } else if (id == R.id.action_search) {
             startContactSearch();
             return true;
         }

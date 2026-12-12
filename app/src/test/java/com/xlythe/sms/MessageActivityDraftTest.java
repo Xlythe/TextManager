@@ -91,6 +91,7 @@ public class MessageActivityDraftTest {
 
     @Test
     public void sendingClearsTheDraft() {
+        TelephonyTestSetup.install(context);
         // The message is queued and never sent: sending isn't what this test is about.
         WorkManagerTestInitHelper.initializeTestWorkManager(
                 context, new Configuration.Builder().setExecutor(work -> {}).build());

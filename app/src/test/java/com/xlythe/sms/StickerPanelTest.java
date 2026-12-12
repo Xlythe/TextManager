@@ -410,7 +410,7 @@ public class StickerPanelTest {
         FrameLayout container = new FrameLayout(activity);
         container.setId(View.generateViewId());
         activity.setContentView(container);
-        StickerFragment fragment = StickerFragment.newInstance(null);
+        StickerFragment fragment = new StickerFragment();
         activity.getSupportFragmentManager().beginTransaction().add(container.getId(), fragment).commitNow();
         View view = fragment.getView();
         assertNotNull(view);
@@ -515,6 +515,9 @@ public class StickerPanelTest {
         public void closeStickers() {
             closed++;
         }
+
+        @Override
+        public void sendAttachment(com.xlythe.textmanager.text.Attachment attachment, View origin) {}
     }
 
     /** Stands in for the manager's panel class. */

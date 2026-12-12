@@ -56,6 +56,7 @@ public class ComposeActivity extends ThemedMessagingActivity implements GalleryF
     private boolean mKeepsNewMessageDraft;
     private EditText mMessage;
     private TextManager mManager;
+    private SendSimPicker mSendSim;
     private ComposerTray mTray;
     private FragmentContainerView mGalleryPanel;
     private final OnBackPressedCallback mGalleryBack = new OnBackPressedCallback(false) {
@@ -92,6 +93,7 @@ public class ComposeActivity extends ThemedMessagingActivity implements GalleryF
             return;
         }
 
+        mSendSim = new SendSimPicker(this, savedInstanceState);
         mContacts = findViewById(R.id.contacts);
         mMessage = findViewById(R.id.message);
         mGalleryPanel = findViewById(R.id.compose_gallery);
@@ -222,6 +224,7 @@ public class ComposeActivity extends ThemedMessagingActivity implements GalleryF
     protected void onSaveInstanceState(@NonNull Bundle state) {
         super.onSaveInstanceState(state);
         if (mTray != null) state.putParcelableArrayList(KEY_MEDIA, mTray.save());
+        if (mSendSim != null) mSendSim.saveState(state);
     }
 
     private void scheduleStartPostponedTransition(final View sharedElement) {
@@ -278,6 +281,7 @@ public class ComposeActivity extends ThemedMessagingActivity implements GalleryF
         boolean available = canCompose();
         menu.findItem(R.id.action_attach).setEnabled(available);
         menu.findItem(R.id.action_send).setEnabled(available);
+        if (mSendSim != null) mSendSim.prepareMenu(menu.findItem(R.id.action_message_sim));
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -285,6 +289,10 @@ public class ComposeActivity extends ThemedMessagingActivity implements GalleryF
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
 
+        if (id == R.id.action_message_sim && mSendSim != null) {
+            mSendSim.pickPreference();
+            return true;
+        }
         if (id == R.id.action_attach) {
             if (canCompose()) setGalleryOpen(!mGalleryBack.isEnabled());
             return true;
@@ -294,7 +302,7 @@ public class ComposeActivity extends ThemedMessagingActivity implements GalleryF
             return true;
         }
         if (id == R.id.action_send) {
-            sendPicks();
+            sendFrom(findViewById(R.id.action_send));
             return true;
         }
 
@@ -358,21 +366,27 @@ public class ComposeActivity extends ThemedMessagingActivity implements GalleryF
 
     @Override
     public void sendPicks() {
+        sendFrom(findViewById(R.id.send_picks));
+    }
+
+    private void sendFrom(@Nullable View origin) {
         if (!canCompose()) return;
         ArrayList<Contact> recipients = mContacts.getContacts();
         String body = mMessage.getText().toString();
         List<Uri> media = mTray.getPhotos();
         if (recipients.isEmpty() || (body.isEmpty() && media.isEmpty())) return;
 
-        TextManager.Builder message = mManager.send(body);
-        for (Uri uri : media) message.addAttachment(ComposerImages.attachmentFor(this, uri));
-        message.to(recipients);
-        if (mKeepsNewMessageDraft) {
-            Drafts.clearSentNewMessage(this, mContacts.getText().toString(), body);
-        }
-        mTray.clearSent();
-        InteractionHaptics.confirm(findViewById(R.id.toolbar));
-        finish();
+        String addressDraft = mContacts.getText().toString();
+        mSendSim.send(origin, subscriptionId -> {
+            if (!canCompose() || isFinishing()) return;
+            TextManager.Builder message = mManager.send(body).usingSubscription(subscriptionId);
+            for (Uri uri : media) message.addAttachment(ComposerImages.attachmentFor(this, uri));
+            message.to(recipients);
+            if (mKeepsNewMessageDraft) Drafts.clearSentNewMessage(this, addressDraft, body);
+            mTray.clearSent();
+            InteractionHaptics.confirm(findViewById(R.id.toolbar));
+            finish();
+        });
     }
 
     private void startContactSearch() {

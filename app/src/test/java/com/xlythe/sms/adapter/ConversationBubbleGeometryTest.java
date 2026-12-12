@@ -2,11 +2,13 @@ package com.xlythe.sms.adapter;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.database.MatrixCursor;
 import android.graphics.drawable.GradientDrawable;
 import android.view.ContextThemeWrapper;
+import android.view.View;
 import android.widget.FrameLayout;
 
 import com.xlythe.sms.R;
@@ -51,13 +53,23 @@ public class ConversationBubbleGeometryTest {
         MessageAdapter.MessageViewHolder reply = bind(adapter, parent, 2);
         MessageAdapter.MessageViewHolder pending = bind(adapter, parent, 3);
         MessageAdapter.MessageViewHolder last = bind(adapter, parent, 4);
-        assertCorners(first, 20, 20, 20, 6);
+        assertCorners(first, 0, 20, 20, 6);
         assertCorners(second, 6, 20, 20, 20);
         assertCorners(reply, 20, 20, 20, 20);
         assertCorners(pending, 20, 20, 20, 20);
         assertCorners(last, 20, 20, 20, 20);
         assertEquals(2, first.itemView.getPaddingBottom() + second.itemView.getPaddingTop());
         assertEquals(12, second.itemView.getPaddingBottom() + reply.itemView.getPaddingTop());
+        layout(first.itemView);
+        layout(second.itemView);
+        View avatar = first.itemView.findViewById(R.id.profile_image);
+        View cutout = first.itemView.findViewById(R.id.incoming_bubble_tail);
+        assertEquals(first.mFrame.getTop(), cutout.getTop());
+        assertEquals(first.mFrame.getLeft(), cutout.getRight());
+        assertTrue(cutout.getLeft() < avatar.getRight());
+        assertTrue(first.mFrame.getLeft() - avatar.getRight() >= 10);
+        assertTrue(first.mFrame.getHeight() > cutout.getHeight());
+        assertEquals(first.mFrame.getLeft(), second.mFrame.getLeft());
         adapter.destroy();
     }
 
@@ -74,6 +86,12 @@ public class ConversationBubbleGeometryTest {
         MessageAdapter.MessageViewHolder holder = adapter.createViewHolder(parent, adapter.getItemViewType(index));
         adapter.bindViewHolder(holder, index);
         return holder;
+    }
+
+    private static void layout(View row) {
+        row.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        row.layout(0, 0, 400, row.getMeasuredHeight());
     }
 
     private static void assertCorners(MessageAdapter.MessageViewHolder holder, float tl, float tr, float br, float bl) {

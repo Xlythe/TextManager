@@ -21,10 +21,12 @@ import com.xlythe.sms.R;
 import com.xlythe.sms.util.InteractionHaptics;
 import java.io.File;
 import java.io.IOException;
+import java.util.function.IntConsumer;
 
 public final class VoiceNoteComposer extends Fragment {
     public interface Listener {
-        boolean sendVoiceNote(File file);
+        void chooseSendSubscription(View origin, IntConsumer send);
+        boolean sendVoiceNote(File file, int subscriptionId);
     }
 
     private static final int MICROPHONE = 1;
@@ -179,6 +181,12 @@ public final class VoiceNoteComposer extends Fragment {
 
     private void send() {
         if (draft == null || recorder != null) return;
+        Listener listener = (Listener) requireActivity();
+        listener.chooseSendSubscription(sendButton, subscriptionId -> send(listener, subscriptionId));
+    }
+
+    private void send(Listener listener, int subscriptionId) {
+        if (draft == null || !isAdded() || getView() == null || recorder != null) return;
         Context context = requireContext();
         VoiceNoteButton.stopActive();
         File directory = new File(context.getCacheDir(), "voice-notes");
@@ -188,7 +196,7 @@ public final class VoiceNoteComposer extends Fragment {
             InteractionHaptics.reject(sendButton);
             return;
         }
-        if (!((Listener) requireActivity()).sendVoiceNote(note)) {
+        if (!listener.sendVoiceNote(note, subscriptionId)) {
             if (!note.renameTo(draft)) { note.delete(); draft = null; }
             render();
             status.setText(R.string.voice_send_error);
