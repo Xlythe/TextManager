@@ -41,10 +41,8 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Takes the images a conversation's composer is given. One from the keyboard (a sticker or a GIF)
- * goes out at once, as if it were picked from a panel. One that's pasted or dropped waits in the
- * composer until Send: an MMS can't be taken back, and pasting a screenshot into the wrong
- * conversation is worse than one more tap. Text in the same paste is left for the composer.
+ * Holds keyboard, pasted and dropped images in the conversation's composer until Send.
+ * Text in the same paste is left for the composer.
  *
  * Each image is copied into the cache before anything else, because the app that offered it may
  * revoke access as soon as the keyboard closes, and a message can wait a long time to be sent.
@@ -65,14 +63,7 @@ public final class ComposerImages implements OnReceiveContentListener {
     private static final Executor COPIER =
             new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
 
-    /** Where images from the keyboard go. */
-    public interface Sender {
-        /** Sends the image, a copy in this app's cache, to the conversation. */
-        @MainThread
-        void send(@NonNull Uri image);
-    }
-
-    /** Where pasted and dropped images go. */
+    /** Where accepted images wait for Send. */
     public interface Holder {
         /** Holds the image, a copy in this app's cache, in the composer until Send. */
         @MainThread
@@ -81,9 +72,7 @@ public final class ComposerImages implements OnReceiveContentListener {
 
     /** The conversation's screen. */
     private final ComponentActivity mActivity;
-    /** Sends the keyboard's images. */
-    private final Sender mSender;
-    /** Holds pasted and dropped images in the composer. */
+    /** Holds images in the composer. */
     private final Holder mHolder;
     /** Copies images into the cache, off the main thread. */
     private final Executor mIo;
@@ -95,15 +84,14 @@ public final class ComposerImages implements OnReceiveContentListener {
      */
     private final List<ContentInfoCompat> mCopying = Collections.synchronizedList(new ArrayList<>());
 
-    public ComposerImages(@NonNull ComponentActivity activity, @NonNull Sender sender, @NonNull Holder holder) {
-        this(activity, sender, holder, COPIER);
+    public ComposerImages(@NonNull ComponentActivity activity, @NonNull Holder holder) {
+        this(activity, holder, COPIER);
     }
 
     @VisibleForTesting
-    ComposerImages(@NonNull ComponentActivity activity, @NonNull Sender sender, @NonNull Holder holder,
+    ComposerImages(@NonNull ComponentActivity activity, @NonNull Holder holder,
                    @NonNull Executor io) {
         mActivity = activity;
-        mSender = sender;
         mHolder = holder;
         mIo = io;
     }
@@ -118,14 +106,13 @@ public final class ComposerImages implements OnReceiveContentListener {
                 payload.partition(item -> mimeType(resolver, description, item) != null);
         ContentInfoCompat images = split.first;
         if (images != null) {
-            boolean fromKeyboard = payload.getSource() == ContentInfoCompat.SOURCE_INPUT_METHOD;
             ClipData clip = images.getClip();
             // Some apps put the same image in a clip twice; it's still one image.
             Set<Uri> seen = new HashSet<>();
             for (int i = 0; i < clip.getItemCount(); i++) {
                 ClipData.Item item = clip.getItemAt(i);
                 if (seen.add(item.getUri())) {
-                    accept(images, item.getUri(), mimeType(resolver, description, item), fromKeyboard);
+                    accept(images, item.getUri(), mimeType(resolver, description, item));
                 }
             }
         }
@@ -175,9 +162,9 @@ public final class ComposerImages implements OnReceiveContentListener {
         return accepted(type) ? type : null;
     }
 
-    /** Copies the image that came in {@code grant}, then sends or holds it. */
+    /** Copies the image that came in {@code grant}, then holds it. */
     @MainThread
-    private void accept(ContentInfoCompat grant, Uri uri, String mimeType, boolean fromKeyboard) {
+    private void accept(ContentInfoCompat grant, Uri uri, String mimeType) {
         Context context = mActivity.getApplicationContext();
         mCopying.add(grant);
         mIo.execute(() -> {
@@ -190,23 +177,19 @@ public final class ComposerImages implements OnReceiveContentListener {
             } finally {
                 mCopying.remove(grant);
             }
-            mMain.post(() -> deliver(Uri.fromFile(copy), copy, fromKeyboard));
+            mMain.post(() -> deliver(copy));
         });
     }
 
     @MainThread
-    private void deliver(Uri image, File copy, boolean fromKeyboard) {
-        if (fromKeyboard) {
-            mSender.send(image);
-            return;
-        }
+    private void deliver(File copy) {
         Lifecycle lifecycle = mActivity.getLifecycle();
         if (mActivity.isFinishing() || !lifecycle.getCurrentState().isAtLeast(Lifecycle.State.CREATED)) {
             // The composer it would wait in is gone, so it isn't sent.
             copy.delete();
             return;
         }
-        mHolder.hold(image);
+        mHolder.hold(Uri.fromFile(copy));
     }
 
     /** Copies the image into a file of its own in the cache, named with its type's extension. */
