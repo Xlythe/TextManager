@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.xlythe.sms.R;
+import com.xlythe.sms.SmsReaction;
 import com.xlythe.sms.codes.VerificationCode;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.util.ColorUtils;
@@ -97,6 +98,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
     }
 
     private Text.TextCursor mCursor;
+    private SmsReaction.Index mReactions;
     private final Context mContext;
     private MessageAdapter.OnClickListener mClickListener;
     private final LruCache<Integer, Text> mTextLruCache = new LruCache<>(CACHE_SIZE);
@@ -480,6 +482,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     public MessageAdapter(Context context, Text.TextCursor cursor) {
         mCursor = cursor;
+        mReactions = SmsReaction.index(cursor);
         mContext = context;
         // A message keeps its bubble when the list changes, so its picture isn't loaded again.
         setHasStableIds(true);
@@ -561,7 +564,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
 
         Text previous = position > 0 ? getText(position - 1) : null;
-        Text next = position + 1 < mCursor.getCount() ? getText(position + 1) : null;
+        Text next = position + 1 < getItemCount() ? getText(position + 1) : null;
         boolean largeTopGap = !joins(previous, text);
         boolean smallBottomGap = joins(text, next);
 
@@ -674,7 +677,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
     private Text getText(int position) {
         Text text = mTextLruCache.get(position);
         if (text == null) {
-            mCursor.moveToPosition(position);
+            mCursor.moveToPosition(mReactions.row(position));
             text = mCursor.getText();
             mTextLruCache.put(position, text);
         }
@@ -686,6 +689,10 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         Text text = getText(position);
         boolean selected = isSelected(text);
         holder.setMessage(mContext, text, selected);
+        String reactions = mReactions.emojiAt(position);
+        if (reactions != null && text.getBody() != null) {
+            holder.setBodyText(text.getBody() + "\n" + reactions);
+        }
         holder.shapeBubble(holder.getItemViewType(), text.isIncoming());
         int color;
         if (text.isIncoming()) {
@@ -715,7 +722,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     @Override
     public int getItemCount() {
-        return mCursor.getCount();
+        return mReactions.size();
     }
 
     public Text.TextCursor getCursor() {
@@ -744,6 +751,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
 
         mCursor = cursor;
+        mReactions = SmsReaction.index(cursor);
         mTextLruCache.evictAll();
         notifyDataSetChanged();
     }

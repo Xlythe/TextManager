@@ -40,6 +40,13 @@
                 app:drawableStartCompat="@drawable/ic_message_action_copy"
                 android:text="@string/action_copy" />
 
+            <TextView
+                android:id="@+id/action_react"
+                style="@style/MessageAction"
+                app:drawableStartCompat="@drawable/face"
+                app:drawableTint="@color/scheme_on_surface_variant"
+                android:text="@string/action_react" />
+
             <!-- The bubble's own share icon. -->
             <TextView
                 android:id="@+id/action_share"

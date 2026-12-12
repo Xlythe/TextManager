@@ -963,6 +963,19 @@ public class MessageActivity extends ThemedMessagingActivity
             }
 
             @Override
+            public void onReact(@NonNull Text message) {
+                Thread thread = mThread;
+                SmsReaction[] reactions = SmsReaction.values();
+                CharSequence[] choices = new CharSequence[reactions.length];
+                for (int i = 0; i < reactions.length; i++) choices[i] = reactions[i].emoji;
+                new androidx.appcompat.app.AlertDialog.Builder(MessageActivity.this)
+                        .setTitle(R.string.action_react)
+                        .setItems(choices, (dialog, choice) ->
+                                mManager.send(reactions[choice].message(message.getBody())).to(thread))
+                        .show();
+            }
+
+            @Override
             public void onShare(@NonNull Text message) {
                 onShareClicked(message);
             }
