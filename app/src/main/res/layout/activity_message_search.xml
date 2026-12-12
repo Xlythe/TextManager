@@ -35,6 +35,16 @@
                 android:textDirection="firstStrong"
                 android:textSize="18sp" />
         </androidx.appcompat.widget.Toolbar>
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/search_starred"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:text="@string/search_starred"
+            android:checkable="true" />
     </com.google.android.material.appbar.AppBarLayout>
 
     <FrameLayout

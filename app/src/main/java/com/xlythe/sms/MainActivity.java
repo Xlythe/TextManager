@@ -862,6 +862,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         getMenuInflater().inflate(R.menu.menu_main, menu);
         menu.findItem(R.id.action_compose).setVisible(mComposeInToolbar && mFab.isEnabled() && !mArchive);
         menu.findItem(R.id.action_archive).setVisible(mFab.isEnabled() && !mArchive);
+        menu.findItem(R.id.action_starred_messages).setVisible(mFab.isEnabled() && !mArchive);
         menu.findItem(R.id.action_settings).setVisible(!mFab.isEnabled());
         return true;
     }
@@ -872,6 +873,11 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
 
         if (id == R.id.action_archive || (id == android.R.id.home && mArchive)) {
             showArchive(id == R.id.action_archive);
+            return true;
+        }
+        if (id == R.id.action_starred_messages) {
+            startActivity(new Intent(this, MessageSearchActivity.class)
+                    .putExtra(MessageSearchActivity.EXTRA_STARRED, true));
             return true;
         }
         if (id == R.id.action_settings) {

@@ -75,6 +75,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.function.IntConsumer;
 
 import androidx.activity.OnBackPressedCallback;
@@ -100,6 +102,7 @@ public class MessageActivity extends ThemedMessagingActivity
         CameraFragment.Host, GalleryFragment.Host {
     /** How long the attachment row takes to leave for the sticker manager's pack row, or come back. */
     private static final long ROW_SWAP_MS = 300;
+    private static final Executor STAR_EDITS = Executors.newSingleThreadExecutor();
 
     private static final String TAG = TextManager.class.getSimpleName();
     // Debug logs include conversation contents, so they stay off in builds people use.
@@ -194,6 +197,7 @@ public class MessageActivity extends ThemedMessagingActivity
     @Nullable private ConversationInbox mConversationInbox;
     @Nullable private MessagingPanes mPanes;
     private TextManager mManager;
+    private InboxOrganization mOrganization;
     private MessageTextList mRecyclerView;
     private View mJumpToLatest;
     private MessageAdapter mAdapter;
@@ -337,6 +341,7 @@ public class MessageActivity extends ThemedMessagingActivity
                 new ComposerImages(this, mTray::add));
 
         mManager = TextManager.getInstance(getBaseContext());
+        mOrganization = new InboxOrganization(this, mManager);
         mThread = getIntent().getParcelableExtra(EXTRA_THREAD);
         if (mThread == null) {
             String id = getIntent().getStringExtra(EXTRA_THREAD_ID);
@@ -976,7 +981,8 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     public boolean onItemLongClicked(Text text, View... lifted) {
         // The row's handled long-click already plays Android's LONG_PRESS effect.
-        return MessageActions.show(this, lifted, text, mManager.isDefaultSmsPackage(), new MessageActions.Listener() {
+        Boolean starred = text.getIdAsLong() > 0 ? mOrganization.isStarred(text) : null;
+        return MessageActions.show(this, lifted, text, mManager.isDefaultSmsPackage(), starred, new MessageActions.Listener() {
             @Override
             public void onCopy(@NonNull Text message) {
                 copy(message);
@@ -990,6 +996,22 @@ public class MessageActivity extends ThemedMessagingActivity
             @Override
             public void onSave(@NonNull Text message) {
                 mAttachmentSaver.choose(message.getAttachments());
+            }
+
+            @Override
+            public void onStar(@NonNull Text message, boolean starred) {
+                Thread thread = mThread;
+                STAR_EDITS.execute(() -> {
+                    boolean saved = mOrganization.setStarred(thread, message, starred);
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        int feedback = !saved ? R.string.message_star_failed
+                                : starred ? R.string.message_starred : R.string.message_unstarred;
+                        Snackbar.make(mRecyclerView, feedback, Snackbar.LENGTH_SHORT)
+                                .setAnchorView(R.id.text_composer)
+                                .show();
+                    });
+                });
             }
 
             @Override
@@ -1021,6 +1043,10 @@ public class MessageActivity extends ThemedMessagingActivity
             return;
         }
 
+        if (mOrganization.isStarred(message)) {
+            Thread thread = mThread;
+            STAR_EDITS.execute(() -> mOrganization.setStarred(thread, message, false));
+        }
         // Refresh even when the provider doesn't publish a conversation change.
         mMessageObserver.notifyDataChanged();
         if (mAdapter.getItemCount() == 0) {
