@@ -353,7 +353,7 @@ public class ComposeActivity extends ThemedMessagingActivity implements GalleryF
 
     @Override
     public int conversationColor() {
-        return MaterialColors.getColor(this, com.google.android.material.R.attr.colorPrimary, 0);
+        return MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, 0);
     }
 
     @Override
