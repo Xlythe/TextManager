@@ -14,6 +14,7 @@ import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.database.MatrixCursor;
+import android.database.sqlite.SQLiteException;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -781,10 +782,34 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     @Override
     public void delete(Text... messages) {
         for (Text message : messages) {
-            Uri uri = message.isMms()
-                    ? ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, message.getMmsId())
-                    : ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, Long.parseLong(message.getId()));
-            mContext.getContentResolver().delete(uri, null, null);
+            deleteMessage(message);
+        }
+    }
+
+    /** Deletes a stored message and returns whether the provider reported removing it. */
+    public boolean deleteMessage(@NonNull Text message) {
+        long id = message.isMms() ? message.getMmsId() : message.getIdAsLong();
+        if (id <= 0) return false;
+
+        ContentResolver resolver = mContext.getContentResolver();
+        Uri collection = message.isMms() ? Telephony.Mms.CONTENT_URI : Telephony.Sms.CONTENT_URI;
+        Uri item = ContentUris.withAppendedId(collection, id);
+        try {
+            try {
+                if (resolver.delete(item, null, null) > 0) return true;
+            } catch (IllegalArgumentException | UnsupportedOperationException unsupportedItem) {
+                // A provider can accept selection-based deletes even if it rejects item deletes.
+            }
+
+            long threadId = message.getThreadIdAsLong();
+            if (threadId <= 0) return false;
+            // Limit the retry to this row in its original conversation and transport.
+            String selection = BaseColumns._ID + "=? AND " + Telephony.Sms.THREAD_ID + "=?";
+            String[] args = {Long.toString(id), Long.toString(threadId)};
+            return resolver.delete(collection, selection, args) > 0;
+        } catch (SecurityException | IllegalArgumentException | UnsupportedOperationException | SQLiteException failure) {
+            Log.w(TAG, "Message deletion failed", failure);
+            return false;
         }
     }
 
