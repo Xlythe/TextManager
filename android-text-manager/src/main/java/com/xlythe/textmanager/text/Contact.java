@@ -14,7 +14,6 @@ import android.os.Parcelable;
 import android.provider.ContactsContract;
 import android.provider.ContactsContract.CommonDataKinds.Email;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
-import android.telephony.PhoneNumberUtils;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -31,6 +30,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Represents a phone number.
@@ -39,6 +39,9 @@ public final class Contact implements User, Parcelable {
 
     static final Contact UNKNOWN = new Contact(null, "???");
 
+    // Older parcels begin with a real contact ID or -1. Never read into the next contact.
+    private static final long PARCEL_WITH_REGION = Long.MIN_VALUE;
+    private final String mDialingRegion;
     private final long mId;
     private final String mLookupKey;
     private final String mNumber;
@@ -51,6 +54,11 @@ public final class Contact implements User, Parcelable {
     }
 
     Contact(String address, Cursor c) {
+        this(address, c, null);
+    }
+
+    Contact(String address, Cursor c, String region) {
+        mDialingRegion = region;
         int contactId = c.getColumnIndex(Phone.CONTACT_ID);
         mId = c.getLong(contactId >= 0 ? contactId : c.getColumnIndexOrThrow(ContactsContract.Contacts._ID));
         mLookupKey = column(c, ContactsContract.Contacts.LOOKUP_KEY);
@@ -75,6 +83,11 @@ public final class Contact implements User, Parcelable {
     }
 
     Contact(String number, String displayName, Uri simRecord) {
+        this(number, displayName, simRecord, null);
+    }
+
+    Contact(String number, String displayName, Uri simRecord, String region) {
+        mDialingRegion = region;
         mId = -1;
         mLookupKey = simRecord == null ? "" : simRecord.toString();
         mNumber = number;
@@ -84,7 +97,9 @@ public final class Contact implements User, Parcelable {
     }
 
     private Contact(Parcel in) {
-        mId = in.readLong();
+        long first = in.readLong();
+        mDialingRegion = first == PARCEL_WITH_REGION ? in.readString() : null;
+        mId = first == PARCEL_WITH_REGION ? in.readLong() : first;
         mLookupKey = in.readString();
         mNumber = in.readString();
         mPhotoUri = in.readString();
@@ -166,9 +181,8 @@ public final class Contact implements User, Parcelable {
         } else {
             // Guaranteed to have a number if the name is null.
             if (mNumber == null) return UNKNOWN.mDisplayName;
-            if (!PhoneNumberUtils.isGlobalPhoneNumber(mNumber)) return mNumber;
-            String formatted = PhoneNumberUtils.formatNumber(mNumber);
-            return formatted == null || formatted.isEmpty() ? mNumber : formatted;
+            return PhoneNumbers.formatForRegion(mNumber,
+                    mDialingRegion == null ? Locale.getDefault().getCountry() : mDialingRegion);
         }
     }
 
@@ -238,6 +252,10 @@ public final class Contact implements User, Parcelable {
 
     @Override
     public void writeToParcel(Parcel out, int flags) {
+        if (mDialingRegion != null) {
+            out.writeLong(PARCEL_WITH_REGION);
+            out.writeString(mDialingRegion);
+        }
         out.writeLong(mId);
         out.writeString(mLookupKey);
         out.writeString(mNumber);
@@ -257,12 +275,19 @@ public final class Contact implements User, Parcelable {
     };
 
     public static class ContactCursor extends CursorWrapper {
+        private final String region;
+
         public ContactCursor(Cursor cursor) {
+            this(cursor, null);
+        }
+
+        ContactCursor(Cursor cursor, String region) {
             super(cursor);
+            this.region = region;
         }
 
         public Contact getContact() {
-            return new Contact(this);
+            return new Contact(null, this, region);
         }
     }
 

@@ -1,9 +1,9 @@
 package com.xlythe.sms;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
-import android.telephony.PhoneNumberUtils;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
@@ -25,12 +25,12 @@ import com.xlythe.sms.util.PhoneTypes;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Contact;
+import com.xlythe.textmanager.text.PhoneNumbers;
 import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.Thread;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -198,7 +198,7 @@ public class InfoActivity extends ThemedMessagingActivity {
         Button edit = row.findViewById(R.id.participant_edit);
         Button block = row.findViewById(R.id.participant_block);
 
-        String number = number(contact);
+        String number = number(this, contact);
         CharSequence type = PhoneTypes.of(this, contact.getNumber());
         avatar.setVisibility(named ? View.GONE : View.VISIBLE);
         avatar.setImageDrawable(named ? null : new ProfileDrawable(this, contact));
@@ -249,14 +249,14 @@ public class InfoActivity extends ThemedMessagingActivity {
                 contact.getDisplayName()));
     }
 
-    /** The contact's number formatted for the user's country, and kept left to right in any language. */
-    static String number(Contact contact) {
+    /** The contact's number formatted for the SMS SIM's region, and kept left to right in any language. */
+    static String number(Context context, Contact contact) {
         String raw = contact.getNumber();
         if (TextUtils.isEmpty(raw)) {
             return contact.getDisplayName();
         }
-        String formatted = PhoneNumberUtils.formatNumber(raw, Locale.getDefault().getCountry());
-        return BidiFormatter.getInstance().unicodeWrap(TextUtils.isEmpty(formatted) ? raw : formatted,
+        String formatted = contact.hasName() ? PhoneNumbers.format(context, raw) : contact.getDisplayName();
+        return BidiFormatter.getInstance().unicodeWrap(formatted,
                 TextDirectionHeuristicsCompat.LTR);
     }
 
