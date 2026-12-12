@@ -1,6 +1,7 @@
 package com.xlythe.sms.util;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.text.Html;
 import android.text.Spanned;
 
@@ -49,6 +50,12 @@ public class ColorUtils {
 
     public static int getDarkColor(Context context, long threadId) {
         return getDarkColor(preset(context, threadId));
+    }
+
+    @ColorInt
+    public static int readableInk(@ColorInt int background) {
+        return androidx.core.graphics.ColorUtils.calculateLuminance(background) >= 0.179
+                ? Color.BLACK : Color.WHITE;
     }
     /**
      * The conversation's accent colour. Each preset is

@@ -9,6 +9,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.PorterDuff;
@@ -177,7 +178,7 @@ public class MessageActivity extends ThemedMessagingActivity
     private ImageView mSendButton;
     private View mComposerField;
     private View mComposerAction;
-    private View mVoiceShortcut;
+    private ImageView mVoiceShortcut;
     @Nullable private String mDialNumber;
     /**
      * True while the attachment row is hidden for the sticker manager's pack row. Kept here
@@ -556,6 +557,18 @@ public class MessageActivity extends ThemedMessagingActivity
         findViewById(R.id.sticker_shortcut).setOnClickListener(v -> mStickerAttachments.performClick());
         mVoiceShortcut = findViewById(R.id.voice_shortcut);
         mVoiceShortcut.setOnClickListener(v -> mMicAttachments.performClick());
+        if (messagingTheme() == null) {
+            int accent = conversationColor();
+            int ink = ColorUtils.readableInk(accent);
+            ColorStateList fill = ColorStateList.valueOf(accent);
+            ColorStateList icon = new ColorStateList(
+                    new int[][] {{-android.R.attr.state_enabled}, {}},
+                    new int[] {androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 97), ink});
+            mSendButton.setBackgroundTintList(fill);
+            mVoiceShortcut.setBackgroundTintList(fill);
+            mSendButton.setImageTintList(icon);
+            mVoiceShortcut.setImageTintList(icon);
+        }
         updateSendable();
     }
 
@@ -1144,7 +1157,8 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public int conversationColor() {
-        return ColorUtils.getColor(this, mThread.getIdAsLong());
+        return messagingTheme() == null ? ColorUtils.getColor(this, mThread.getIdAsLong())
+                : messagingTheme().color("accent");
     }
 
     /** Lets Send send or not, and shows the gallery panel's picks as they now are. */
