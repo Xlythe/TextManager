@@ -3,14 +3,17 @@ package com.xlythe.sms;
 import static android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
 import android.app.Application;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Looper;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
+import android.telephony.TelephonyManager;
 import android.view.MenuItem;
 import android.widget.ListView;
 
@@ -29,9 +32,11 @@ import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowActivity;
 import org.robolectric.shadows.ShadowApplication;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowSubscriptionManager;
+import org.robolectric.shadows.ShadowTelephonyManager;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -142,6 +147,38 @@ public class SendSimPickerTest {
         picker.saveState(state);
         AtomicInteger sendFrom = new AtomicInteger(NONE);
         new SendSimPicker(activity, state).send(sendFrom::set);
+        assertEquals(7, sendFrom.get());
+    }
+
+    @Test public void aDualSimPhoneCanGrantAccessFromTheChooserWithoutSendingEarly() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        assertTrue(Arrays.asList(app.getPackageManager().getPackageInfo(
+                app.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions)
+                .contains(Manifest.permission.READ_PHONE_STATE));
+        ShadowApplication permissions = Shadow.extract(app);
+        permissions.denyPermissions(Manifest.permission.READ_PHONE_STATE);
+        ShadowTelephonyManager modem = Shadow.extract(activity.getSystemService(TelephonyManager.class));
+        modem.setPhoneCount(2);
+        modem.setActiveModemCount(2);
+
+        SendSimPicker picker = new SendSimPicker(activity, (Bundle) null);
+        MenuItem item = new MenuBuilder(activity).add(R.string.send_sim_choose);
+        picker.prepareMenu(item);
+        assertTrue(item.isVisible());
+        AtomicInteger sendFrom = new AtomicInteger(NONE);
+        picker.send(sendFrom::set);
+        ShadowActivity.PermissionsRequest request = Shadows.shadowOf(activity).getLastRequestedPermission();
+        assertNotNull(request);
+        assertEquals(Manifest.permission.READ_PHONE_STATE, request.requestedPermissions[0]);
+        assertEquals(NONE, sendFrom.get());
+
+        permissions.grantPermissions(Manifest.permission.READ_PHONE_STATE);
+        activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions,
+                new int[] {PackageManager.PERMISSION_GRANTED});
+        idle();
+        assertTrue(dialog().isShowing());
+        assertEquals(NONE, sendFrom.get());
+        choose(1);
         assertEquals(7, sendFrom.get());
     }
 

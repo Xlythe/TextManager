@@ -4,15 +4,22 @@ import static android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
+import android.telephony.TelephonyManager;
 import android.text.TextUtils;
 import android.view.MenuItem;
+import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -40,6 +47,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     @Nullable private final String threadId;
     private final IntSupplier conversationSim;
     private final SharedPreferences preferences;
+    private final ActivityResultLauncher<String> phonePermission;
     private final SubscriptionManager.OnSubscriptionsChangedListener listener =
             new SubscriptionManager.OnSubscriptionsChangedListener() {
                 @Override public void onSubscriptionsChanged() {
@@ -48,6 +56,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
             };
     private int selected;
     private boolean listening;
+    @Nullable private Runnable afterPermission;
     @Nullable private AlertDialog dialog;
 
     SendSimPicker(AppCompatActivity activity, @Nullable Bundle state) {
@@ -67,12 +76,19 @@ final class SendSimPicker implements DefaultLifecycleObserver {
         this.selected = selected;
         preferences = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         subscriptions = activity.getSystemService(SubscriptionManager.class);
+        phonePermission = activity.getActivityResultRegistry().register(
+                STATE + "_permission", new ActivityResultContracts.RequestPermission(), this::permissionResult);
         activity.getLifecycle().addObserver(this);
     }
 
-    @SuppressWarnings("deprecation")
     @Override public void onStart(@NonNull LifecycleOwner owner) {
-        if (canReadSims()) {
+        observeSubscriptions();
+        activity.invalidateOptionsMenu();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void observeSubscriptions() {
+        if (!listening && canReadSims()) {
             try {
                 if (Build.VERSION.SDK_INT >= 30) {
                     subscriptions.addOnSubscriptionsChangedListener(activity.getMainExecutor(), listener);
@@ -84,7 +100,6 @@ final class SendSimPicker implements DefaultLifecycleObserver {
                 // A permission or the telephony service can disappear while the screen is open.
             }
         }
-        activity.invalidateOptionsMenu();
     }
 
     @Override public void onStop(@NonNull LifecycleOwner owner) {
@@ -95,6 +110,10 @@ final class SendSimPicker implements DefaultLifecycleObserver {
         dismissPicker();
     }
 
+    @Override public void onDestroy(@NonNull LifecycleOwner owner) {
+        phonePermission.unregister();
+    }
+
     void saveState(Bundle state) {
         state.putInt(STATE, selected);
     }
@@ -102,7 +121,8 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     void prepareMenu(MenuItem item) {
         List<SubscriptionInfo> lines = activeSims();
         int preference = preference();
-        item.setVisible(lines.size() > 1 || (!lines.isEmpty() && preference >= 0));
+        item.setVisible(lines.size() > 1 || (!lines.isEmpty() && preference >= 0)
+                || (!canReadSims() && hasMultipleModems()));
         int route = resolve(lines, preference, conversationSim.getAsInt(), defaultSim());
         SubscriptionInfo line = find(lines, route);
         item.setTitle(line == null ? activity.getText(R.string.send_sim_choose) : shortLabel(line));
@@ -111,13 +131,29 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     }
 
     void pickPreference() {
-        showPicker(activeSims(), null);
+        if (!canReadSims()) {
+            requestPhonePermission(this::pickPreference);
+            return;
+        }
+        List<SubscriptionInfo> lines = activeSims();
+        if (lines.size() < 2 && preference() < 0) {
+            Toast.makeText(activity, R.string.send_sim_one_line, Toast.LENGTH_SHORT).show();
+        } else {
+            showPicker(lines, null);
+        }
     }
 
     void send(IntConsumer send) {
-        List<SubscriptionInfo> lines = activeSims();
         int preferred = preference();
-        int route = resolve(lines, preferred, conversationSim.getAsInt(), defaultSim());
+        int recent = conversationSim.getAsInt();
+        int systemDefault = defaultSim();
+        if (!canReadSims() && hasMultipleModems()
+                && (preferred >= 0 || (recent < 0 && systemDefault < 0))) {
+            requestPhonePermission(() -> send(send));
+            return;
+        }
+        List<SubscriptionInfo> lines = activeSims();
+        int route = resolve(lines, preferred, recent, systemDefault);
         if (route >= 0 || lines.isEmpty()) {
             send.accept(route);
         } else {
@@ -127,6 +163,39 @@ final class SendSimPicker implements DefaultLifecycleObserver {
                 send.accept(subscriptionId);
             });
         }
+    }
+
+    private void requestPhonePermission(Runnable onGranted) {
+        if (afterPermission != null || activity.isFinishing()
+                || !activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
+        afterPermission = onGranted;
+        phonePermission.launch(Manifest.permission.READ_PHONE_STATE);
+    }
+
+    private void permissionResult(boolean granted) {
+        Runnable continuation = afterPermission;
+        afterPermission = null;
+        if (!activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
+        if (granted) {
+            observeSubscriptions();
+            activity.invalidateOptionsMenu();
+            if (continuation != null && canReadSims()) continuation.run();
+        } else if (!activity.shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE)) {
+            new MaterialAlertDialogBuilder(activity)
+                    .setMessage(R.string.send_sim_phone_permission)
+                    .setPositiveButton(R.string.settings, (dialog, which) -> activity.startActivity(
+                            new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", activity.getPackageName(), null))))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean hasMultipleModems() {
+        TelephonyManager phone = activity.getSystemService(TelephonyManager.class);
+        if (phone == null) return false;
+        return (Build.VERSION.SDK_INT >= 30 ? phone.getActiveModemCount() : phone.getPhoneCount()) > 1;
     }
 
     /**

@@ -136,6 +136,8 @@
     <string name="send_sim_choose">Choose SIM</string>
     <string name="send_sim_automatic">Automatic</string>
     <string name="send_sim_title">Send from</string>
+    <string name="send_sim_one_line">Only one SIM is available</string>
+    <string name="send_sim_phone_permission">Allow Phone access in Settings to choose which SIM sends the message.</string>
 
     <!-- A tile in a message with several photos. -->
     <string name="photo_grid_photo">Photo</string>
