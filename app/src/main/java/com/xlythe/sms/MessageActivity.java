@@ -188,6 +188,7 @@ public class MessageActivity extends ThemedMessagingActivity
     private RecyclerView mRecyclerView;
     private View mJumpToLatest;
     private MessageAdapter mAdapter;
+    private AttachmentSaver mAttachmentSaver;
     @Nullable private SentBubbleMotion mSendMotion;
     @Nullable private PickerImeHandoff mPickerHandoff;
     private final MessageObserver mMessageObserver = new MessageObserver() {
@@ -247,6 +248,7 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        mAttachmentSaver = new AttachmentSaver(this);
         if (Build.VERSION.SDK_INT >= 34) {
             // Android's custom cross-activity preview scales the closing conversation to 90%.
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE,
@@ -931,6 +933,11 @@ public class MessageActivity extends ThemedMessagingActivity
             @Override
             public void onShare(@NonNull Text message) {
                 onShareClicked(message);
+            }
+
+            @Override
+            public void onSave(@NonNull Text message) {
+                mAttachmentSaver.choose(message.getAttachments());
             }
 
             @Override

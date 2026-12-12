@@ -49,6 +49,13 @@
                 android:text="@string/action_share" />
 
             <TextView
+                android:id="@+id/action_save"
+                style="@style/MessageAction"
+                android:text="@string/save_attachment"
+                app:drawableStartCompat="@drawable/ic_save_attachment"
+                app:drawableTint="@color/scheme_on_surface_variant" />
+
+            <TextView
                 android:id="@+id/action_delete"
                 style="@style/MessageAction"
                 app:drawableStartCompat="@drawable/ic_message_action_delete"
