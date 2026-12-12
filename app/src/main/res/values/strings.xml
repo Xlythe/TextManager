@@ -3,6 +3,10 @@
     <string name="activity_info">Info</string>
 
     <string name="action_search">Search</string>
+    <string name="search_messages">Search messages</string>
+    <string name="search_no_messages">No messages found</string>
+    <string name="search_messages_unavailable">Couldn’t search your messages</string>
+    <string name="search_conversation">Conversation</string>
     <string name="action_compose">New message</string>
     <string name="action_info">Info</string>
     <string name="action_send">Send</string>

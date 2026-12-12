@@ -532,6 +532,15 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         return id * 2 + (mms ? 1 : 0);
     }
 
+    public int findMessagePosition(long id) {
+        int rowId = mCursor.getColumnIndexOrThrow(android.provider.BaseColumns._ID);
+        for (int position = 0; position < getItemCount(); position++) {
+            if (mCursor.moveToPosition(position) && mCursor.getLong(rowId) == id / 2
+                    && getItemId(position) == id) return position;
+        }
+        return RecyclerView.NO_POSITION;
+    }
+
     @Override
     public int getItemViewType(int position) {
         TextManager manager = TextManager.getInstance(mContext);

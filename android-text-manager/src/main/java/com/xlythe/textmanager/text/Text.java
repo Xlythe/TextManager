@@ -137,6 +137,15 @@ public final class Text implements Message, Parcelable, Comparable<Text> {
         }
     }
 
+    Text(Cursor cursor, boolean mms) {
+        mIsMms = mms;
+        if (mms) {
+            parseMmsMessage(cursor, null);
+        } else {
+            parseSmsMessage(cursor);
+        }
+    }
+
     private Text(Parcel in) {
         mId = in.readLong();
         mThreadId = in.readLong();

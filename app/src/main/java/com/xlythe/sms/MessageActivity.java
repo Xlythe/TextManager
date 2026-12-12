@@ -114,6 +114,7 @@ public class MessageActivity extends ThemedMessagingActivity
     private int conversationColorPreset;
 
     public static final String EXTRA_THREAD = "thread";
+    static final String EXTRA_SEARCH_MATCH = "search_match";
     /* ChooserTargetService cannot send Parcelables, so we make do with just the id */
     public static final String EXTRA_THREAD_ID = "thread_id";
     static final String EXTRA_INBOX_SCROLL = "inbox_scroll";
@@ -410,6 +411,13 @@ public class MessageActivity extends ThemedMessagingActivity
         mAdapter = new MessageAdapter(this, mManager.getMessageCursor(mThread));
         mAdapter.setOnClickListener(this);
         mRecyclerView.setAdapter(mAdapter);
+        if (savedInstanceState == null && getIntent().hasExtra(EXTRA_SEARCH_MATCH)) {
+            long match = getIntent().getLongExtra(EXTRA_SEARCH_MATCH, RecyclerView.NO_ID);
+            int position = mAdapter.findMessagePosition(match);
+            if (position != RecyclerView.NO_POSITION) {
+                layoutManager.scrollToPositionWithOffset(position, 0);
+            }
+        }
 
         mManager.registerObserver(mMessageObserver);
 
