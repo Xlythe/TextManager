@@ -1,6 +1,7 @@
 package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -8,13 +9,17 @@ import android.app.Application;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Looper;
+import android.telephony.SubscriptionManager;
 import android.widget.EditText;
+import android.widget.ListView;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
 
 import com.xlythe.sms.view.ContactEditText;
 import com.xlythe.textmanager.text.QueuedSends;
 import com.xlythe.textmanager.text.ShadowTextManager;
+import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
 
 import org.junit.Before;
@@ -25,6 +30,9 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowSubscriptionManager;
 
 import java.util.Arrays;
 
@@ -32,11 +40,12 @@ import java.util.Arrays;
 @Config(minSdk = 29, shadows = ShadowTextManager.class)
 public class ComposeDraftTest {
     private final Application context = RuntimeEnvironment.getApplication();
+    private QueuedSends sends;
 
     @Before
     public void setUp() {
         TelephonyTestSetup.install(context);
-        QueuedSends.install(context);
+        sends = QueuedSends.install(context);
     }
 
     @Test
@@ -74,6 +83,42 @@ public class ComposeDraftTest {
             assertTrue(recipients(reopened.get()).getContacts().isEmpty());
         }
         assertEquals("Existing conversation draft", Drafts.get(context, "42"));
+    }
+
+    @Test
+    public void choosingASimSendsTheDraftOnThatLineAndCancelKeepsIt() {
+        ShadowSubscriptionManager subscriptions = Shadow.extract(context.getSystemService(SubscriptionManager.class));
+        subscriptions.setActiveSubscriptionInfos(
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(4)
+                        .setSimSlotIndex(0).setDisplayName("Personal").buildSubscriptionInfo(),
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(7)
+                        .setSimSlotIndex(1).setDisplayName("Work").buildSubscriptionInfo());
+        ShadowSubscriptionManager.setDefaultSmsSubscriptionId(SubscriptionManager.INVALID_SUBSCRIPTION_ID);
+        try (ActivityController<ComposeActivity> compose = openNewMessage()) {
+            ComposeActivity activity = compose.get();
+            recipients(activity).setContacts(Arrays.asList(TextManager.getInstance(activity)
+                    .lookupContact("+16505550123")));
+            body(activity).setText("See you at noon.");
+
+            send(activity);
+            ((AlertDialog) ShadowDialog.getLatestDialog()).getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertFalse(activity.isFinishing());
+            assertEquals("See you at noon.", Drafts.getNewMessage(context).body);
+            assertTrue(sends.all().isEmpty());
+
+            send(activity);
+            ListView lines = ((AlertDialog) ShadowDialog.getLatestDialog()).getListView();
+            lines.performItemClick(null, 1, lines.getAdapter().getItemId(1));
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(activity.isFinishing());
+            assertEquals(1, sends.all().size());
+            Text queued = sends.all().get(0);
+            assertEquals(7, queued.getSubscriptionId());
+            assertEquals("See you at noon.", queued.getBody());
+            assertFalse(queued.isMms());
+            assertEquals("", Drafts.getNewMessage(context).body);
+        }
     }
 
     @Test

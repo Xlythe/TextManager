@@ -2,7 +2,6 @@ package com.xlythe.sms.fragment;
 
 import android.Manifest;
 import android.animation.ValueAnimator;
-import android.content.Context;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -20,10 +19,8 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import com.xlythe.sms.R;
-import com.xlythe.sms.util.InteractionHaptics;
+import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.ImageAttachment;
-import com.xlythe.textmanager.text.Text;
-import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.VideoAttachment;
 import com.xlythe.view.camera.CameraError;
 import com.xlythe.view.camera.CaptureResult;
@@ -45,9 +42,11 @@ import androidx.core.content.ContextCompat;
  */
 public class CameraFragment extends com.xlythe.fragment.camera.CameraFragment
         implements ShutterGesture.Callback {
-    private static final String TAG = "CameraFragment";
+    public interface Host {
+        void sendAttachment(Attachment attachment, @Nullable View origin);
+    }
 
-    public static final String ARG_MESSAGE = "message";
+    private static final String TAG = "CameraFragment";
 
     /**
      * The longest a hold records, in milliseconds. The fragment ends the recording itself rather than
@@ -68,11 +67,6 @@ public class CameraFragment extends com.xlythe.fragment.camera.CameraFragment
     /** Asks for the microphone when a hold finds it missing. */
     private final ActivityResultLauncher<String> mMicrophoneRequest = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), this::onMicrophoneResult);
-
-    /** The conversation captures are sent to. */
-    private Text mText;
-    /** Sends captures; held so that one finishing after the fragment has gone is still sent. */
-    private TextManager mManager;
 
     /** The camera, which writes every capture to a private file. Null outside the view's life. */
     @Nullable private ConversationCameraView mCamera;
@@ -96,20 +90,6 @@ public class CameraFragment extends com.xlythe.fragment.camera.CameraFragment
      */
     private boolean mMicrophoneRationaleBeforeAsking;
 
-    public static CameraFragment newInstance(Text text) {
-        CameraFragment fragment = new CameraFragment();
-        Bundle args = new Bundle();
-        args.putParcelable(ARG_MESSAGE, text);
-        fragment.setArguments(args);
-        return fragment;
-    }
-
-    @Override
-    public void onAttach(Context context) {
-        super.onAttach(context);
-        mManager = TextManager.getInstance(context.getApplicationContext());
-    }
-
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -126,7 +106,6 @@ public class CameraFragment extends com.xlythe.fragment.camera.CameraFragment
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        mText = requireArguments().getParcelable(ARG_MESSAGE);
         return inflater.inflate(R.layout.fragment_camera, container, false);
     }
 
@@ -134,7 +113,8 @@ public class CameraFragment extends com.xlythe.fragment.camera.CameraFragment
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         mCamera = view.findViewById(com.xlythe.view.camera.R.id.camera);
-        mCamera.setOnCaptureResultListener(this::onCaptureResult);
+        Host host = (Host) requireActivity();
+        mCamera.setOnCaptureResultListener(result -> onCaptureResult(host, result));
         mShutter = view.findViewById(R.id.shutter);
         mShutter.setOnTouchListener(new ShutterGesture(this, ViewConfiguration.getLongPressTimeout()));
         mShutter.setOnClickListener(v -> takePicture());
@@ -269,7 +249,7 @@ public class CameraFragment extends com.xlythe.fragment.camera.CameraFragment
     }
 
     /** Sends a confirmed capture, and brings the shutter back whatever came of it. */
-    private void onCaptureResult(@NonNull CaptureResult result) {
+    private void onCaptureResult(Host host, @NonNull CaptureResult result) {
         // Once the library has put its confirmation buttons away, so the two never overlap.
         mMainHandler.post(this::showShutter);
         if (result instanceof CaptureResult.Failure) {
@@ -284,11 +264,8 @@ public class CameraFragment extends com.xlythe.fragment.camera.CameraFragment
             return;
         }
         Uri uri = Uri.fromFile(file);
-        if (file.getName().endsWith(".mp4")) {
-            mManager.send(new VideoAttachment(uri)).to(mText);
-        } else {
-            mManager.send(new ImageAttachment(uri)).to(mText);
-        }
-        mMainHandler.post(() -> InteractionHaptics.confirm(mShutter));
+        Attachment capture = file.getName().endsWith(".mp4")
+                ? new VideoAttachment(uri) : new ImageAttachment(uri);
+        mMainHandler.post(() -> host.sendAttachment(capture, mShutter));
     }
 }

@@ -130,6 +130,12 @@
         <item quantity="other">%d hours</item>
     </plurals>
     <string name="conversation_appearance">Conversation appearance</string>
+    <string name="send_sim_label">SIM</string>
+    <string name="send_sim_slot">SIM %1$d</string>
+    <string name="send_sim_named">%1$s · %2$s</string>
+    <string name="send_sim_choose">Choose SIM</string>
+    <string name="send_sim_automatic">Automatic</string>
+    <string name="send_sim_title">Send from</string>
 
     <!-- A tile in a message with several photos. -->
     <string name="photo_grid_photo">Photo</string>

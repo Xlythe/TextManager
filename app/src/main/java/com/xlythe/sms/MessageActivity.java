@@ -1,5 +1,7 @@
 package com.xlythe.sms;
 
+import static android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID;
+
 import com.xlythe.textmanager.text.VoiceAttachment;
 import android.net.Uri;
 import java.io.File;
@@ -71,6 +73,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntConsumer;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
@@ -92,7 +95,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 public class MessageActivity extends ThemedMessagingActivity
         implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener, StickerFragment.Host,
-        GalleryFragment.Host {
+        CameraFragment.Host, GalleryFragment.Host {
     /** How long the attachment row takes to leave for the sticker manager's pack row, or come back. */
     private static final long ROW_SWAP_MS = 300;
 
@@ -114,6 +117,7 @@ public class MessageActivity extends ThemedMessagingActivity
     private static final String KEY_TRAY = "tray";
 
     private int conversationColorPreset;
+    private SendSimPicker mSendSim;
 
     public static final String EXTRA_THREAD = "thread";
     static final String EXTRA_SEARCH_MATCH = "search_match";
@@ -214,6 +218,7 @@ public class MessageActivity extends ThemedMessagingActivity
             Text.TextCursor updated = mManager.getMessageCursor(mThread);
             boolean incomingBelow = !followingLatest && updated.hasNewIncomingAtEnd(mAdapter.getCursor());
             mAdapter.swapCursor(updated);
+            invalidateOptionsMenu();
             // Messages that arrive while the conversation is in the background stay unread.
             if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
                 mManager.markAsRead(mThread);
@@ -328,10 +333,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
         // Keyboard stickers and GIFs go out at once; pasted or dropped images wait in the composer.
         ViewCompat.setOnReceiveContentListener(mEditText, ComposerImages.MIME_TYPES, new ComposerImages(this,
-                image -> {
-                    mManager.send(photo(image)).to(mThread);
-                    InteractionHaptics.confirm(mEditText);
-                }, mTray::add));
+                image -> sendAttachment(photo(image), mEditText), mTray::add));
 
         mManager = TextManager.getInstance(getBaseContext());
         mThread = getIntent().getParcelableExtra(EXTRA_THREAD);
@@ -345,6 +347,7 @@ public class MessageActivity extends ThemedMessagingActivity
             finish();
             return;
         }
+        mSendSim = new SendSimPicker(this, mThread.getId(), this::recentSubscription);
         useConversationTheme(mThread.getIdAsLong());
         if (mConversationInbox != null) {
             Parcelable scroll = savedInstanceState == null ? getIntent().getParcelableExtra(EXTRA_INBOX_SCROLL)
@@ -675,16 +678,14 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         int color = ColorUtils.getColor(this, mThread.getIdAsLong());
         ((ImageView) view).setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
-        Text text = mThread.getLatestMessage();
-
         view.setEnabled(false);
         int viewId = view.getId();
         if (viewId == R.id.gallery) {
             mEditText.showFragment(GalleryFragment.newInstance());
         } else if (viewId == R.id.camera_button) {
-            mEditText.showFragment(CameraFragment.newInstance(text));
+            mEditText.showFragment(new CameraFragment());
         } else if (viewId == R.id.sticker) {
-            mEditText.showFragment(StickerFragment.newInstance(text));
+            mEditText.showFragment(new StickerFragment());
 
         }
         updateComposerBack();
@@ -853,11 +854,29 @@ public class MessageActivity extends ThemedMessagingActivity
                 || getSupportFragmentManager().findFragmentByTag("voice-note") != null);
     }
 
-    @Override public boolean sendVoiceNote(File note) {
+    @Override public void chooseSendSubscription(IntConsumer send) {
+        if (mSendSim != null && mManager.isDefaultSmsPackage()) mSendSim.send(send);
+    }
+
+    @Override public boolean sendVoiceNote(File note, int subscriptionId) {
         if (!mManager.isDefaultSmsPackage()) return false;
-        mManager.send(new VoiceAttachment(Uri.fromFile(note)))
+        mManager.send(new VoiceAttachment(Uri.fromFile(note))).usingSubscription(subscriptionId)
                 .notifyWhenStored(captureSend(findViewById(R.id.voice_send))).to(mThread);
         return true;
+    }
+
+    @Override public void sendAttachment(Attachment attachment, @Nullable View origin) {
+        chooseSendSubscription(subscriptionId -> {
+            if (!mManager.isDefaultSmsPackage()) return;
+            mManager.send(attachment).usingSubscription(subscriptionId).to(mThread);
+            InteractionHaptics.confirm(origin);
+        });
+    }
+
+    private int recentSubscription() {
+        Text latest = mAdapter == null ? null : mAdapter.getLatestMessage();
+        if (latest == null) latest = mThread.getLatestMessage();
+        return latest == null ? INVALID_SUBSCRIPTION_ID : latest.getSubscriptionId();
     }
 
     private void clearAttachmentSelection() {
@@ -1065,15 +1084,17 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     protected void send() {
-        send(mSendButton);
+        chooseSendSubscription(subscriptionId -> send(mSendButton, subscriptionId));
     }
 
-    private void send(@Nullable View origin) {
-        String token = captureSend(origin);
+    private boolean send(@Nullable View origin, int subscriptionId) {
+        if (!mManager.isDefaultSmsPackage()) return false;
         final String message = mEditText.getText().toString();
         List<Uri> photos = mTray.getPhotos();
+        if (photos.isEmpty() && TextUtils.getTrimmedLength(message) == 0) return false;
+        String token = captureSend(origin);
         if (photos.isEmpty()) {
-            mManager.send(message).notifyWhenStored(token).to(mThread);
+            mManager.send(message).usingSubscription(subscriptionId).notifyWhenStored(token).to(mThread);
         } else {
             // One message carries the text and every photo waiting, as MMS allows.
             TextManager.Builder builder = TextUtils.getTrimmedLength(message) > 0
@@ -1082,11 +1103,12 @@ public class MessageActivity extends ThemedMessagingActivity
             for (int i = 1; i < photos.size(); i++) {
                 builder.addAttachment(photo(photos.get(i)));
             }
-            builder.notifyWhenStored(token).to(mThread);
+            builder.usingSubscription(subscriptionId).notifyWhenStored(token).to(mThread);
             mTray.clearSent();
         }
         InteractionHaptics.confirm(mRecyclerView);
         mEditText.setText(null);
+        return true;
     }
 
     @Nullable
@@ -1126,10 +1148,13 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public void sendPicks() {
-        send(findViewById(R.id.send_picks));
-        // Back in the conversation, with the field and its Send button where the panel was.
-        mEditText.hideKeyboard();
-        setAttachmentsShown(false);
+        chooseSendSubscription(subscriptionId -> {
+            if (send(findViewById(R.id.send_picks), subscriptionId)) {
+                // Back in the conversation, with the field and its Send button where the panel was.
+                mEditText.hideKeyboard();
+                setAttachmentsShown(false);
+            }
+        });
     }
 
     @Override
@@ -1155,11 +1180,20 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        if (mSendSim != null) mSendSim.prepareMenu(menu.findItem(R.id.action_message_sim));
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
 
         if (id == android.R.id.home) {
             finish();
+            return true;
+        } else if (id == R.id.action_message_sim && mSendSim != null) {
+            mSendSim.pickPreference();
             return true;
         } else if (id == R.id.action_conversation_call && mDialNumber != null) {
             try {

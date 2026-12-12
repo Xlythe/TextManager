@@ -316,7 +316,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
             return this;
         }
 
-        /** Routes this outgoing SMS through a specific active SIM subscription. */
+        /** Routes this outgoing SMS or MMS through a specific active SIM subscription. */
         public Builder usingSubscription(int subscriptionId) {
             if (subscriptionId < 0
                     && subscriptionId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {

@@ -20,10 +20,13 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.telephony.SubscriptionManager;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.ListView;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
@@ -47,7 +50,9 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowContentResolver;
+import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowRoleManager;
+import org.robolectric.shadows.ShadowSubscriptionManager;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -232,6 +237,39 @@ public class GalleryPicksTest {
         assertFalse("the panel stayed open", field.getFragmentVisibility());
         assertEquals("the field didn't come back", View.VISIBLE, field.getVisibility());
         assertEquals("", field.getText().toString());
+    }
+
+    @Test
+    public void pickingTheSendingSimKeepsAnMmsTogetherAndCancelKeepsThePanel() {
+        shadowOf(context).grantPermissions(Manifest.permission.READ_PHONE_STATE);
+        ShadowSubscriptionManager subscriptions = Shadow.extract(context.getSystemService(SubscriptionManager.class));
+        subscriptions.setActiveSubscriptionInfos(
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(4)
+                        .setSimSlotIndex(0).setDisplayName("Personal").buildSubscriptionInfo(),
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(7)
+                        .setSimSlotIndex(1).setDisplayName("Work").buildSubscriptionInfo());
+        ShadowSubscriptionManager.setDefaultSmsSubscriptionId(SubscriptionManager.INVALID_SUBSCRIPTION_ID);
+        MessageActivity activity = openGallery();
+        item(activity, 0).performClick();
+        item(activity, 1).performClick();
+        idle();
+
+        sendPicks(activity).performClick();
+        ((AlertDialog) ShadowDialog.getLatestDialog()).getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        idle();
+        SwapEditText field = activity.findViewById(R.id.edit_text);
+        assertTrue(field.getFragmentVisibility());
+        assertEquals(Arrays.asList(PHOTO, VIDEO), activity.getTray().getPhotos());
+        assertTrue(sends.all().isEmpty());
+
+        sendPicks(activity).performClick();
+        ListView lines = ((AlertDialog) ShadowDialog.getLatestDialog()).getListView();
+        lines.performItemClick(null, 1, lines.getAdapter().getItemId(1));
+        List<Text> queued = sent(1);
+        assertEquals(1, queued.size());
+        assertEquals(7, queued.get(0).getSubscriptionId());
+        assertEquals(2, queued.get(0).getAttachments().size());
+        assertFalse(field.getFragmentVisibility());
     }
 
     @Test
