@@ -554,7 +554,7 @@ public class MessageActivity extends ThemedMessagingActivity
             Contact recipient = recipients.iterator().next();
             String raw = recipient.getNumber();
             if (!TextUtils.isEmpty(raw)) {
-                String formatted = InfoActivity.number(recipient);
+                String formatted = InfoActivity.number(this, recipient);
                 if (!coverSized && recipient.hasName()
                         && !TextUtils.equals(name, formatted) && !TextUtils.equals(name, raw)) {
                     number.setText(formatted);
