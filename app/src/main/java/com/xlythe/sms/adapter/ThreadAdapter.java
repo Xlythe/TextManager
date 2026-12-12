@@ -37,6 +37,7 @@ import com.xlythe.textmanager.text.util.Utils;
 
 import java.text.SimpleDateFormat;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -70,6 +71,7 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
     private final Context mContext;
     private Thread.ThreadCursor mCursor;
     @Nullable private List<Thread> mFilteredThreads;
+    private Set<Long> mPinnedThreads = Collections.emptySet();
     private final OnClickListener mClickListener;
     private final LruCache<Integer, Thread> mThreadLruCache = new LruCache<>(CACHE_SIZE);
     @Nullable private String mCurrentThread;
@@ -107,9 +109,18 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
 
     /** Shows a filtered snapshot, or resumes showing the full inbox cursor. */
     public void showFilteredThreads(@Nullable List<Thread> threads) {
-        if (threads == mFilteredThreads) return;
+        showFilteredThreads(threads, Collections.emptySet());
+    }
+
+    public void showFilteredThreads(@Nullable List<Thread> threads, Set<Long> pinned) {
+        if (threads == mFilteredThreads && pinned.equals(mPinnedThreads)) return;
         mFilteredThreads = threads;
+        mPinnedThreads = pinned;
         notifyDataSetChanged();
+    }
+
+    public boolean isPinned(Thread thread) {
+        return mPinnedThreads.contains(thread.getIdAsLong());
     }
 
     public static abstract class ViewHolder extends RecyclerView.ViewHolder {
@@ -360,6 +371,7 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
 
     public long getHeaderId(int position) {
         Thread thread = getThread(position);
+        if (isPinned(thread)) return 0;
         long date = getTimestamp(thread);
         long time = System.currentTimeMillis() - date;
         if (time < ONE_DAY) {
@@ -399,7 +411,9 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
         Thread thread = getThread(position);
         long date = getTimestamp(thread);
         long time = System.currentTimeMillis() - date;
-        if (time < ONE_DAY) {
+        if (isPinned(thread)) {
+            title = mContext.getString(R.string.inbox_pinned);
+        } else if (time < ONE_DAY) {
             title = mContext.getString(R.string.thread_title_today);
         } else if (time < 2 * ONE_DAY) {
             title = mContext.getString(R.string.thread_title_yesterday);

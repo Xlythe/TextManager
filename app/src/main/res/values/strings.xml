@@ -188,4 +188,18 @@
     <string name="reaction_fire">Fire</string>
     <string name="reaction_eyes">Eyes</string>
     <string name="more_reactions">More reactions</string>
+    <string name="inbox_archive">Archive</string>
+    <string name="inbox_archive_empty">No archived conversations</string>
+    <string name="inbox_pinned">Pinned</string>
+    <string name="inbox_pin">Pin</string>
+    <string name="inbox_unpin">Unpin</string>
+    <string name="inbox_unarchive">Move to inbox</string>
+    <string name="inbox_undo">Undo</string>
+    <string name="inbox_conversation_archived">Conversation archived</string>
+    <string name="inbox_conversation_restored">Conversation moved to inbox</string>
+    <string name="inbox_delete_conversation">Delete conversation?</string>
+    <string name="inbox_pin_unavailable">You can pin up to %1$d conversations</string>
+    <string name="inbox_change_unavailable">Couldn’t update the conversation</string>
+    <string name="inbox_swipe_action">Conversation swipe action</string>
+    <string name="inbox_mark_read">Mark as read</string>
 </resources>

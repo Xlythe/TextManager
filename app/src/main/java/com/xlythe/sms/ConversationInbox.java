@@ -25,12 +25,21 @@ import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.Thread;
 
+import java.util.Collections;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
 /** The thread list alongside an open conversation. */
 final class ConversationInbox extends LinearLayout implements DefaultLifecycleObserver, ThreadAdapter.OnClickListener {
     private final MessageActivity activity;
     private final RecyclerView list;
     private final LinearLayoutManager layout;
     private final TextManager manager;
+    private final InboxOrganization organization;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    @Nullable private Future<?> job;
+    private int refreshId;
     private final Consumer<Thread> openThread;
     @Nullable private ThreadAdapter adapter;
     @Nullable private HeadersDecoration headers;
@@ -47,6 +56,7 @@ final class ConversationInbox extends LinearLayout implements DefaultLifecycleOb
         this.activity = activity;
         this.openThread = openThread;
         manager = TextManager.getInstance(activity);
+        organization = new InboxOrganization(activity, manager);
         setOrientation(VERTICAL);
         setBackgroundResource(R.color.scheme_surface);
         View.inflate(activity, R.layout.inbox_pane, this);
@@ -59,6 +69,10 @@ final class ConversationInbox extends LinearLayout implements DefaultLifecycleOb
                     return true;
                 })
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        toolbar.getMenu().add(R.string.inbox_archive).setOnMenuItemClickListener(item -> {
+            activity.startActivity(new Intent(activity, MainActivity.class).putExtra(MainActivity.EXTRA_ARCHIVE, true));
+            return true;
+        }).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
         list = findViewById(R.id.inbox_pane_list);
         layout = new LinearLayoutManager(activity);
         list.setLayoutManager(layout);
@@ -67,6 +81,7 @@ final class ConversationInbox extends LinearLayout implements DefaultLifecycleOb
             if (headers != null) headers.invalidateHeaders();
         });
         activity.getLifecycle().addObserver(this);
+        ConversationState.get(activity).receivedWhileArchived().observe(activity, thread -> refresh());
     }
 
     void showThread(String thread, @Nullable Parcelable scroll) {
@@ -92,6 +107,7 @@ final class ConversationInbox extends LinearLayout implements DefaultLifecycleOb
             headers = new HeadersDecoration(adapter);
             list.addItemDecoration(headers);
             list.setAdapter(adapter);
+            applyOrganization();
         } else {
             refresh();
         }
@@ -101,10 +117,13 @@ final class ConversationInbox extends LinearLayout implements DefaultLifecycleOb
     @Override
     public void onStop(LifecycleOwner owner) {
         manager.unregisterObserver(observer);
+        refreshId++;
+        if (job != null) job.cancel(true);
     }
 
     @Override
     public void onDestroy(LifecycleOwner owner) {
+        worker.shutdownNow();
         if (adapter != null) {
             list.setAdapter(null);
             adapter.destroy();
@@ -113,7 +132,33 @@ final class ConversationInbox extends LinearLayout implements DefaultLifecycleOb
     }
 
     void refresh() {
-        if (adapter != null) adapter.swapCursor(manager.getThreadCursor());
+        if (adapter == null) return;
+        adapter.swapCursor(manager.getThreadCursor());
+        applyOrganization();
+    }
+
+    private void applyOrganization() {
+        int request = ++refreshId;
+        if (job != null) job.cancel(true);
+        if (!organization.hasSavedState()) {
+            adapter.showFilteredThreads(null);
+            return;
+        }
+        job = worker.submit(() -> {
+            InboxOrganization.Result result;
+            try {
+                result = organization.load(InboxFilter.ALL, false);
+            } catch (SecurityException revoked) {
+                result = new InboxOrganization.Result(Collections.emptyList(), Collections.emptySet());
+            }
+            InboxOrganization.Result visible = result;
+            activity.runOnUiThread(() -> {
+                if (adapter == null || request != refreshId) return;
+                adapter.showFilteredThreads(visible.threads, visible.pinned);
+                if (headers != null) headers.invalidateHeaders();
+                list.invalidateItemDecorations();
+            });
+        });
     }
 
     @Override public void onItemClicked(Thread thread) {
