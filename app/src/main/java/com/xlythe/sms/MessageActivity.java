@@ -326,12 +326,8 @@ public class MessageActivity extends ThemedMessagingActivity
         mTray = new ComposerTray(findViewById(R.id.composer_photos_scroll), findViewById(R.id.composer_photos),
                 this::onTrayChanged);
 
-        // Keyboard stickers and GIFs go out at once; pasted or dropped images wait in the composer.
-        ViewCompat.setOnReceiveContentListener(mEditText, ComposerImages.MIME_TYPES, new ComposerImages(this,
-                image -> {
-                    mManager.send(photo(image)).to(mThread);
-                    InteractionHaptics.confirm(mEditText);
-                }, mTray::add));
+        ViewCompat.setOnReceiveContentListener(mEditText, ComposerImages.MIME_TYPES,
+                new ComposerImages(this, mTray::add));
 
         mManager = TextManager.getInstance(getBaseContext());
         mThread = getIntent().getParcelableExtra(EXTRA_THREAD);
