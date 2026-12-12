@@ -188,7 +188,7 @@ public class MessageActivity extends ThemedMessagingActivity
     @Nullable private ConversationInbox mConversationInbox;
     @Nullable private MessagingPanes mPanes;
     private TextManager mManager;
-    private RecyclerView mRecyclerView;
+    private MessageTextList mRecyclerView;
     private View mJumpToLatest;
     private MessageAdapter mAdapter;
     private View mConversationTitle;
@@ -388,7 +388,7 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(mComposerLayoutUpdater);
 
-        mRecyclerView = (RecyclerView) findViewById(R.id.list);
+        mRecyclerView = findViewById(R.id.list);
         mRecyclerView.setHasFixedSize(false);
         mJumpToLatest = findViewById(R.id.jump_to_latest);
         mJumpToLatest.setOnClickListener(view -> jumpToLatestMessage());
@@ -420,7 +420,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
         mAdapter = new MessageAdapter(this, mManager.getMessageCursor(mThread));
         mAdapter.setOnClickListener(this);
-        mRecyclerView.setAdapter(mAdapter);
+        mRecyclerView.setTextAdapter(mAdapter);
         if (savedInstanceState == null && getIntent().hasExtra(EXTRA_SEARCH_MATCH)) {
             long match = getIntent().getLongExtra(EXTRA_SEARCH_MATCH, RecyclerView.NO_ID);
             int position = mAdapter.findMessagePosition(match);
@@ -1013,6 +1013,7 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onResume() {
         super.onResume();
+        if (mRecyclerView != null) mRecyclerView.restoreTextScale();
         if (mThread == null) return;
         if (conversationColorPreset != ColorUtils.selectedPreset(this, mThread.getIdAsLong())) {
             recreate();
