@@ -42,6 +42,7 @@ import com.xlythe.sms.AttachmentSaver;
 import com.xlythe.sms.R;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
+import com.xlythe.textmanager.text.Status;
 import com.xlythe.textmanager.text.Text;
 
 import java.util.ArrayList;
@@ -60,6 +61,9 @@ public final class MessageActions {
     public interface Listener {
         /** Copies the message's text. */
         void onCopy(@NonNull Text text);
+
+        /** Chooses an emoji reaction to send over SMS. */
+        void onReact(@NonNull Text text);
 
         /** Shares the message's photo or video. */
         void onShare(@NonNull Text text);
@@ -94,6 +98,8 @@ public final class MessageActions {
     public static Dialog show(@NonNull Activity activity, @NonNull View[] parts, @NonNull Text text,
                               boolean canDelete, @NonNull Listener listener) {
         boolean canCopy = !TextUtils.isEmpty(text.getBody());
+        boolean canReact = canCopy && canDelete && !text.isMms()
+                && text.getStatus() != Status.PENDING && text.getStatus() != Status.FAILED;
         boolean canShare = canShare(text);
         boolean canSave = text.getAttachments().stream().anyMatch(AttachmentSaver::canSave);
         if (!canCopy && !canShare && !canSave && !canDelete) {
@@ -122,6 +128,7 @@ public final class MessageActions {
         ImageView lifted = dialog.findViewById(R.id.message_actions_lifted);
         View card = dialog.findViewById(R.id.message_actions_card);
         View copy = dialog.findViewById(R.id.action_copy);
+        View react = dialog.findViewById(R.id.action_react);
         View share = dialog.findViewById(R.id.action_share);
         View save = dialog.findViewById(R.id.action_save);
         View delete = dialog.findViewById(R.id.action_delete);
@@ -136,6 +143,11 @@ public final class MessageActions {
         copy.setOnClickListener(v -> {
             dialog.dismiss();
             listener.onCopy(text);
+        });
+        react.setVisibility(canReact ? View.VISIBLE : View.GONE);
+        react.setOnClickListener(v -> {
+            dialog.dismiss();
+            listener.onReact(text);
         });
         share.setVisibility(canShare ? View.VISIBLE : View.GONE);
         share.setOnClickListener(v -> {

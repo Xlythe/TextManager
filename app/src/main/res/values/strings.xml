@@ -12,6 +12,7 @@
     <string name="action_send">Send</string>
     <string name="action_remove">Delete</string>
     <string name="action_copy">Copy text</string>
+    <string name="action_react">React</string>
     <string name="action_copy_code">Copy code</string>
     <string name="verification_code">Verification code</string>
     <string name="verification_code_received">Verification code received</string>
