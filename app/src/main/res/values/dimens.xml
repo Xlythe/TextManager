@@ -23,8 +23,10 @@
     <dimen name="cover_content_padding">8dp</dimen>
 
     <dimen name="message_profile_dimen">40dp</dimen>
-    <dimen name="message_sender_column">52dp</dimen>
-    <dimen name="message_avatar_gap">12dp</dimen>
+    <dimen name="message_sender_column">63dp</dimen>
+    <dimen name="message_avatar_gap">23dp</dimen>
+    <dimen name="message_avatar_cutout_overlap">-18dp</dimen>
+    <dimen name="message_avatar_bubble_min_height">52dp</dimen>
     <dimen name="message_attachment_dimen">133dp</dimen>
     <dimen name="message_attachment_radius">8dp</dimen>
     <!-- Between the tiles of a message with several photos. -->

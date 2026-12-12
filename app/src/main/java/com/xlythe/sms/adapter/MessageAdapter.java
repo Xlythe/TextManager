@@ -18,6 +18,7 @@ import android.text.Spanned;
 import android.text.style.StyleSpan;
 import android.util.LruCache;
 import android.util.SparseIntArray;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -33,6 +34,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.xlythe.sms.R;
+import com.xlythe.sms.SmsReaction;
 import com.xlythe.sms.codes.VerificationCode;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.util.ColorUtils;
@@ -53,6 +55,7 @@ import java.util.Objects;
 public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.MessageViewHolder> {
     private static final int CACHE_SIZE = 50;
     private static final int CACHE_SIZE_NUMBER = 100;
+    private static final Object TEXT_SCALE = new Object();
 
     // Duration between considering a text to be part of the same message, or split into different messages
     private static final long SPLIT_DURATION = 60 * 1000;
@@ -97,11 +100,13 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
     }
 
     private Text.TextCursor mCursor;
+    private SmsReaction.Index mReactions;
     private final Context mContext;
     private MessageAdapter.OnClickListener mClickListener;
     private final LruCache<Integer, Text> mTextLruCache = new LruCache<>(CACHE_SIZE);
     private final LruCache<String, Contact> mNumberLruCache = new LruCache<>(CACHE_SIZE_NUMBER);
     private int mMemberSize = -1;
+    private float mTextScale = 1f;
 
     public static boolean hasFailed(Text text) {
         // This is kinda hacky because if the app force closes then the message status isn't updated
@@ -121,6 +126,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public TextView mDate;
         public TextView mTextView;
         public FrameLayout mFrame;
+        private final float mDefaultTextSize;
         private final GradientDrawable mBubble = new GradientDrawable();
         @Nullable private final ImageView mTail;
         @Nullable private final View failedSendActions;
@@ -148,6 +154,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             if (deleteFailedSend != null) deleteFailedSend.setOnClickListener(view -> {
                 if (mListener != null) mListener.onDeleteFailedSend(getMessage());
             });
+            mDefaultTextSize = mTextView.getTextSize();
             mBubble.setCornerRadius(v.getResources().getDimension(R.dimen.message_bubble_corner));
             mFrame.setBackground(mBubble);
             mFrame.setPadding(0, 0, 0, 0);
@@ -191,9 +198,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             float joined = itemView.getResources().getDimension(R.dimen.message_bubble_joined_corner);
             boolean rtl = itemView.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
             boolean joinAtLeft = incoming != rtl;
-            boolean joinTop = joinsAbove || mTail != null;
-            float topLeft = joinTop && joinAtLeft ? joined : round;
-            float topRight = joinTop && !joinAtLeft ? joined : round;
+            float top = mTail != null ? 0 : joinsAbove ? joined : round;
+            float topLeft = joinAtLeft ? top : round;
+            float topRight = joinAtLeft ? round : top;
             float bottomLeft = joinsBelow && joinAtLeft ? joined : round;
             float bottomRight = joinsBelow && !joinAtLeft ? joined : round;
             mBubble.setCornerRadii(new float[] {topLeft, topLeft, topRight, topRight,
@@ -223,6 +230,10 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                 mFrame.setVisibility(View.VISIBLE);
                 mTextView.setText(body);
             }
+        }
+
+        private void setTextScale(float scale) {
+            mTextView.setTextSize(TypedValue.COMPLEX_UNIT_PX, mDefaultTextSize * scale);
         }
 
         public void setDateText(String dateText) {
@@ -495,6 +506,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     public MessageAdapter(Context context, Text.TextCursor cursor) {
         mCursor = cursor;
+        mReactions = SmsReaction.index(cursor);
         mContext = context;
         // A message keeps its bubble when the list changes, so its picture isn't loaded again.
         setHasStableIds(true);
@@ -576,7 +588,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
 
         Text previous = position > 0 ? getText(position - 1) : null;
-        Text next = position + 1 < mCursor.getCount() ? getText(position + 1) : null;
+        Text next = position + 1 < getItemCount() ? getText(position + 1) : null;
         boolean largeTopGap = !joins(previous, text);
         boolean smallBottomGap = joins(text, next);
 
@@ -686,10 +698,15 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
     }
 
+    @Nullable
+    public Text getLatestMessage() {
+        return mCursor.isClosed() || getItemCount() == 0 ? null : getText(getItemCount() - 1);
+    }
+
     private Text getText(int position) {
         Text text = mTextLruCache.get(position);
         if (text == null) {
-            mCursor.moveToPosition(position);
+            mCursor.moveToPosition(mReactions.row(position));
             text = mCursor.getText();
             mTextLruCache.put(position, text);
         }
@@ -701,6 +718,11 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         Text text = getText(position);
         boolean selected = isSelected(text);
         holder.setMessage(mContext, text, selected);
+        String reactions = mReactions.emojiAt(position);
+        if (reactions != null && text.getBody() != null) {
+            holder.setBodyText(text.getBody() + "\n" + reactions);
+        }
+        holder.setTextScale(mTextScale);
         holder.shapeBubble(holder.getItemViewType(), text.isIncoming());
         int color;
         if (text.isIncoming()) {
@@ -716,15 +738,36 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             MessagingTheme theme = activity.messagingTheme();
             if (theme != null) {
                 activity.styleMessage(holder.itemView, null);
-                activity.styleBubble(holder.mFrame, !text.isIncoming());
-                holder.colorTail(theme.color("incoming"));
+                activity.styleBubble(holder.mFrame, !text.isIncoming(), holder.mTail != null);
+                if (holder.mTail != null) {
+                    if (holder.mFrame.getBackground() == holder.mBubble) {
+                        holder.colorTail(theme.color("incoming"));
+                    } else {
+                        holder.mTail.setVisibility(View.INVISIBLE);
+                    }
+                }
             }
         }
     }
 
     @Override
+    public void onBindViewHolder(@NonNull MessageViewHolder holder, int position, @NonNull List<Object> payloads) {
+        if (!payloads.isEmpty() && payloads.stream().allMatch(payload -> payload == TEXT_SCALE)) {
+            holder.setTextScale(mTextScale);
+            return;
+        }
+        onBindViewHolder(holder, position);
+    }
+
+    public void setMessageTextScale(float scale) {
+        if (mTextScale == scale) return;
+        mTextScale = scale;
+        notifyItemRangeChanged(0, getItemCount(), TEXT_SCALE);
+    }
+
+    @Override
     public int getItemCount() {
-        return mCursor.getCount();
+        return mReactions.size();
     }
 
     public Text.TextCursor getCursor() {
@@ -753,6 +796,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
 
         mCursor = cursor;
+        mReactions = SmsReaction.index(cursor);
         mTextLruCache.evictAll();
         notifyDataSetChanged();
     }

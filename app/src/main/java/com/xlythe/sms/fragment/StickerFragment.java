@@ -13,14 +13,11 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import com.xlythe.sms.R;
-import com.xlythe.sms.util.InteractionHaptics;
 import com.xlythe.sms.StickerPanel;
 import com.xlythe.sms.adapter.StickerAdapter;
 import com.xlythe.sms.pojo.Sticker;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.ImageAttachment;
-import com.xlythe.textmanager.text.Text;
-import com.xlythe.textmanager.text.TextManager;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
@@ -42,6 +39,9 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
         /** Closes this tab, as the panel's back arrow asks. */
         @MainThread
         void closeStickers();
+
+        @MainThread
+        void sendAttachment(Attachment attachment, @Nullable View origin);
     }
 
     private static final String TAG = StickerFragment.class.getSimpleName();
@@ -53,29 +53,12 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
     // How big a sticker preview starts, before it grows to its full size.
     private static final float PREVIEW_START_SCALE = 0.6f;
 
-    public static final String ARG_MESSAGE = "message";
-
-    public static StickerFragment newInstance(Text text) {
-        StickerFragment fragment = new StickerFragment();
-        Bundle args = new Bundle();
-        args.putParcelable(ARG_MESSAGE, text);
-        fragment.setArguments(args);
-        return fragment;
-    }
-
-    /** The message being replied to; stickers go to its conversation. */
-    private Text mText;
-
     /** Holds Sticker Pack Manager's picker, or the built-in stickers in its place. */
     @Nullable
     private FrameLayout mRoot;
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        if (getArguments() != null) {
-            mText = getArguments().getParcelable(ARG_MESSAGE);
-        }
-
         mRoot = new FrameLayout(inflater.getContext());
         // Sticker Pack Manager's picker when it's installed and trusted, else the built-in stickers.
         View panel = StickerPanel.create(inflater.getContext(), this);
@@ -105,11 +88,14 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
     @MainThread
     @Override
     public void onSticker(@NonNull Uri uri, @NonNull String mimeType) {
-        Context context = getContext();
-        if (context == null) return;
-        // The same MMS image path as a built-in sticker: a GIF that fits stays animated.
-        TextManager.getInstance(context).send(new ImageAttachment(uri, Attachment.Type.HIGH_RES_IMAGE)).to(mText);
-        InteractionHaptics.confirm(mRoot);
+        sendSticker(uri, mRoot);
+    }
+
+    private void sendSticker(Uri uri, @Nullable View origin) {
+        if (getActivity() instanceof Host) {
+            // A GIF that fits stays animated through the MMS image path.
+            ((Host) getActivity()).sendAttachment(new ImageAttachment(uri, Attachment.Type.HIGH_RES_IMAGE), origin);
+        }
     }
 
     @MainThread
@@ -145,8 +131,7 @@ public class StickerFragment extends Fragment implements StickerPanel.Listener {
         gridView.setAdapter(new StickerAdapter(getContext(), new StickerAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(Sticker sticker) {
-                TextManager.getInstance(getContext()).send(new ImageAttachment(sticker.getUri(getContext()), Attachment.Type.HIGH_RES_IMAGE)).to(mText);
-                InteractionHaptics.confirm(gridView);
+                sendSticker(sticker.getUri(requireContext()), gridView);
             }
 
             @Override
