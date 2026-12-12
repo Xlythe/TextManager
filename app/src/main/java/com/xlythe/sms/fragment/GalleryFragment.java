@@ -54,6 +54,11 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         int conversationColor();
     }
 
+    /** A composer that also lets the user browse other folders and file providers. */
+    public interface FileBrowser extends Host {
+        boolean isImportingFiles();
+        void browseFiles();
+    }
 
     static String[] mediaPermissions() {
         if (Build.VERSION.SDK_INT >= 34) {
@@ -90,6 +95,8 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     private RecyclerView mAttachments;
     private View mPermissionPrompt;
     private View mManageSelection;
+    private View mBrowseFiles;
+    private View mImportProgress;
     /** Sends the picks from the panel, shown while there are any. */
     private ExtendedFloatingActionButton mSendPicks;
     /** Whether this screen has asked for where photos were taken, so a refusal isn't asked again in a loop. */
@@ -125,8 +132,15 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         mManageSelection = rootView.findViewById(R.id.manage_selection);
         mManageSelection.setOnClickListener(v -> requestMedia());
 
+        mBrowseFiles = rootView.findViewById(R.id.browse_files);
+        mImportProgress = rootView.findViewById(R.id.gallery_import_progress);
+
         mSendPicks = rootView.findViewById(R.id.send_picks);
         Host host = host();
+        if (host instanceof FileBrowser) {
+            mBrowseFiles.setVisibility(View.VISIBLE);
+            mBrowseFiles.setOnClickListener(v -> ((FileBrowser) host).browseFiles());
+        }
         if (host != null) {
             mSendPicks.setBackgroundTintList(ColorStateList.valueOf(host.conversationColor()));
             mSendPicks.setOnClickListener(v -> host.sendPicks());
@@ -231,6 +245,9 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     @Override
     public void onDestroyView() {
         LoaderManager.getInstance(this).destroyLoader(0);
+        mBrowseFiles = null;
+        mImportProgress = null;
+        mSendPicks = null;
         super.onDestroyView();
     }
 
@@ -266,6 +283,9 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     /** Shows the send button with the number of picks while there are any, and hides it when there are none. */
     private void showSendPicks(boolean animate) {
         Host host = host();
+        boolean importing = host instanceof FileBrowser && ((FileBrowser) host).isImportingFiles();
+        mBrowseFiles.setEnabled(!importing);
+        mImportProgress.setVisibility(importing ? View.VISIBLE : View.GONE);
         int picks = host != null ? host.sendablePicks() : 0;
         if (picks > 0) {
             mSendPicks.setText(String.valueOf(picks));

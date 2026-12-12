@@ -39,6 +39,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
@@ -90,12 +91,13 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 public class MessageActivity extends ThemedMessagingActivity
         implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener, StickerFragment.Host,
-        CameraFragment.Host, GalleryFragment.Host {
+        CameraFragment.Host, GalleryFragment.FileBrowser {
     /** How long the attachment row takes to leave for the sticker manager's pack row, or come back. */
     private static final long ROW_SWAP_MS = 300;
 
@@ -145,6 +147,9 @@ public class MessageActivity extends ThemedMessagingActivity
     @Nullable private TextView mNamePill;
     // The photos waiting in the composer to go with the next message.
     private ComposerTray mTray;
+    private MediaAttachmentImport mMediaImport;
+    private final ActivityResultLauncher<String[]> mOpenFiles = registerForActivityResult(
+            new ActivityResultContracts.OpenMultipleDocuments(), this::importFiles);
     // True while the composer shows the attachments instead of the field.
     private boolean mAttachmentsShown;
     // True once the name pill was tapped to bring the bar back while typing. Cleared when the
@@ -347,6 +352,16 @@ public class MessageActivity extends ThemedMessagingActivity
             return;
         }
         mSendSim = new SendSimPicker(this, mThread.getId(), this::recentSubscription);
+        mMediaImport = new ViewModelProvider(this).get(MediaAttachmentImport.class);
+        mMediaImport.importing().observe(this, importing -> onTrayChanged());
+        mMediaImport.ready().observe(this, result -> {
+            if (result == null) return;
+            mMediaImport.consumed();
+            for (Uri copy : result.copies) mTray.add(copy);
+            if (result.skippedMedia) {
+                Toast.makeText(this, R.string.gallery_attachment_unavailable, Toast.LENGTH_SHORT).show();
+            }
+        });
         useConversationTheme(mThread.getIdAsLong());
         if (mConversationInbox != null) {
             Parcelable scroll = savedInstanceState == null ? getIntent().getParcelableExtra(EXTRA_INBOX_SCROLL)
@@ -651,11 +666,11 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     public void setSendable(boolean sendable){
-        boolean canSend = mManager != null && mThread != null && mManager.isDefaultSmsPackage();
-        mSendButton.setEnabled(sendable && canSend);
+        boolean hasSmsRole = mManager != null && mThread != null && mManager.isDefaultSmsPackage();
+        mSendButton.setEnabled(sendable && hasSmsRole && !isImportingFiles());
         mSendButton.setVisibility(sendable ? View.VISIBLE : View.GONE);
         if (mVoiceShortcut != null) {
-            mVoiceShortcut.setEnabled(canSend);
+            mVoiceShortcut.setEnabled(hasSmsRole);
             mVoiceShortcut.setVisibility(sendable ? View.GONE : View.VISIBLE);
         }
     }
@@ -1099,11 +1114,12 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     protected void send() {
+        if (isImportingFiles()) return;
         chooseSendSubscription(mSendButton, subscriptionId -> send(mSendButton, subscriptionId));
     }
 
     private boolean send(@Nullable View origin, int subscriptionId) {
-        if (!mManager.isDefaultSmsPackage()) return false;
+        if (isImportingFiles() || !mManager.isDefaultSmsPackage()) return false;
         final String message = mEditText.getText().toString();
         List<Uri> photos = mTray.getPhotos();
         if (photos.isEmpty() && TextUtils.getTrimmedLength(message) == 0) return false;
@@ -1146,12 +1162,34 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     @Override
+    public boolean isImportingFiles() {
+        return mMediaImport != null && mMediaImport.isImporting();
+    }
+
+    @Override
+    public void browseFiles() {
+        if (isImportingFiles()) return;
+        try {
+            mOpenFiles.launch(new String[] {"image/*", "video/*"});
+        } catch (ActivityNotFoundException noFilesApp) {
+            Toast.makeText(this, R.string.gallery_files_unavailable, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void importFiles(@NonNull List<Uri> media) {
+        if (media.isEmpty() || mMediaImport == null || isImportingFiles()) return;
+        Toast.makeText(this, R.string.gallery_adding_attachments, Toast.LENGTH_SHORT).show();
+        mMediaImport.importMedia(this, media);
+    }
+
+    @Override
     public int sendablePicks() {
-        return mManager.isDefaultSmsPackage() ? mTray.getPhotos().size() : 0;
+        return !isImportingFiles() && mManager.isDefaultSmsPackage() ? mTray.getPhotos().size() : 0;
     }
 
     @Override
     public void sendPicks() {
+        if (sendablePicks() == 0) return;
         View origin = findViewById(R.id.send_picks);
         chooseSendSubscription(origin, subscriptionId -> {
             if (send(origin, subscriptionId)) {

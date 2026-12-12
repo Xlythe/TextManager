@@ -61,6 +61,10 @@
     <!-- The gallery panel's items, as TalkBack reads them, and a picked one's place among the picks. -->
     <string name="gallery_photo">Photo</string>
     <string name="gallery_video">Video</string>
+    <string name="gallery_browse_files">Browse files</string>
+    <string name="gallery_adding_attachments">Adding attachments…</string>
+    <string name="gallery_attachment_unavailable">Couldn’t add the selected media</string>
+    <string name="gallery_files_unavailable">Android’s file picker is unavailable</string>
     <string name="gallery_picked">Picked, %d</string>
     <plurals name="gallery_send_picks">
         <item quantity="one">Send %d attachment</item>
