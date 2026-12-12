@@ -50,7 +50,7 @@ public class InboxOrganizationTest {
         assertTrue(state.setPinned(42, CASEY, true, 100));
         RestoredThreads.messages = Arrays.asList(text(42, MORGAN, 101, true), text(100, CASEY, 100, true));
 
-        InboxOrganization.Result visible = inbox.load(InboxFilter.ALL, false);
+        InboxOrganization.Result visible = inbox.load(InboxFilter.ALL, InboxOrganization.Folder.INBOX);
         assertEquals(Collections.singleton(100L), visible.pinned);
         assertEquals(100L, visible.threads.get(0).getIdAsLong());
         assertEquals(42L, visible.threads.get(1).getIdAsLong());
@@ -60,12 +60,12 @@ public class InboxOrganizationTest {
     @Test public void newIncomingMessageReturnsAnArchivedThreadToTheInbox() {
         state.setArchived(42, CASEY, true, 100);
         RestoredThreads.messages = Collections.singletonList(text(42, CASEY, 99, true));
-        assertTrue(inbox.load(InboxFilter.ALL, false).threads.isEmpty());
-        assertEquals(42L, inbox.load(InboxFilter.ALL, true).threads.get(0).getIdAsLong());
+        assertTrue(inbox.load(InboxFilter.ALL, InboxOrganization.Folder.INBOX).threads.isEmpty());
+        assertEquals(42L, inbox.load(InboxFilter.ALL, InboxOrganization.Folder.ARCHIVE).threads.get(0).getIdAsLong());
 
         RestoredThreads.messages = Collections.singletonList(text(42, CASEY, 101, true));
-        assertEquals(42L, inbox.load(InboxFilter.ALL, false).threads.get(0).getIdAsLong());
-        assertTrue(inbox.load(InboxFilter.ALL, true).threads.isEmpty());
+        assertEquals(42L, inbox.load(InboxFilter.ALL, InboxOrganization.Folder.INBOX).threads.get(0).getIdAsLong());
+        assertTrue(inbox.load(InboxFilter.ALL, InboxOrganization.Folder.ARCHIVE).threads.isEmpty());
     }
 
     @Test public void unpinningMakesRoomForAnotherConversation() {
@@ -81,6 +81,24 @@ public class InboxOrganizationTest {
         state.setArchived(42, CASEY, true, 100);
         InboxOrganization.onReceived(RuntimeEnvironment.getApplication(), text(42, CASEY, 95, true), 105);
         assertTrue(state.list().isEmpty());
+    }
+
+    @Test public void spamStaysInItsFolderAfterDeliveryAndKeepsStarredMessages() {
+        state.setStarred(42, CASEY, "sms:17:99", true);
+        state.setArchived(42, CASEY, true, 100);
+        state.setSpam(42, CASEY, true);
+        Text received = text(42, CASEY, 101, true);
+        RestoredThreads.messages = Collections.singletonList(received);
+
+        assertTrue(InboxOrganization.onReceived(RuntimeEnvironment.getApplication(), received, 101));
+        assertTrue(inbox.load(InboxFilter.ALL, InboxOrganization.Folder.INBOX).threads.isEmpty());
+        assertTrue(inbox.load(InboxFilter.ALL, InboxOrganization.Folder.ARCHIVE).threads.isEmpty());
+        assertEquals(42L, inbox.load(InboxFilter.ALL, InboxOrganization.Folder.SPAM).threads.get(0).getIdAsLong());
+
+        state.setSpam(42, CASEY, false);
+        assertFalse(InboxOrganization.onReceived(RuntimeEnvironment.getApplication(), received, 102));
+        assertEquals(42L, inbox.load(InboxFilter.ALL, InboxOrganization.Folder.INBOX).threads.get(0).getIdAsLong());
+        assertTrue(state.isStarred(42, "sms:17:99"));
     }
 
     private static Text text(long thread, String address, long timestamp, boolean incoming) {

@@ -64,7 +64,7 @@ public class MessageReceiver extends TextReceiver {
         BACKGROUND.execute(() -> {
             try {
                 try {
-                    InboxOrganization.onReceived(context, text, arrivedAt);
+                    if (InboxOrganization.onReceived(context, text, arrivedAt)) return;
                 } catch (RuntimeException failure) {
                     Log.w(TAG, "Could not update the archived conversation", failure);
                 }

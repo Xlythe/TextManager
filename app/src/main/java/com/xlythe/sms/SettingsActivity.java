@@ -46,5 +46,6 @@ public final class SettingsActivity extends ThemedMessagingActivity {
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
         });
+        findViewById(R.id.show_blocked_numbers).setOnClickListener(view -> SpamActions.showBlockedNumbers(this));
     }
 }

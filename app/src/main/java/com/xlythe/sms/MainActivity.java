@@ -49,6 +49,7 @@ import com.google.android.material.floatingactionbutton.ExtendedFloatingActionBu
 import com.google.android.material.snackbar.BaseTransientBottomBar;
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
+import com.xlythe.sms.InboxOrganization.Folder;
 import com.xlythe.sms.adapter.ThreadAdapter;
 import com.xlythe.sms.decoration.HeadersDecoration;
 import com.xlythe.sms.decoration.ThreadsItemDecoration;
@@ -121,12 +122,12 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private static final String KEY_REQUEST_PERMISSIONS_FLAG = "request_permissions";
     private static final String KEY_REQUEST_BUBBLE_PERMISSIONS_FLAG = "request_bubble_permissions";
     private static final String KEY_INBOX_FILTER = "inbox_filter";
-    static final String EXTRA_ARCHIVE = "open_archive";
+    static final String EXTRA_FOLDER = "open_inbox_folder";
     private static final Executor INBOX_EDITS = Executors.newSingleThreadExecutor();
 
     private TextManager mManager;
     private InboxOrganization mOrganization;
-    private boolean mArchive;
+    private Folder mFolder;
     private Thread.ThreadCursor mThreads;
 
     private ViewGroup mEmptyState;
@@ -167,10 +168,10 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private ActionMode mActionMode;
 
     private boolean mActionBarCollapsed = false;
-    private final OnBackPressedCallback mArchiveBack = new OnBackPressedCallback(false) {
+    private final OnBackPressedCallback mFolderBack = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() {
             if (mActionMode != null) mActionMode.finish();
-            else showArchive(false);
+            else showFolder(Folder.INBOX);
         }
     };
 
@@ -181,9 +182,9 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        mArchive = savedInstanceState == null ? getIntent().getBooleanExtra(EXTRA_ARCHIVE, false)
-                : savedInstanceState.getBoolean(EXTRA_ARCHIVE);
-        getOnBackPressedDispatcher().addCallback(this, mArchiveBack);
+        mFolder = Folder.named(savedInstanceState == null ? getIntent().getStringExtra(EXTRA_FOLDER)
+                : savedInstanceState.getString(EXTRA_FOLDER));
+        getOnBackPressedDispatcher().addCallback(this, mFolderBack);
         View inbox = getLayoutInflater().inflate(R.layout.activity_main, null);
         TextView detail = new TextView(this);
         detail.setText(R.string.open_conversation_hint);
@@ -232,8 +233,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         ConversationState.get(this).receivedWhileArchived().observe(this, thread -> {
             if (mAdapter != null && mFab.isEnabled()) mMessageObserver.notifyDataChanged();
         });
-        new InboxSwipe(mRecyclerView, () -> mFab.isEnabled() && mActionMode == null,
-                () -> mArchive, this::onConversationSwiped);
+        new InboxSwipe(mRecyclerView, () -> mFab.isEnabled() && mActionMode == null && mFolder != Folder.SPAM,
+                () -> mFolder == Folder.ARCHIVE, this::onConversationSwiped);
         mRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
@@ -306,7 +307,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     protected void onSaveInstanceState(@NonNull Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt(KEY_INBOX_FILTER, mInboxFilter.chipId);
-        state.putBoolean(EXTRA_ARCHIVE, mArchive);
+        state.putString(EXTRA_FOLDER, mFolder.name());
     }
 
     @SuppressLint("NewApi")
@@ -471,7 +472,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         setComposeAvailable(true);
         if (!newAdapter && regainedAccess) {
             mMessageObserver.notifyDataChanged();
-        } else if (newAdapter || mInboxFilter == InboxFilter.PERSONAL || mArchive || mOrganization.hasSavedState()) {
+        } else if (newAdapter || mInboxFilter == InboxFilter.PERSONAL
+                || mFolder != Folder.INBOX || mOrganization.hasSavedState()) {
             refreshFilter(newAdapter);
         } else {
             updateEmptyState();
@@ -485,11 +487,11 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             invalidateOptionsMenu();
             if (available) loadInboxAvatar();
         }
-        boolean inbox = available && !mArchive;
+        boolean inbox = available && mFolder == Folder.INBOX;
         getSupportActionBar().setDisplayShowTitleEnabled(!inbox);
-        getSupportActionBar().setDisplayHomeAsUpEnabled(mArchive);
-        getSupportActionBar().setTitle(mArchive ? R.string.inbox_archive : R.string.app_name);
-        mArchiveBack.setEnabled(mArchive);
+        getSupportActionBar().setDisplayHomeAsUpEnabled(mFolder != Folder.INBOX);
+        getSupportActionBar().setTitle(mFolder.title);
+        mFolderBack.setEnabled(mFolder != Folder.INBOX);
         findViewById(R.id.inbox_search_bar).setVisibility(inbox ? View.VISIBLE : View.GONE);
         mInboxFilters.setVisibility(inbox ? View.VISIBLE : View.GONE);
         if (!available) cancelFilter();
@@ -506,13 +508,13 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private void updateEmptyState() {
         boolean empty = mAdapter.getItemCount() == 0;
         boolean loading = empty && mFilterJob != null;
-        boolean all = !mArchive && mInboxFilter == InboxFilter.ALL;
+        boolean all = mFolder == Folder.INBOX && mInboxFilter == InboxFilter.ALL;
         findViewById(R.id.inbox_filter_progress).setVisibility(loading ? View.VISIBLE : View.GONE);
         mEmptyState.setVisibility(empty && !loading ? View.VISIBLE : View.GONE);
         findViewById(R.id.inbox_empty_background).setVisibility(all ? View.VISIBLE : View.GONE);
         findViewById(R.id.empty_illustration).setVisibility(all && !mComposeInToolbar ? View.VISIBLE : View.GONE);
-        ((TextView) findViewById(R.id.empty_text)).setText(mArchive ? R.string.inbox_archive_empty
-                : all ? R.string.inbox_empty : R.string.inbox_filter_empty);
+        ((TextView) findViewById(R.id.empty_text)).setText(mFolder == Folder.INBOX && !all
+                ? R.string.inbox_filter_empty : mFolder.empty);
         mRecyclerView.setVisibility(empty ? View.GONE : View.VISIBLE);
     }
 
@@ -528,8 +530,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private void refreshFilter(boolean changed) {
         cancelFilter();
         InboxFilter filter = mInboxFilter;
-        boolean archive = mArchive;
-        if (!archive && filter == InboxFilter.ALL && !mOrganization.hasSavedState()) {
+        Folder folder = mFolder;
+        if (folder == Folder.INBOX && filter == InboxFilter.ALL && !mOrganization.hasSavedState()) {
             showFilteredThreads(null, Collections.emptySet());
             return;
         }
@@ -538,7 +540,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mFilterJob = mInboxWorker.submit(() -> {
             InboxOrganization.Result matches;
             try {
-                matches = mOrganization.load(filter, archive);
+                matches = mOrganization.load(filter, folder);
             } catch (SecurityException revoked) {
                 matches = new InboxOrganization.Result(Collections.emptyList(), Collections.emptySet());
             }
@@ -560,14 +562,14 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         updateEmptyState();
     }
 
-    private void showArchive(boolean archive) {
-        if (mArchive == archive || !mFab.isEnabled()) return;
+    private void showFolder(Folder folder) {
+        if (mFolder == folder || !mFab.isEnabled()) return;
         if (mActionMode != null) mActionMode.finish();
-        if (!archive && getIntent().getBooleanExtra(EXTRA_ARCHIVE, false)) {
+        if (folder == Folder.INBOX && Folder.named(getIntent().getStringExtra(EXTRA_FOLDER)) != Folder.INBOX) {
             finish();
             return;
         }
-        mArchive = archive;
+        mFolder = folder;
         setComposeAvailable(true);
         invalidateOptionsMenu();
         mAppBar.setExpanded(true, false);
@@ -635,7 +637,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
 
     private void onConversationSwiped(Thread thread, InboxSwipe.Action action, int position) {
         if (action == InboxSwipe.Action.ARCHIVE) {
-            setArchived(Collections.singleton(thread), !mArchive, true);
+            setArchived(Collections.singleton(thread), mFolder == Folder.INBOX, true);
             return;
         }
         if (position != RecyclerView.NO_POSITION) mAdapter.notifyItemChanged(position);
@@ -823,10 +825,13 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             Set<Thread> selected = mAdapter.getSelectedItems();
             boolean single = selected.size() == 1;
             MenuItem pin = menu.findItem(R.id.menu_pin);
-            pin.setVisible(!mArchive && single);
+            pin.setVisible(mFolder == Folder.INBOX && single);
             if (single) pin.setTitle(mAdapter.isPinned(selected.iterator().next())
                     ? R.string.inbox_unpin : R.string.inbox_pin);
-            menu.findItem(R.id.menu_archive).setTitle(mArchive ? R.string.inbox_unarchive : R.string.inbox_archive);
+            menu.findItem(R.id.menu_archive).setVisible(mFolder != Folder.SPAM)
+                    .setTitle(mFolder == Folder.ARCHIVE ? R.string.inbox_unarchive : R.string.inbox_archive);
+            menu.findItem(R.id.menu_spam).setVisible(single)
+                    .setTitle(mFolder == Folder.SPAM ? R.string.spam_not_spam : R.string.spam_actions);
             return true;
         }
 
@@ -835,7 +840,11 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             Set<Thread> threads = new HashSet<>(mAdapter.getSelectedItems());
             int id = item.getItemId();
             if (id == R.id.menu_remove) deleteThreads(threads);
-            else if (id == R.id.menu_archive) setArchived(threads, !mArchive, true);
+            else if (id == R.id.menu_archive) setArchived(threads, mFolder == Folder.INBOX, true);
+            else if (id == R.id.menu_spam && threads.size() == 1) {
+                SpamActions.show(MainActivity.this, mManager, mOrganization, threads.iterator().next(),
+                        () -> refreshFilter(false));
+            }
             else if (id == R.id.menu_pin && threads.size() == 1) {
                 Thread thread = threads.iterator().next();
                 setPinned(thread, !mAdapter.isPinned(thread));
@@ -860,9 +869,11 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     public boolean onCreateOptionsMenu(Menu menu) {
         // Inflate the menu; this adds items to the action bar if it is present.
         getMenuInflater().inflate(R.menu.menu_main, menu);
-        menu.findItem(R.id.action_compose).setVisible(mComposeInToolbar && mFab.isEnabled() && !mArchive);
-        menu.findItem(R.id.action_archive).setVisible(mFab.isEnabled() && !mArchive);
-        menu.findItem(R.id.action_starred_messages).setVisible(mFab.isEnabled() && !mArchive);
+        boolean inbox = mFab.isEnabled() && mFolder == Folder.INBOX;
+        menu.findItem(R.id.action_compose).setVisible(inbox && mComposeInToolbar);
+        menu.findItem(R.id.action_archive).setVisible(inbox);
+        menu.findItem(R.id.action_spam).setVisible(inbox);
+        menu.findItem(R.id.action_starred_messages).setVisible(inbox);
         menu.findItem(R.id.action_settings).setVisible(!mFab.isEnabled());
         return true;
     }
@@ -871,8 +882,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
 
-        if (id == R.id.action_archive || (id == android.R.id.home && mArchive)) {
-            showArchive(id == R.id.action_archive);
+        if (id == R.id.action_archive || id == R.id.action_spam || (id == android.R.id.home && mFolder != Folder.INBOX)) {
+            showFolder(id == R.id.action_archive ? Folder.ARCHIVE : id == R.id.action_spam ? Folder.SPAM : Folder.INBOX);
             return true;
         }
         if (id == R.id.action_starred_messages) {
