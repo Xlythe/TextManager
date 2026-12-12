@@ -9,4 +9,13 @@
         android:title="@string/action_compose"
         android:visible="false"
         app:showAsAction="always" />
+    <item android:id="@+id/action_archive"
+        android:title="@string/inbox_archive"
+        app:showAsAction="never" />
+    <item android:id="@+id/action_starred_messages"
+        android:title="@string/search_starred"
+        app:showAsAction="never" />
+    <item android:id="@+id/action_spam"
+        android:title="@string/inbox_spam"
+        app:showAsAction="never" />
 </menu>

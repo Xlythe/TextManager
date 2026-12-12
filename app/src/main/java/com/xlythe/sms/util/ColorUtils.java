@@ -1,6 +1,7 @@
 package com.xlythe.sms.util;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.text.Html;
 import android.text.Spanned;
 
@@ -47,8 +48,38 @@ public class ColorUtils {
         return getColor(preset(context, threadId));
     }
 
+    /** Shared fill for a conversation's avatar, outgoing messages and composer actions. */
+    @ColorInt
+    public static int conversationFill(Context context, long threadId) {
+        return behindWhite(getColor(context, threadId));
+    }
+
     public static int getDarkColor(Context context, long threadId) {
         return getDarkColor(preset(context, threadId));
+    }
+
+    @ColorInt
+    public static int readableInk(@ColorInt int background) {
+        return androidx.core.graphics.ColorUtils.calculateLuminance(background) >= 0.179
+                ? Color.BLACK : Color.WHITE;
+    }
+
+    /** Shades a conversation fill only far enough for its white foreground to read at 4.5:1. */
+    @ColorInt
+    public static int behindWhite(@ColorInt int color) {
+        if (androidx.core.graphics.ColorUtils.calculateContrast(Color.WHITE, color) >= 4.5) return color;
+        float tooLight = 0f;
+        float readable = 1f;
+        while (readable - tooLight > 1f / 256f) {
+            float shade = (tooLight + readable) / 2f;
+            int fill = androidx.core.graphics.ColorUtils.blendARGB(color, Color.BLACK, shade);
+            if (androidx.core.graphics.ColorUtils.calculateContrast(Color.WHITE, fill) >= 4.5) {
+                readable = shade;
+            } else {
+                tooLight = shade;
+            }
+        }
+        return androidx.core.graphics.ColorUtils.blendARGB(color, Color.BLACK, readable);
     }
     /**
      * The conversation's accent colour. Each preset is

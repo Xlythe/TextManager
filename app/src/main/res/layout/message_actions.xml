@@ -89,6 +89,12 @@
                         app:drawableTint="@color/scheme_on_surface_variant" />
 
                     <TextView
+                        android:id="@+id/action_star"
+                        style="@style/MessageAction"
+                        android:text="@string/message_star"
+                        app:drawableStartCompat="@drawable/ic_message_action_star" />
+
+                    <TextView
                         android:id="@+id/action_details"
                         style="@style/MessageAction"
                         android:text="@string/action_details"

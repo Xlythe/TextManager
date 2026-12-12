@@ -328,7 +328,7 @@ public class MessageActionsTest {
         MessageActivity activity = open(/* isDefault= */ true);
         java.util.concurrent.atomic.AtomicReference<String> body = new java.util.concurrent.atomic.AtomicReference<>();
         Dialog card = MessageActions.show(activity,
-                new View[] {bubble(activity, Gravity.TOP | Gravity.END)}, MESSAGE, true,
+                new View[] {bubble(activity, Gravity.TOP | Gravity.END)}, MESSAGE, true, null,
                 new MessageActions.Listener() {
                     @Override
                     public void onCopy(Text text) {}

@@ -20,6 +20,9 @@ import android.provider.MediaStore;
 import android.util.Log;
 import android.util.TypedValue;
 
+import androidx.annotation.ColorInt;
+import androidx.annotation.Nullable;
+
 import com.xlythe.sms.R;
 import com.xlythe.sms.util.ContactColors;
 import com.xlythe.textmanager.text.Contact;
@@ -40,15 +43,20 @@ public class ProfileDrawable extends Drawable {
     private final float mFontSizeInSp;
     private final Bitmap[] mBitmaps;
     private final int mBitmapSize;
-
     private final Set<Contact> mContacts;
+    @Nullable private final Integer mConversationFill;
 
     public ProfileDrawable(Context context, Contact... contacts) {
         this(context, new HashSet<>(Arrays.asList(contacts)));
     }
 
     public ProfileDrawable(Context context, Set<Contact> contacts) {
-        this(context, contacts, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, DRAWABLE_SIZE_DP, context.getResources().getDisplayMetrics()));
+        this(context, contacts, null);
+    }
+
+    public ProfileDrawable(Context context, Set<Contact> contacts, @ColorInt @Nullable Integer conversationFill) {
+        this(context, contacts, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, DRAWABLE_SIZE_DP,
+                context.getResources().getDisplayMetrics()), conversationFill);
     }
 
     /**
@@ -56,8 +64,14 @@ public class ProfileDrawable extends Drawable {
      * The initial keeps its proportion to the avatar.
      */
     ProfileDrawable(Context context, Set<Contact> contacts, float sizeInPx) {
+        this(context, contacts, sizeInPx, null);
+    }
+
+    private ProfileDrawable(Context context, Set<Contact> contacts, float sizeInPx,
+            @ColorInt @Nullable Integer conversationFill) {
         mContext = context;
         mContacts = contacts;
+        mConversationFill = conversationFill;
 
         mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         mPaint.setStyle(Paint.Style.FILL);
@@ -166,7 +180,7 @@ public class ProfileDrawable extends Drawable {
     }
 
     private void drawName(Canvas canvas, char initial) {
-        mPaint.setColor(themedColor("onAccent", mContext.getResources().getColor(R.color.text)));
+        mPaint.setColor(themedColor("onAccent", Color.WHITE));
         mPaint.setTextSize(mFontSizeInSp);
         mPaint.setTextAlign(Paint.Align.CENTER);
 
@@ -194,7 +208,8 @@ public class ProfileDrawable extends Drawable {
     }
 
     private void drawBackground(Canvas canvas, Contact contact) {
-        mPaint.setColor(themedColor("accent", ContactColors.get(mContext, contact.getNumber())));
+        int fill = mConversationFill != null ? mConversationFill : ContactColors.get(mContext, contact.getNumber());
+        mPaint.setColor(themedColor("accent", fill));
         canvas.drawCircle(mDrawableSizeInPx / 2, mDrawableSizeInPx / 2, mDrawableSizeInPx / 2, mPaint);
     }
 

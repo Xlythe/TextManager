@@ -27,7 +27,6 @@ import android.content.res.TypedArray;
 import android.content.res.XmlResourceParser;
 import android.net.Uri;
 import android.os.Build;
-import android.view.HapticFeedbackConstants;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.Xml;
@@ -55,7 +54,6 @@ import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.messaging.theme.MessagingTheme;
 import com.xlythe.sms.adapter.ThreadAdapter;
 import com.xlythe.sms.util.ColorUtils;
@@ -256,7 +254,6 @@ public class MainActivityTest {
     @Config(minSdk = 30)
     public void theAppBarStartsBelowTheStatusBarAndTheListEndsAboveTheNavigationBar() {
         // The window hands the status and navigation insets to the layout.
-        skipBubblePrompt();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
         int fabMargin = activity.getResources().getDimensionPixelSize(R.dimen.fab_margin);
@@ -280,7 +277,6 @@ public class MainActivityTest {
     @Config(minSdk = 30)
     public void aNavigationBarAlongTheSideIsKeptClearOf() {
         // A phone in landscape with three-button navigation puts the bar along a side.
-        skipBubblePrompt();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
         int fabMargin = activity.getResources().getDimensionPixelSize(R.dimen.fab_margin);
@@ -301,7 +297,6 @@ public class MainActivityTest {
     @Test
     @Config(minSdk = 30)
     public void theListReachesUnderACutoutAndItsHeadersKeepClearOfIt() {
-        skipBubblePrompt();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
         RecyclerView list = activity.findViewById(R.id.list);
@@ -324,7 +319,6 @@ public class MainActivityTest {
     @Config(minSdk = 30)
     public void rowsScrollingUnderTheGestureHandleAreVeiled() {
         // Under a bare handle, a row's text would read as struck through.
-        skipBubblePrompt();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
 
@@ -344,7 +338,6 @@ public class MainActivityTest {
     @Test
     @Config(minSdk = 30)
     public void threeButtonsKeepTheScrimTheSystemDraws() {
-        skipBubblePrompt();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
 
@@ -357,88 +350,6 @@ public class MainActivityTest {
         View space = activity.findViewById(R.id.navigation_bar_space);
         assertEquals(NAVIGATION_BAR, space.getLayoutParams().height);
         assertEquals(Color.TRANSPARENT, colorOf(space));
-        controller.pause().stop().destroy();
-    }
-
-    @Test
-    @Config(minSdk = 30)
-    public void theButtonSitsOnTheBubblePromptNotABarsHeightAboveIt() {
-        // Until bubbles are allowed the list asks for them in a snackbar, which keeps clear of the
-        // navigation bar itself.
-        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
-        MainActivity activity = controller.get();
-        int fabMargin = activity.getResources().getDimensionPixelSize(R.dimen.fab_margin);
-
-        layOutUnder(activity, new WindowInsetsCompat.Builder()
-                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
-                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, NAVIGATION_BAR))
-                .build());
-
-        View snackbar = null;
-        CoordinatorLayout root = (CoordinatorLayout) activity.findViewById(R.id.fab).getParent();
-        for (int i = 0; i < root.getChildCount(); i++) {
-            if (root.getChildAt(i) instanceof Snackbar.SnackbarLayout) snackbar = root.getChildAt(i);
-        }
-        int[] prompt = new int[2];
-        snackbar.getLocationInWindow(prompt);
-        assertEquals(prompt[1] - fabMargin, bottomOf(activity.findViewById(R.id.fab)));
-        controller.pause().stop().destroy();
-    }
-
-    @Test
-    @Config(minSdk = 30)
-    public void theBubblePromptCanBeSwipedAwayInEitherDirection() {
-        for (float direction : new float[] {-1, 1}) {
-            context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit().clear().commit();
-            ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
-            MainActivity activity = controller.get();
-            layOutUnder(activity, barAlongTheBottom());
-            View prompt = bubblePrompt(activity);
-
-            swipe(prompt, direction * prompt.getWidth());
-
-            assertNull("Swiping " + (direction < 0 ? "left" : "right"), bubblePrompt(activity));
-            int effect = Build.VERSION.SDK_INT >= 34 ? HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
-                    : HapticFeedbackConstants.CONTEXT_CLICK;
-            assertEquals(effect, shadowOf(prompt).lastHapticFeedbackPerformed());
-            controller.pause().stop().destroy();
-        }
-    }
-
-    @Test
-    @Config(minSdk = 30)
-    public void aBubblePromptSwipedAwayDoesNotComeBack() {
-        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
-        MainActivity activity = controller.get();
-        layOutUnder(activity, barAlongTheBottom());
-        View prompt = bubblePrompt(activity);
-
-        swipe(prompt, prompt.getWidth());
-        // Opening a conversation and coming back, then opening the app again.
-        controller.pause().stop().restart().start().resume();
-        layOutUnder(activity, barAlongTheBottom());
-        assertNull(bubblePrompt(activity));
-        controller.pause().stop().destroy();
-
-        ActivityController<MainActivity> again = Robolectric.buildActivity(MainActivity.class).setup();
-        layOutUnder(again.get(), barAlongTheBottom());
-        assertNull(bubblePrompt(again.get()));
-        again.pause().stop().destroy();
-    }
-
-    @Test
-    @Config(minSdk = 30)
-    public void returningToTheListKeepsTheBubblePromptItShows() {
-        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
-        MainActivity activity = controller.get();
-        layOutUnder(activity, barAlongTheBottom());
-        View prompt = bubblePrompt(activity);
-
-        // Opening a conversation and coming back.
-        controller.pause().stop().restart().start().resume();
-        layOutUnder(activity, barAlongTheBottom());
-
-        assertSame(prompt, bubblePrompt(activity));
         controller.pause().stop().destroy();
     }
 
@@ -548,7 +459,6 @@ public class MainActivityTest {
 
     @Test
     public void theToolbarOnlyCollapsesWhenConversationsOverflowTheInbox() {
-        skipBubblePrompt();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
         Toolbar toolbar = activity.findViewById(R.id.toolbar);
@@ -631,7 +541,6 @@ public class MainActivityTest {
 
     @Test
     public void theLastConversationScrollsAboveTheComposeButtonInBothDirections() {
-        skipBubblePrompt();
         for (int direction : new int[]{View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
             ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
             MainActivity activity = controller.get();
@@ -660,43 +569,9 @@ public class MainActivityTest {
         }
     }
 
-    @Test
-    @Config(minSdk = 30)
-    public void theLastConversationScrollsAboveTheBubblePrompt() {
-        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
-        MainActivity activity = controller.get();
-        RecyclerView list = activity.findViewById(R.id.list);
-
-        layOutUnder(activity, barAlongTheBottom());
-        View prompt = bubblePrompt(activity);
-        View navigationBarSpace = activity.findViewById(R.id.navigation_bar_space);
-        assertEquals(NAVIGATION_BAR, navigationBarSpace.getHeight());
-        assertTrue(prompt.getHeight() > 0);
-        int composeButton = composeButtonClearance(activity);
-        assertEquals(NAVIGATION_BAR + navigationBarSpace.getTop() - prompt.getTop() + composeButton,
-                list.getPaddingBottom());
-
-        // A later pass of the insets keeps the room.
-        layOutUnder(activity, barAlongTheBottom());
-        assertEquals(NAVIGATION_BAR + navigationBarSpace.getTop() - prompt.getTop() + composeButton,
-                list.getPaddingBottom());
-
-        // The compose button still needs clearance after the prompt is dismissed.
-        swipe(prompt, prompt.getWidth());
-        assertNull(bubblePrompt(activity));
-        assertEquals(NAVIGATION_BAR + composeButton, list.getPaddingBottom());
-        controller.pause().stop().destroy();
-    }
-
     private static int composeButtonClearance(MainActivity activity) {
         View button = activity.findViewById(R.id.fab);
         return button.getHeight() + margins(button).bottomMargin;
-    }
-
-    /** Records that the list already asked for bubbles, as after a tap on the prompt, so it doesn't ask again. */
-    private void skipBubblePrompt() {
-        context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit()
-                .putBoolean("request_bubble_permissions", true).commit();
     }
 
     /** A status bar along the top and a navigation bar along the bottom, as on a phone held upright. */
@@ -705,16 +580,6 @@ public class MainActivityTest {
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, STATUS_BAR, 0, 0))
                 .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, NAVIGATION_BAR))
                 .build();
-    }
-
-    /** The snackbar asking for bubbles, or null if none shows. */
-    @Nullable
-    private static View bubblePrompt(MainActivity activity) {
-        CoordinatorLayout root = (CoordinatorLayout) activity.findViewById(R.id.fab).getParent();
-        for (int i = 0; i < root.getChildCount(); i++) {
-            if (root.getChildAt(i) instanceof Snackbar.SnackbarLayout) return root.getChildAt(i);
-        }
-        return null;
     }
 
     /**
@@ -767,23 +632,6 @@ public class MainActivityTest {
     }
 
     /** Drags a finger sideways across the view by the given distance, a positive one to the right, and lets go. */
-    private static void swipe(View view, float distance) {
-        ViewGroup parent = (ViewGroup) view.getParent();
-        float x = view.getLeft() + view.getWidth() / 2f;
-        float y = view.getTop() + view.getHeight() / 2f;
-        long start = SystemClock.uptimeMillis();
-        int steps = 10;
-        parent.dispatchTouchEvent(MotionEvent.obtain(start, start, MotionEvent.ACTION_DOWN, x, y, 0));
-        for (int i = 1; i <= steps; i++) {
-            parent.dispatchTouchEvent(MotionEvent.obtain(start, start + i * 16L, MotionEvent.ACTION_MOVE,
-                    x + distance * i / steps, y, 0));
-        }
-        parent.dispatchTouchEvent(MotionEvent.obtain(start, start + steps * 16L, MotionEvent.ACTION_UP,
-                x + distance, y, 0));
-        // Long enough for the snackbar to finish sliding away.
-        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
-    }
-
     /** Where the view's bottom edge is in the window. */
     private static int bottomOf(View view) {
         int[] location = new int[2];

@@ -11,6 +11,8 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.PorterDuff;
@@ -39,6 +41,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
@@ -64,11 +67,9 @@ import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Contact;
-import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.Thread;
-import com.xlythe.textmanager.text.VideoAttachment;
 import com.xlythe.textmanager.text.util.MessageUtils;
 import com.xlythe.textmanager.text.util.Utils;
 
@@ -77,6 +78,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.function.IntConsumer;
 
 import androidx.activity.OnBackPressedCallback;
@@ -94,14 +97,16 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 public class MessageActivity extends ThemedMessagingActivity
         implements MessageAdapter.OnClickListener, VoiceNoteComposer.Listener, StickerFragment.Host,
-        CameraFragment.Host, GalleryFragment.Host {
+        CameraFragment.Host, GalleryFragment.FileBrowser {
     /** How long the attachment row takes to leave for the sticker manager's pack row, or come back. */
     private static final long ROW_SWAP_MS = 300;
+    private static final Executor STAR_EDITS = Executors.newSingleThreadExecutor();
 
     private static final String TAG = TextManager.class.getSimpleName();
     // Debug logs include conversation contents, so they stay off in builds people use.
@@ -122,6 +127,8 @@ public class MessageActivity extends ThemedMessagingActivity
 
     private int conversationColorPreset;
     private SendSimPicker mSendSim;
+    private ScheduledMessagePanel mScheduledMessages;
+    private boolean mSchedulingDraft;
 
     public static final String EXTRA_THREAD = "thread";
     static final String EXTRA_SEARCH_MATCH = "search_match";
@@ -152,6 +159,9 @@ public class MessageActivity extends ThemedMessagingActivity
     private SmartReplyStrip mSmartReplies;
     @Nullable private String mReplyAnchor;
     private int mReplyRequest;
+    private MediaAttachmentImport mMediaImport;
+    private final ActivityResultLauncher<String[]> mOpenFiles = registerForActivityResult(
+            new ActivityResultContracts.OpenMultipleDocuments(), this::importFiles);
     // True while the composer shows the attachments instead of the field.
     private boolean mAttachmentsShown;
     // True once the name pill was tapped to bring the bar back while typing. Cleared when the
@@ -188,7 +198,7 @@ public class MessageActivity extends ThemedMessagingActivity
     private ImageView mSendButton;
     private View mComposerField;
     private View mComposerAction;
-    private View mVoiceShortcut;
+    private ImageView mVoiceShortcut;
     @Nullable private String mDialNumber;
     /**
      * True while the attachment row is hidden for the sticker manager's pack row. Kept here
@@ -199,6 +209,7 @@ public class MessageActivity extends ThemedMessagingActivity
     @Nullable private ConversationInbox mConversationInbox;
     @Nullable private MessagingPanes mPanes;
     private TextManager mManager;
+    private InboxOrganization mOrganization;
     private MessageTextList mRecyclerView;
     private View mJumpToLatest;
     private MessageAdapter mAdapter;
@@ -298,6 +309,9 @@ public class MessageActivity extends ThemedMessagingActivity
 
         setSendable(false);
         mSendButton.setOnClickListener(v -> send());
+        mSendButton.setOnLongClickListener(v -> scheduleDraft());
+        ViewCompat.addAccessibilityAction(mSendButton, getString(R.string.scheduled_message_action),
+                (view, arguments) -> scheduleDraft());
 
         mEditText.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_DONE) {
@@ -345,6 +359,7 @@ public class MessageActivity extends ThemedMessagingActivity
                 new ComposerImages(this, mTray::add));
 
         mManager = TextManager.getInstance(getBaseContext());
+        mOrganization = new InboxOrganization(this, mManager);
         mThread = getIntent().getParcelableExtra(EXTRA_THREAD);
         if (mThread == null) {
             String id = getIntent().getStringExtra(EXTRA_THREAD_ID);
@@ -357,6 +372,18 @@ public class MessageActivity extends ThemedMessagingActivity
             return;
         }
         mSendSim = new SendSimPicker(this, mThread.getId(), this::recentSubscription);
+        mScheduledMessages = findViewById(R.id.scheduled_messages);
+        mScheduledMessages.bind(this, mManager, mThread);
+        mMediaImport = new ViewModelProvider(this).get(MediaAttachmentImport.class);
+        mMediaImport.importing().observe(this, importing -> onTrayChanged());
+        mMediaImport.ready().observe(this, result -> {
+            if (result == null) return;
+            mMediaImport.consumed();
+            for (Uri copy : result.copies) mTray.add(copy);
+            if (result.skippedMedia) {
+                Toast.makeText(this, R.string.gallery_attachment_unavailable, Toast.LENGTH_SHORT).show();
+            }
+        });
         useConversationTheme(mThread.getIdAsLong());
         if (mConversationInbox != null) {
             Parcelable scroll = savedInstanceState == null ? getIntent().getParcelableExtra(EXTRA_INBOX_SCROLL)
@@ -433,6 +460,9 @@ public class MessageActivity extends ThemedMessagingActivity
         mAdapter = new MessageAdapter(this, mManager.getMessageCursor(mThread));
         mAdapter.setOnClickListener(this);
         mRecyclerView.setTextAdapter(mAdapter);
+        View serviceBanner = findViewById(R.id.sms_service_retry_banner);
+        mManager.waitingForSmsService(mThread).observe(this,
+                waiting -> serviceBanner.setVisibility(Boolean.TRUE.equals(waiting) ? View.VISIBLE : View.GONE));
         if (savedInstanceState == null && getIntent().hasExtra(EXTRA_SEARCH_MATCH)) {
             long match = getIntent().getLongExtra(EXTRA_SEARCH_MATCH, RecyclerView.NO_ID);
             int position = mAdapter.findMessagePosition(match);
@@ -512,7 +542,8 @@ public class MessageActivity extends ThemedMessagingActivity
         if (recipients.isEmpty() || (coverSized && configuration.fontScale >= 1.5f)) {
             avatar.setVisibility(View.GONE);
         } else {
-            avatar.setImageDrawable(new ProfileDrawable(this, recipients));
+            Integer fill = recipients.size() == 1 ? conversationColor() : null;
+            avatar.setImageDrawable(new ProfileDrawable(this, recipients, fill));
         }
         TextView title = identity.findViewById(R.id.conversation_name);
         title.setText(name);
@@ -573,6 +604,17 @@ public class MessageActivity extends ThemedMessagingActivity
         findViewById(R.id.sticker_shortcut).setOnClickListener(v -> mStickerAttachments.performClick());
         mVoiceShortcut = findViewById(R.id.voice_shortcut);
         mVoiceShortcut.setOnClickListener(v -> mMicAttachments.performClick());
+        if (messagingTheme() == null) {
+            int accent = conversationColor();
+            ColorStateList fill = ColorStateList.valueOf(accent);
+            ColorStateList icon = new ColorStateList(
+                    new int[][] {{-android.R.attr.state_enabled}, {}},
+                    new int[] {0x61FFFFFF, Color.WHITE});
+            mSendButton.setBackgroundTintList(fill);
+            mVoiceShortcut.setBackgroundTintList(fill);
+            mSendButton.setImageTintList(icon);
+            mVoiceShortcut.setImageTintList(icon);
+        }
         updateSendable();
     }
 
@@ -705,11 +747,11 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     public void setSendable(boolean sendable){
-        boolean canSend = mManager != null && mThread != null && mManager.isDefaultSmsPackage();
-        mSendButton.setEnabled(sendable && canSend);
+        boolean hasSmsRole = mManager != null && mThread != null && mManager.isDefaultSmsPackage();
+        mSendButton.setEnabled(sendable && hasSmsRole && !isImportingFiles());
         mSendButton.setVisibility(sendable ? View.VISIBLE : View.GONE);
         if (mVoiceShortcut != null) {
-            mVoiceShortcut.setEnabled(canSend);
+            mVoiceShortcut.setEnabled(hasSmsRole);
             mVoiceShortcut.setVisibility(sendable ? View.GONE : View.VISIBLE);
         }
     }
@@ -729,7 +771,7 @@ public class MessageActivity extends ThemedMessagingActivity
         if (!mAttachmentsShown) {
             showAttachments(true, /* animate= */ true);
         }
-        int color = ColorUtils.getColor(this, mThread.getIdAsLong());
+        int color = conversationColor();
         ((ImageView) view).setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
         view.setEnabled(false);
         int viewId = view.getId();
@@ -981,14 +1023,14 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     @Override
+    public void onDeleteFailedSend(Text text) {
+        deleteMessage(text);
+    }
+
+    @Override
     public void onAttachmentClicked(Text text) {
-        if (MessageAdapter.hasFailed(text)) {
-            if (text.isIncoming()) {
-                mManager.downloadAttachment(text);
-            } else {
-                mManager.send(text);
-                InteractionHaptics.confirm(mRecyclerView);
-            }
+        if (text.isIncoming() && MessageAdapter.hasFailed(text)) {
+            mManager.downloadAttachment(text);
         } else if (text.getAttachment() != null
                 && (text.getAttachment().getType() == Attachment.Type.IMAGE
                 || text.getAttachment().getType() == Attachment.Type.VIDEO)) {
@@ -998,7 +1040,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public void onAttachmentClicked(Text text, Attachment attachment) {
-        if (MessageAdapter.hasFailed(text)) {
+        if (text.isIncoming() && MessageAdapter.hasFailed(text)) {
             onAttachmentClicked(text);
         } else {
             openMedia(attachment);
@@ -1030,7 +1072,8 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     public boolean onItemLongClicked(Text text, View... lifted) {
         // The row's handled long-click already plays Android's LONG_PRESS effect.
-        return MessageActions.show(this, lifted, text, mManager.isDefaultSmsPackage(), new MessageActions.Listener() {
+        Boolean starred = text.getIdAsLong() > 0 ? mOrganization.isStarred(text) : null;
+        return MessageActions.show(this, lifted, text, mManager.isDefaultSmsPackage(), starred, new MessageActions.Listener() {
             @Override
             public void onCopy(@NonNull Text message) {
                 copy(message);
@@ -1044,6 +1087,22 @@ public class MessageActivity extends ThemedMessagingActivity
             @Override
             public void onSave(@NonNull Text message) {
                 mAttachmentSaver.choose(message.getAttachments());
+            }
+
+            @Override
+            public void onStar(@NonNull Text message, boolean starred) {
+                Thread thread = mThread;
+                STAR_EDITS.execute(() -> {
+                    boolean saved = mOrganization.setStarred(thread, message, starred);
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        int feedback = !saved ? R.string.message_star_failed
+                                : starred ? R.string.message_starred : R.string.message_unstarred;
+                        Snackbar.make(mRecyclerView, feedback, Snackbar.LENGTH_SHORT)
+                                .setAnchorView(R.id.text_composer)
+                                .show();
+                    });
+                });
             }
 
             @Override
@@ -1075,6 +1134,10 @@ public class MessageActivity extends ThemedMessagingActivity
             return;
         }
 
+        if (mOrganization.isStarred(message)) {
+            Thread thread = mThread;
+            STAR_EDITS.execute(() -> mOrganization.setStarred(thread, message, false));
+        }
         // Refresh even when the provider doesn't publish a conversation change.
         mMessageObserver.notifyDataChanged();
         if (mAdapter.getItemCount() == 0) {
@@ -1157,11 +1220,34 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     protected void send() {
+        if (isImportingFiles()) return;
         chooseSendSubscription(mSendButton, subscriptionId -> send(mSendButton, subscriptionId));
     }
 
+    private boolean scheduleDraft() {
+        if (mSchedulingDraft || isImportingFiles() || !mManager.isDefaultSmsPackage()) return false;
+        String body = mEditText.getText().toString();
+        List<Uri> photos = new ArrayList<>(mTray.getPhotos());
+        if (photos.isEmpty() && TextUtils.getTrimmedLength(body) == 0) return false;
+        mScheduledMessages.chooseTime(System.currentTimeMillis() + 60 * 60 * 1000, when ->
+                chooseSendSubscription(mSendButton, subscription -> {
+                    if (mSchedulingDraft || isImportingFiles()) return;
+                    mSchedulingDraft = true;
+                    List<Attachment> attachments = new ArrayList<>(photos.size());
+                    for (Uri uri : photos) attachments.add(photo(uri));
+                    mScheduledMessages.schedule(body, attachments, subscription, when, scheduled -> {
+                        mSchedulingDraft = false;
+                        if (scheduled && body.contentEquals(mEditText.getText()) && photos.equals(mTray.getPhotos())) {
+                            mTray.clearSent();
+                            mEditText.setText(null);
+                        }
+                    });
+                }));
+        return true;
+    }
+
     private boolean send(@Nullable View origin, int subscriptionId) {
-        if (!mManager.isDefaultSmsPackage()) return false;
+        if (mSchedulingDraft || isImportingFiles() || !mManager.isDefaultSmsPackage()) return false;
         final String message = mEditText.getText().toString();
         List<Uri> photos = mTray.getPhotos();
         if (photos.isEmpty() && TextUtils.getTrimmedLength(message) == 0) return false;
@@ -1189,15 +1275,8 @@ public class MessageActivity extends ThemedMessagingActivity
         return mSendMotion == null ? null : mSendMotion.capture(origin);
     }
 
-    /**
-     * A photo or video waiting in the composer, as an attachment the send path compresses for MMS.
-     * Pasted photos are copies in the cache, which have no type and are always photos.
-     */
     private Attachment photo(Uri media) {
-        String type = getContentResolver().getType(media);
-        return type != null && type.startsWith("video/")
-                ? new VideoAttachment(media)
-                : new ImageAttachment(media, Attachment.Type.HIGH_RES_IMAGE);
+        return ComposerImages.attachmentFor(this, media);
     }
 
     @Override
@@ -1207,20 +1286,38 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public void togglePick(@NonNull Uri uri) {
-        if (mTray.orderOf(uri) > 0) {
-            mTray.remove(uri);
-        } else {
-            mTray.add(uri);
+        mTray.toggle(uri);
+    }
+
+    @Override
+    public boolean isImportingFiles() {
+        return mMediaImport != null && mMediaImport.isImporting();
+    }
+
+    @Override
+    public void browseFiles() {
+        if (isImportingFiles()) return;
+        try {
+            mOpenFiles.launch(new String[] {"image/*", "video/*"});
+        } catch (ActivityNotFoundException noFilesApp) {
+            Toast.makeText(this, R.string.gallery_files_unavailable, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void importFiles(@NonNull List<Uri> media) {
+        if (media.isEmpty() || mMediaImport == null || isImportingFiles()) return;
+        Toast.makeText(this, R.string.gallery_adding_attachments, Toast.LENGTH_SHORT).show();
+        mMediaImport.importMedia(this, media);
     }
 
     @Override
     public int sendablePicks() {
-        return mManager.isDefaultSmsPackage() ? mTray.getPhotos().size() : 0;
+        return !isImportingFiles() && mManager.isDefaultSmsPackage() ? mTray.getPhotos().size() : 0;
     }
 
     @Override
     public void sendPicks() {
+        if (sendablePicks() == 0) return;
         View origin = findViewById(R.id.send_picks);
         chooseSendSubscription(origin, subscriptionId -> {
             if (send(origin, subscriptionId)) {
@@ -1233,7 +1330,8 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public int conversationColor() {
-        return ColorUtils.getColor(this, mThread.getIdAsLong());
+        return messagingTheme() == null ? ColorUtils.conversationFill(this, mThread.getIdAsLong())
+                : messagingTheme().color("accent");
     }
 
     /** Lets Send send or not, and shows the gallery panel's picks as they now are. */
@@ -1256,6 +1354,10 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
         if (mSendSim != null) mSendSim.prepareMenu(menu.findItem(R.id.action_message_sim));
+        if (mThread != null) {
+            menu.findItem(R.id.action_conversation_spam).setTitle(mOrganization.isSpam(mThread)
+                    ? R.string.spam_not_spam : R.string.spam_actions);
+        }
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -1268,6 +1370,17 @@ public class MessageActivity extends ThemedMessagingActivity
             return true;
         } else if (id == R.id.action_message_sim && mSendSim != null) {
             mSendSim.pickPreference();
+            return true;
+        } else if (id == R.id.action_conversation_spam && mThread != null) {
+            Thread selected = mThread;
+            SpamActions.show(this, mManager, mOrganization, selected, () -> {
+                setResult(RESULT_OK);
+                if (selected.getId().equals(mThread.getId()) && mOrganization.isSpam(selected)) finish();
+                else {
+                    invalidateOptionsMenu();
+                    if (mConversationInbox != null) mConversationInbox.refresh();
+                }
+            });
             return true;
         } else if (id == R.id.action_conversation_call && mDialNumber != null) {
             try {

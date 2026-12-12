@@ -18,7 +18,6 @@
             android:layout_height="wrap_content"
             android:background="@color/app_bar"
             android:minHeight="?attr/actionBarSize" />
-
     </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.core.widget.NestedScrollView
@@ -35,19 +34,122 @@
             android:paddingHorizontal="24dp"
             android:paddingVertical="20dp">
 
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/settings_bubble_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/scheme_primary_container"
+                app:cardCornerRadius="20dp"
+                app:strokeWidth="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="16dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="8dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/settings_bubbles_card"
+                            android:textAppearance="?attr/textAppearanceTitleMedium"
+                            android:textColor="@color/scheme_on_primary_container" />
+
+                        <ImageButton
+                            android:id="@+id/settings_dismiss_bubbles"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/settings_dismiss_bubbles"
+                            android:padding="12dp"
+                            android:src="@drawable/ic_composer_photo_remove"
+                            app:tint="@color/scheme_on_primary_container" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/settings_enable_bubbles"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_enable_bubbles"
+                        android:textColor="@color/scheme_on_primary_container" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/verification_code_settings"
+                android:text="@string/settings_appearance"
                 android:textAppearance="?attr/textAppearanceTitleMedium"
                 android:textColor="?attr/colorPrimary" />
+
+            <include android:id="@+id/settings_theme" layout="@layout/settings_preference_row" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:paddingTop="8dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:labelFor="@+id/settings_text_size"
+                    android:text="@string/settings_text_size"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                <TextView
+                    android:id="@+id/settings_text_size_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="@color/secondaryText" />
+            </LinearLayout>
+
+            <com.google.android.material.slider.Slider
+                android:id="@id/settings_text_size"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:labelBehavior="gone" />
+
+            <TextView
+                android:id="@+id/settings_text_preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingBottom="12dp"
+                android:text="@string/settings_text_preview"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:textColor="@color/secondaryText" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="@string/settings_messages"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:textColor="?attr/colorPrimary" />
+
+            <include android:id="@+id/inbox_swipe_action" layout="@layout/settings_preference_row" />
+            <include android:id="@+id/settings_photo_quality" layout="@layout/settings_preference_row" />
+            <include android:id="@+id/settings_new_message_sim" layout="@layout/settings_preference_row" />
 
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/delete_verification_codes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:minHeight="48dp"
+                android:minHeight="56dp"
                 android:text="@string/verification_code_auto_delete"
                 android:textAppearance="?attr/textAppearanceBodyLarge" />
 
@@ -58,8 +160,26 @@
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textColor="@color/secondaryText" />
 
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="@string/settings_notifications"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:textColor="?attr/colorPrimary" />
+
+            <include android:id="@+id/settings_notification_controls" layout="@layout/settings_preference_row" />
+            <include android:id="@+id/settings_bubbles" layout="@layout/settings_preference_row" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="@string/settings_privacy"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:textColor="?attr/colorPrimary" />
+
+            <include android:id="@+id/show_blocked_numbers" layout="@layout/settings_preference_row" />
         </LinearLayout>
-
     </androidx.core.widget.NestedScrollView>
-
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.chip.Chip;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import com.xlythe.sms.adapter.MessageAdapter;
 import com.xlythe.sms.util.SystemBars;
@@ -49,11 +50,15 @@ import java.util.concurrent.Future;
 import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
 
 public final class MessageSearchActivity extends ThemedMessagingActivity {
+    static final String EXTRA_STARRED = "show_starred_messages";
     private static final long SEARCH_DELAY_MS = 200;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private final SearchAdapter adapter = new SearchAdapter();
     private TextManager manager;
+    private InboxOrganization organization;
+    private EditText query;
+    private boolean starredOnly;
     private TextView status;
     private View progress;
     private Future<?> search;
@@ -76,6 +81,7 @@ public final class MessageSearchActivity extends ThemedMessagingActivity {
         SystemBars.padForIme(findViewById(R.id.search_content));
 
         manager = TextManager.getInstance(this);
+        organization = new InboxOrganization(this, manager);
         status = findViewById(R.id.search_status);
         progress = findViewById(R.id.search_progress);
         RecyclerView results = findViewById(R.id.search_results);
@@ -84,7 +90,17 @@ public final class MessageSearchActivity extends ThemedMessagingActivity {
         adapter.setStateRestorationPolicy(RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY);
         results.setAdapter(adapter);
 
-        EditText query = findViewById(R.id.search_query);
+        query = findViewById(R.id.search_query);
+        starredOnly = state == null ? getIntent().getBooleanExtra(EXTRA_STARRED, false)
+                : state.getBoolean(EXTRA_STARRED);
+        Chip starred = findViewById(R.id.search_starred);
+        starred.setChecked(starredOnly);
+        updateQueryHint();
+        starred.setOnCheckedChangeListener((button, checked) -> {
+            starredOnly = checked;
+            updateQueryHint();
+            schedule(query.getText().toString().trim(), 0);
+        });
         query.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -96,7 +112,21 @@ public final class MessageSearchActivity extends ThemedMessagingActivity {
             WindowCompat.getInsetsController(getWindow(), query).hide(WindowInsetsCompat.Type.ime());
             return true;
         });
-        if (state == null) query.requestFocus();
+        if (state == null && !starredOnly) query.requestFocus();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (starredOnly && query != null) schedule(query.getText().toString().trim(), 0);
+    }
+
+    @Override protected void onSaveInstanceState(@NonNull Bundle state) {
+        state.putBoolean(EXTRA_STARRED, starredOnly);
+        super.onSaveInstanceState(state);
+    }
+
+    private void updateQueryHint() {
+        query.setHint(starredOnly ? R.string.search_starred_messages : R.string.search_messages);
     }
 
     private void schedule(String query, long delay) {
@@ -105,18 +135,23 @@ public final class MessageSearchActivity extends ThemedMessagingActivity {
         if (search != null) search.cancel(true);
         adapter.replace(Collections.emptyList());
         status.setVisibility(View.GONE);
-        progress.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
-        if (!query.isEmpty()) {
-            main.postDelayed(() -> search = reader.submit(() -> load(query, request)), delay);
+        boolean starred = starredOnly;
+        boolean canSearch = starred || !query.isEmpty();
+        progress.setVisibility(canSearch ? View.VISIBLE : View.GONE);
+        if (canSearch) {
+            main.postDelayed(() -> search = reader.submit(() -> load(query, starred, request)), delay);
         }
     }
 
-    private void load(String query, int request) {
+    private void load(String query, boolean starred, int request) {
         try {
             List<Result> matches = new ArrayList<>();
             Map<String, String> names = new HashMap<>();
-            for (Text text : manager.search(query).get()) {
+            List<Text> messages = starred ? organization.starredMessages() : manager.search(query).get();
+            for (Text text : messages) {
                 if (Thread.currentThread().isInterrupted()) return;
+                String body = text.getBody();
+                if (starred && !query.isEmpty() && (body == null || find(body, query) < 0)) continue;
                 String threadId = text.getThreadId();
                 String name = names.get(threadId);
                 if (name == null) {
@@ -124,9 +159,12 @@ public final class MessageSearchActivity extends ThemedMessagingActivity {
                     if (TextUtils.isEmpty(name)) name = getString(R.string.search_conversation);
                     names.put(threadId, name);
                 }
-                matches.add(new Result(text, name, snippet(text.getBody(), query)));
+                CharSequence excerpt = TextUtils.isEmpty(body) ? getString(R.string.search_attachment)
+                        : snippet(body, query);
+                matches.add(new Result(text, name, excerpt));
             }
-            main.post(() -> show(request, matches, R.string.search_no_messages));
+            main.post(() -> show(request, matches, starred && query.isEmpty()
+                    ? R.string.search_no_starred : R.string.search_no_messages));
         } catch (CancellationException cancelled) {
             // The search field changed while this request was running.
         } catch (RuntimeException unavailable) {
@@ -160,12 +198,8 @@ public final class MessageSearchActivity extends ThemedMessagingActivity {
     }
 
     static CharSequence snippet(String body, String query) {
-        int hit = 0;
-        while (hit <= body.length() - query.length()
-                && !body.regionMatches(true, hit, query, 0, query.length())) {
-            hit++;
-        }
-        boolean matched = hit <= body.length() - query.length();
+        int hit = query.isEmpty() ? -1 : find(body, query);
+        boolean matched = hit >= 0;
         int start = matched ? Math.max(0, hit - 30) : 0;
         int matchEnd = matched ? hit - start + query.length() : 0;
         int end = Math.min(body.length(), start + Math.max(160, matchEnd));
@@ -181,6 +215,13 @@ public final class MessageSearchActivity extends ThemedMessagingActivity {
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return snippet;
+    }
+
+    private static int find(String body, String query) {
+        for (int i = 0; i <= body.length() - query.length(); i++) {
+            if (body.regionMatches(true, i, query, 0, query.length())) return i;
+        }
+        return -1;
     }
 
     private static final class Result {

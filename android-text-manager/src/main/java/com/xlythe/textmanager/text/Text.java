@@ -351,6 +351,14 @@ public final class Text implements Message, Parcelable, Comparable<Text> {
         return mDate;
     }
 
+    void setScheduledTime(long time) {
+        mDate = time;
+    }
+
+    void editScheduledBody(String body) {
+        mBody = body;
+    }
+
     @Override
     public String getThreadId() {
         return Long.toString(mThreadId);

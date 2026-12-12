@@ -20,6 +20,7 @@ import com.xlythe.manager.notifications.messages.NotificationChannel;
 import com.xlythe.manager.notifications.messages.NotificationContact;
 import com.xlythe.manager.notifications.messages.NotificationMessage;
 import com.xlythe.manager.notifications.messages.NotificationThread;
+import com.xlythe.sms.InboxOrganization;
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
 import com.xlythe.sms.SmartReplies;
@@ -62,23 +63,19 @@ public class MessageReceiver extends TextReceiver {
             return;
         }
         CodeCleanupJob.remember(context, text);
-        if (Build.VERSION.SDK_INT >= 33
-                && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            Log.w(TAG, "Notification permission is unavailable");
-            return;
-        }
-        if (MessageActivity.isVisible(text.getThreadId())) {
-            Log.w(TAG, "Received message, but not showing a notification because the thread is already visible to the user");
-            return;
-        }
-
-        // The broadcast stays open until the notification is posted, so the process is not reclaimed first.
+        long arrivedAt = System.currentTimeMillis();
+        boolean visible = MessageActivity.isVisible(text.getThreadId());
+        // Keep the process alive until the inbox state and notification are updated.
         PendingResult pending = goAsync();
-        Task<List<String>> replies = SmartReplies.suggest(context, text);
         BACKGROUND.execute(() -> {
             try {
-                notify(context, text, replies);
+                try {
+                    if (InboxOrganization.onReceived(context, text, arrivedAt)) return;
+                } catch (RuntimeException failure) {
+                    Log.w(TAG, "Could not update the archived conversation", failure);
+                }
+                if (visible) return;
+                notify(context, text, SmartReplies.suggest(context, text));
             } finally {
                 if (pending != null) pending.finish();
             }
