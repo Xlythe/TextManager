@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A long-pressed message, lifted over the conversation, and the card of what can be done with it.
-     The veil here is the one for before Android 12; from 12 the conversation also blurs, under a
-     lighter one. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/message_actions"
@@ -10,64 +7,101 @@
     android:background="@color/message_actions_veil_opaque"
     android:importantForAccessibility="no">
 
-    <!-- Described as the message's text when it's shown. -->
-    <ImageView
-        android:id="@+id/message_actions_lifted"
-        android:contentDescription="@null"
+    <ScrollView
+        android:id="@+id/message_actions_viewport"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:elevation="6dp" />
-
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/message_actions_card"
-        android:layout_width="@dimen/message_actions_width"
-        android:layout_height="wrap_content"
-        app:cardBackgroundColor="@color/scheme_surface_container_high"
-        app:cardCornerRadius="24dp"
-        app:cardElevation="6dp"
-        app:strokeWidth="0dp">
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:padding="8dp"
+        android:scrollbarStyle="insideOverlay">
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:id="@+id/message_actions_stack"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp">
+            android:clipChildren="false"
+            android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/action_copy"
-                style="@style/MessageAction"
-                app:drawableStartCompat="@drawable/ic_message_action_copy"
-                android:text="@string/action_copy" />
+            <HorizontalScrollView
+                android:id="@+id/message_actions_reactions"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/message_reactions_surface"
+                android:clipToOutline="true"
+                android:elevation="6dp"
+                android:scrollbars="none">
 
-            <TextView
-                android:id="@+id/action_react"
-                style="@style/MessageAction"
-                app:drawableStartCompat="@drawable/face"
-                app:drawableTint="@color/scheme_on_surface_variant"
-                android:text="@string/action_react" />
+                <LinearLayout
+                    android:id="@+id/message_reaction_choices"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp" />
+            </HorizontalScrollView>
 
-            <!-- The bubble's own share icon. -->
-            <TextView
-                android:id="@+id/action_share"
-                style="@style/MessageAction"
-                app:drawableStartCompat="@drawable/ic_share"
-                app:drawableTint="@color/scheme_on_surface_variant"
-                android:text="@string/action_share" />
+            <!-- Described as the message's text when it's shown. -->
+            <ImageView
+                android:id="@+id/message_actions_lifted"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:contentDescription="@null"
+                android:elevation="6dp"
+                android:scaleType="fitCenter" />
 
-            <TextView
-                android:id="@+id/action_save"
-                style="@style/MessageAction"
-                android:text="@string/save_attachment"
-                app:drawableStartCompat="@drawable/ic_save_attachment"
-                app:drawableTint="@color/scheme_on_surface_variant" />
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/message_actions_card"
+                android:layout_width="@dimen/message_actions_width"
+                android:layout_height="wrap_content"
+                app:cardBackgroundColor="@color/scheme_surface_container_high"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="6dp"
+                app:strokeWidth="0dp">
 
-            <TextView
-                android:id="@+id/action_delete"
-                style="@style/MessageAction"
-                app:drawableStartCompat="@drawable/ic_message_action_delete"
-                android:text="@string/action_remove"
-                android:textColor="@color/scheme_error" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/action_copy"
+                        style="@style/MessageAction"
+                        android:text="@string/action_copy"
+                        app:drawableStartCompat="@drawable/ic_message_action_copy" />
+
+                    <TextView
+                        android:id="@+id/action_share"
+                        style="@style/MessageAction"
+                        android:text="@string/action_share"
+                        app:drawableStartCompat="@drawable/ic_share"
+                        app:drawableTint="@color/scheme_on_surface_variant" />
+
+                    <TextView
+                        android:id="@+id/action_save"
+                        style="@style/MessageAction"
+                        android:text="@string/save_attachment"
+                        app:drawableStartCompat="@drawable/ic_save_attachment"
+                        app:drawableTint="@color/scheme_on_surface_variant" />
+
+                    <TextView
+                        android:id="@+id/action_details"
+                        style="@style/MessageAction"
+                        android:text="@string/action_details"
+                        app:drawableStartCompat="@drawable/ic_message_action_details" />
+
+                    <TextView
+                        android:id="@+id/action_delete"
+                        style="@style/MessageAction"
+                        android:text="@string/action_remove"
+                        android:textColor="@color/scheme_error"
+                        app:drawableStartCompat="@drawable/ic_message_action_delete" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+    </ScrollView>
 </FrameLayout>
