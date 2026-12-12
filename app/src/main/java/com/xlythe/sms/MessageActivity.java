@@ -974,25 +974,26 @@ public class MessageActivity extends ThemedMessagingActivity
 
             @Override
             public void onDelete(@NonNull Text message) {
-                mManager.delete(message);
-                removeShortcutIfEmpty(message.getThreadId());
+                deleteMessage(message);
             }
         }) != null;
     }
 
-    /**
-     * Removes a conversation's shortcut once its last message is deleted, when the provider deletes
-     * the conversation too. The shortcut is long-lived, so the system may hold cached copies of it
-     * for conversation notifications and bubbles, which removing only the dynamic shortcut would
-     * leave behind.
-     */
-    private void removeShortcutIfEmpty(String threadId) {
-        try (Text.TextCursor messages = mManager.getMessageCursor(threadId)) {
-            if (messages.getCount() > 0) {
-                return;
-            }
+    private void deleteMessage(Text message) {
+        if (!mManager.isDefaultSmsPackage() || !mManager.deleteMessage(message)) {
+            Snackbar.make(mRecyclerView, R.string.message_delete_failed, Snackbar.LENGTH_SHORT)
+                    .setAnchorView(R.id.text_composer)
+                    .show();
+            return;
         }
-        ShortcutManagerCompat.removeLongLivedShortcuts(this, Collections.singletonList(threadId));
+
+        // Refresh even when the provider doesn't publish a conversation change.
+        mMessageObserver.notifyDataChanged();
+        if (mAdapter.getItemCount() == 0) {
+            ShortcutManagerCompat.removeLongLivedShortcuts(this, Collections.singletonList(mThread.getId()));
+        }
+        if (mConversationInbox != null) mConversationInbox.refresh();
+        setResult(RESULT_OK);
     }
 
     /**

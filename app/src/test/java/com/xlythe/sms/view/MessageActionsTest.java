@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.Application;
 import android.app.Dialog;
 import android.app.role.RoleManager;
@@ -47,6 +48,7 @@ import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
@@ -75,6 +77,7 @@ import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowRoleManager;
 import org.robolectric.shadows.ShadowToast;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -93,6 +96,9 @@ public class MessageActionsTest {
     // The message long-pressed: one sent as SMS, with text.
     private static final Text MESSAGE = new Text.DebugBuilder()
             .setThreadId(42).setSender("+16505550123").message("see you at noon").build();
+    static {
+        ReflectionHelpers.setField(MESSAGE, "mId", 7L);
+    }
 
     // A photo the tests send.
     private static final Uri PHOTO = Uri.parse("content://media/external/images/media/1");
@@ -126,6 +132,7 @@ public class MessageActionsTest {
 
     // The messages the app deleted, as the URIs it asked the SMS provider to delete.
     private final List<Uri> deleted = new ArrayList<>();
+    private final Messages provider = new Messages(deleted);
 
     // The conversation the test opened.
     private ActivityController<MessageActivity> controller;
@@ -136,7 +143,6 @@ public class MessageActionsTest {
         shadowOf(context.getPackageManager()).setSystemFeature(PackageManager.FEATURE_TELEPHONY, true);
         roles().addAvailableRole(RoleManager.ROLE_SMS);
         for (String authority : new String[] {"sms", "mms", "mms-sms"}) {
-            Messages provider = new Messages(deleted);
             ProviderInfo info = new ProviderInfo();
             info.authority = authority;
             provider.attachInfo(context, info);
@@ -345,6 +351,42 @@ public class MessageActionsTest {
 
         assertFalse(card.isShowing());
         assertEquals(Collections.singletonList(Uri.parse("content://sms/" + MESSAGE.getId())), deleted);
+    }
+
+    @Test
+    public void deletionRefreshesTheConversationEvenWhenTheProviderSendsNoNotification() {
+        provider.hasMessage = true;
+        MessageActivity activity = open(/* isDefault= */ true);
+        RecyclerView list = activity.findViewById(R.id.list);
+        assertEquals(1, list.getAdapter().getItemCount());
+
+        activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+        ShadowDialog.getLatestDialog().findViewById(R.id.action_delete).performClick();
+        idle();
+
+        assertEquals(0, list.getAdapter().getItemCount());
+        assertEquals(Activity.RESULT_OK, shadowOf(activity).getResultCode());
+    }
+
+    @Test
+    public void aRefusedDeleteKeepsTheMessageAndShowsFeedback() {
+        provider.hasMessage = true;
+        provider.rejectDeletes = true;
+        MessageActivity activity = open(/* isDefault= */ true);
+
+        activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+        ShadowDialog.getLatestDialog().findViewById(R.id.action_delete).performClick();
+        idle();
+
+        RecyclerView list = activity.findViewById(R.id.list);
+        assertEquals(1, list.getAdapter().getItemCount());
+        assertTrue(provider.hasMessage);
+        TextView snackbar = activity.getWindow().getDecorView()
+                .findViewById(com.google.android.material.R.id.snackbar_text);
+        assertNotNull(snackbar);
+        assertEquals(activity.getString(R.string.message_delete_failed), snackbar.getText().toString());
     }
 
     @Test
@@ -700,10 +742,12 @@ public class MessageActionsTest {
         shadowOf(Looper.getMainLooper()).idle();
     }
 
-    /** The SMS and MMS providers, holding no messages, recording what the app deletes. */
+    /** Telephony test data with a delete that does not send change notifications. */
     private static final class Messages extends ContentProvider {
         // Where each delete is recorded, owned by the test.
         private final List<Uri> deleted;
+        boolean hasMessage;
+        boolean rejectDeletes;
 
         Messages(List<Uri> deleted) {
             this.deleted = deleted;
@@ -716,7 +760,14 @@ public class MessageActionsTest {
 
         @Override
         public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
-            return new MatrixCursor(projection == null ? new String[] {"_id"} : projection);
+            MatrixCursor cursor = new MatrixCursor(projection == null ? new String[] {"_id"} : projection);
+            if (hasMessage && Uri.parse("content://mms-sms/conversations/42").equals(uri)) {
+                cursor.newRow().add("transport_type", "sms").add("_id", MESSAGE.getIdAsLong())
+                        .add("thread_id", MESSAGE.getThreadIdAsLong()).add("date", MESSAGE.getTimestamp())
+                        .add("address", "+16505550123").add("body", MESSAGE.getBody())
+                        .add("type", android.provider.Telephony.Sms.MESSAGE_TYPE_SENT);
+            }
+            return cursor;
         }
 
         @Override
@@ -731,7 +782,9 @@ public class MessageActionsTest {
 
         @Override
         public int delete(Uri uri, String selection, String[] args) {
+            if (rejectDeletes) return 0;
             deleted.add(uri);
+            hasMessage = false;
             return 1;
         }
 
