@@ -35,7 +35,7 @@
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:layout_weight="0.85"
             android:text="@string/scheduled_message_edit_action" />
 
         <com.google.android.material.button.MaterialButton
@@ -43,7 +43,9 @@
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:layout_weight="1.3"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="@string/scheduled_message_send_now" />
 
         <com.google.android.material.button.MaterialButton
@@ -51,7 +53,7 @@
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:layout_weight="0.85"
             android:text="@string/action_remove" />
     </LinearLayout>
 </LinearLayout>
