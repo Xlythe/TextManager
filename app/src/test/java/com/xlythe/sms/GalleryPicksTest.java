@@ -202,7 +202,7 @@ public class GalleryPicksTest {
         assertEquals("1", send.getText().toString());
         assertEquals("Send 1 attachment", send.getContentDescription().toString());
         // In the conversation's colour.
-        assertEquals(ColorUtils.getColor(activity, 42),
+        assertEquals(ColorUtils.conversationFill(activity, 42),
                 send.getBackgroundTintList().getDefaultColor());
 
         item(activity, 1).performClick();
