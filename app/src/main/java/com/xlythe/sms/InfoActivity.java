@@ -1,6 +1,8 @@
 package com.xlythe.sms;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.telephony.PhoneNumberUtils;
@@ -49,6 +51,12 @@ import androidx.recyclerview.widget.RecyclerView;
 public class InfoActivity extends ThemedMessagingActivity {
     private TextManager manager;
     private Thread thread;
+    private final ActivityResultLauncher<String> readSims = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                if (!granted || thread == null) return;
+                showParticipants(manager.getMembersExceptMe(thread.getLatestMessage()).get());
+                setResult(RESULT_OK);
+            });
     private final ActivityResultLauncher<Intent> openContactEditor = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (thread == null || result.getResultCode() != RESULT_OK) return;
@@ -103,6 +111,9 @@ public class InfoActivity extends ThemedMessagingActivity {
         sections.addView(appearance, sections.indexOfChild(attachmentsHeading));
         padSides(appearance);
 
+        View excludeSims = findViewById(R.id.info_exclude_sims);
+        excludeSims.setOnClickListener(view -> readSims.launch(Manifest.permission.READ_PHONE_STATE));
+        padSides(excludeSims);
         showParticipants(manager.getMembersExceptMe(thread.getLatestMessage()).get());
 
         RecyclerView recyclerView = findViewById(R.id.recycler_view);
@@ -123,7 +134,14 @@ public class InfoActivity extends ThemedMessagingActivity {
         });
     }
 
+    private boolean canOfferSimAccess() {
+        return Build.VERSION.SDK_INT >= 26 && checkSelfPermission(Manifest.permission.READ_PHONE_STATE)
+                != PackageManager.PERMISSION_GRANTED && SendSimPicker.hasMultipleModems(this);
+    }
+
     private void showParticipants(Set<Contact> contacts) {
+        findViewById(R.id.info_exclude_sims).setVisibility(
+                contacts.size() > 1 && canOfferSimAccess() ? View.VISIBLE : View.GONE);
         final TextView name = findViewById(R.id.name);
         final ImageView icon = findViewById(R.id.icon);
 

@@ -122,6 +122,7 @@
     <string name="info_unblock_description">Unblock %1$s</string>
     <!-- A saved number, then the kind of number it is, such as Mobile. -->
     <string name="info_number_type">%1$s · %2$s</string>
+    <string name="info_exclude_sims">Allow phone access to hide your other SIM number</string>
     <string name="info_attachments">Attachments</string>
     <string name="info_edit_contact">Edit contact</string>
     <string name="info_add_contact">Add to contacts</string>
