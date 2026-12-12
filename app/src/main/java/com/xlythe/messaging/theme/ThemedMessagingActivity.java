@@ -496,10 +496,17 @@ public class ThemedMessagingActivity extends AppCompatActivity {
      * Paints a message's bubble with the theme's art for its direction, then colours the text in it
      * for the bubble, for an app that draws its own bubbles rather than naming them for the theme.
      */
-    public final void styleBubble(View bubble, boolean outgoing) {
+    public final void styleBubble(View bubble, boolean outgoing, boolean keepCutout) {
         if (messagingTheme == null) return;
-        setArtworkBackground(bubble, messagingTheme.bubble(this, outgoing));
-        markSurface(bubble, messagingTheme, outgoing ? "outgoing" : "incoming");
+        String role = outgoing ? "outgoing" : "incoming";
+        Drawable artwork = messagingTheme.bubble(this, outgoing);
+        if (keepCutout && bubble.getBackground() instanceof GradientDrawable
+                && artwork instanceof GradientDrawable) {
+            ((GradientDrawable) bubble.getBackground()).setColor(messagingTheme.color(role));
+        } else {
+            setArtworkBackground(bubble, artwork);
+        }
+        markSurface(bubble, messagingTheme, role);
         decorate(bubble, messagingTheme);
     }
 
