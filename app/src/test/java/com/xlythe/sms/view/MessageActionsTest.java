@@ -29,6 +29,8 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Looper;
+import android.provider.Telephony;
+import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.graphics.drawable.BitmapDrawable;
@@ -75,6 +77,7 @@ import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowRoleManager;
 import org.robolectric.shadows.ShadowToast;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -161,11 +164,14 @@ public class MessageActionsTest {
         assertNotNull(card);
         assertTrue(card.isShowing());
         View lifted = card.findViewById(R.id.message_actions_lifted);
+        View reactions = card.findViewById(R.id.message_actions_reactions);
         assertEquals(bubble.getWidth(), lifted.getWidth());
         assertEquals(bubble.getHeight(), lifted.getHeight());
         assertEquals(onScreen(bubble)[0], onScreen(lifted)[0]);
-        assertEquals(onScreen(bubble)[1], onScreen(lifted)[1]);
+        assertEquals(View.VISIBLE, reactions.getVisibility());
+        assertTrue(onScreen(reactions)[1] + reactions.getHeight() <= onScreen(lifted)[1]);
         assertEquals(View.VISIBLE, card.findViewById(R.id.action_copy).getVisibility());
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_details).getVisibility());
         assertEquals(View.VISIBLE, card.findViewById(R.id.action_delete).getVisibility());
         View actions = card.findViewById(R.id.message_actions_card);
         assertTrue("The card is under the message", onScreen(actions)[1] >= onScreen(lifted)[1] + lifted.getHeight());
@@ -249,24 +255,27 @@ public class MessageActionsTest {
     }
 
     @Test
-    public void aMessageWithNothingToDoIsntLifted() {
+    public void aReadOnlyVoiceNoteStillOffersItsDetails() {
         MessageActivity activity = open(/* isDefault= */ false);
         Text voiceNote = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123")
                 .attach(new VoiceAttachment(Uri.EMPTY)).build();
 
-        assertFalse(activity.onItemLongClicked(voiceNote, bubble(activity, Gravity.TOP | Gravity.END)));
+        assertTrue(activity.onItemLongClicked(voiceNote, bubble(activity, Gravity.TOP | Gravity.END)));
         idle();
 
-        assertNull(ShadowDialog.getLatestDialog());
+        Dialog card = ShadowDialog.getLatestDialog();
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_details).getVisibility());
+        assertEquals(View.GONE, card.findViewById(R.id.action_save).getVisibility());
+        assertEquals(View.GONE, card.findViewById(R.id.message_actions_reactions).getVisibility());
     }
 
     @Test
     public void aPhotoAndItsCaptionLiftTogether() {
         MessageActivity activity = open(/* isDefault= */ true);
-        View photo = bubble(activity, Gravity.TOP | Gravity.START);
-        View caption = bubble(activity, Gravity.TOP | Gravity.START);
+        View photo = bubble(activity, Gravity.TOP | Gravity.END);
+        View caption = bubble(activity, Gravity.TOP | Gravity.END);
         caption.setTranslationY(200);
-        caption.getLayoutParams().width = 400;
+        caption.getLayoutParams().width = photo.getWidth() * 3 / 4;
         caption.requestLayout();
         idle();
 
@@ -275,13 +284,12 @@ public class MessageActionsTest {
 
         View lifted = ShadowDialog.getLatestDialog().findViewById(R.id.message_actions_lifted);
         assertEquals(onScreen(photo)[0], onScreen(lifted)[0]);
-        assertEquals(onScreen(photo)[1], onScreen(lifted)[1]);
         assertEquals(photo.getWidth(), lifted.getWidth());
         assertEquals(onScreen(caption)[1] + caption.getHeight() - onScreen(photo)[1], lifted.getHeight());
     }
 
     @Test
-    public void aMessageNearTheBottomHasItsActionsOverIt() {
+    public void aMessageNearTheBottomMovesUpWithItsActionsBelow() {
         MessageActivity activity = open(/* isDefault= */ true);
         View bubble = bubble(activity, Gravity.BOTTOM | Gravity.END);
 
@@ -291,7 +299,10 @@ public class MessageActionsTest {
         Dialog card = ShadowDialog.getLatestDialog();
         View lifted = card.findViewById(R.id.message_actions_lifted);
         View actions = card.findViewById(R.id.message_actions_card);
-        assertTrue(onScreen(actions)[1] + actions.getHeight() <= onScreen(lifted)[1]);
+        assertTrue(onScreen(lifted)[1] < onScreen(bubble)[1]);
+        assertTrue(onScreen(lifted)[1] + lifted.getHeight() <= onScreen(actions)[1]);
+        View root = card.findViewById(R.id.message_actions);
+        assertTrue(onScreen(actions)[1] + actions.getHeight() < onScreen(root)[1] + root.getHeight());
     }
 
     @Test
@@ -304,6 +315,44 @@ public class MessageActionsTest {
         Dialog card = ShadowDialog.getLatestDialog();
         assertEquals(View.VISIBLE, card.findViewById(R.id.action_copy).getVisibility());
         assertEquals(View.GONE, card.findViewById(R.id.action_delete).getVisibility());
+        assertEquals(View.GONE, card.findViewById(R.id.message_actions_reactions).getVisibility());
+    }
+
+    @Test
+    public void aReactionTargetsTheSelectedMessageAndHasAReadableSmsFallback() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        java.util.concurrent.atomic.AtomicReference<String> body = new java.util.concurrent.atomic.AtomicReference<>();
+        Dialog card = MessageActions.show(activity,
+                new View[] {bubble(activity, Gravity.TOP | Gravity.END)}, MESSAGE, true,
+                new MessageActions.Listener() {
+                    @Override
+                    public void onCopy(Text text) {}
+
+                    @Override
+                    public void onShare(Text text) {}
+
+                    @Override
+                    public void onSave(Text text) {}
+
+                    @Override
+                    public void onDetails(Text text) {}
+
+                    @Override
+                    public void onDelete(Text text) {}
+
+                    @Override
+                    public void onReaction(Text text, MessageReaction reaction) {
+                        body.set(reaction.smsBody(text));
+                    }
+                });
+        assertNotNull(card);
+        idle();
+        ViewGroup choices = card.findViewById(R.id.message_reaction_choices);
+        assertTrue(choices.getChildAt(0).performClick());
+        assertFalse(card.isShowing());
+        assertEquals("Loved “" + MESSAGE.getBody() + "”", body.get());
+        assertEquals("Liked an image", MessageReaction.LIKE.smsBody(PHOTO_ONLY));
+        assertEquals("Reacted 😮 to “" + MESSAGE.getBody() + "”", MessageReaction.SURPRISE.smsBody(MESSAGE));
     }
 
     @Test
@@ -331,6 +380,64 @@ public class MessageActionsTest {
             assertNotNull(snackbar);
             assertEquals(activity.getString(R.string.message_text_copied), snackbar.getText().toString());
         }
+    }
+
+    @Test
+    public void detailsSayWhoAMessageCameFromAndWhen() {
+        Text received = new Text.DebugBuilder()
+                .setThreadId(42).setSender("+16505550123").message("see you at noon").build();
+        ReflectionHelpers.setField(received, "mIncoming", true);
+        ReflectionHelpers.setField(received, "mDate", 1765195200000L);
+        MessageActivity activity = open(/* isDefault= */ true);
+        activity.onItemLongClicked(received, bubble(activity, Gravity.TOP | Gravity.START));
+        idle();
+        Dialog card = ShadowDialog.getLatestDialog();
+
+        card.findViewById(R.id.action_details).performClick();
+        idle();
+
+        assertFalse(card.isShowing());
+        Dialog details = ShadowDialog.getLatestDialog();
+        assertTrue(details.isShowing());
+        assertEquals(activity.getString(R.string.message_details_sms), value(details, R.id.message_details_type));
+        assertEquals(activity.getString(R.string.message_details_from), label(details, R.id.message_details_people));
+        assertEquals("16505550123", digits(value(details, R.id.message_details_people)));
+        assertEquals(activity.getString(R.string.message_details_received), label(details, R.id.message_details_time));
+        assertEquals(DateUtils.formatDateTime(activity, 1765195200000L,
+                        DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_YEAR | DateUtils.FORMAT_SHOW_TIME),
+                value(details, R.id.message_details_time));
+        assertNull("Only a sent message has a status", details.findViewById(R.id.message_details_status));
+    }
+
+    @Test
+    public void detailsOfAMessageThatFailedSayItWasntSent() {
+        Text failed = new Text.DebugBuilder()
+                .setThreadId(42).addRecipient("+16505550199").message("running late").build();
+        ReflectionHelpers.setField(failed, "mStatus", Telephony.TextBasedSmsColumns.STATUS_FAILED);
+        MessageActivity activity = open(/* isDefault= */ true);
+        activity.onItemLongClicked(failed, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+
+        ShadowDialog.getLatestDialog().findViewById(R.id.action_details).performClick();
+        idle();
+
+        Dialog details = ShadowDialog.getLatestDialog();
+        assertEquals(activity.getString(R.string.message_details_to), label(details, R.id.message_details_people));
+        assertEquals("16505550199", digits(value(details, R.id.message_details_people)));
+        assertEquals(activity.getString(R.string.message_details_sent), label(details, R.id.message_details_time));
+        assertEquals(activity.getString(R.string.message_details_not_sent), value(details, R.id.message_details_status));
+    }
+
+    @Test
+    public void aSentMessageSaysHowFarItGot() {
+        Text sent = new Text.DebugBuilder().setThreadId(42).addRecipient("+16505550199").message("hi").build();
+        ReflectionHelpers.setField(sent, "mStatus", Telephony.TextBasedSmsColumns.STATUS_NONE);
+        assertEquals(R.string.message_details_sent_status, MessageDetails.status(sent));
+        ReflectionHelpers.setField(sent, "mStatus", Telephony.TextBasedSmsColumns.STATUS_COMPLETE);
+        assertEquals(R.string.message_details_delivered, MessageDetails.status(sent));
+        ReflectionHelpers.setField(sent, "mStatus", Telephony.TextBasedSmsColumns.STATUS_PENDING);
+        ReflectionHelpers.setField(sent, "mDate", System.currentTimeMillis());
+        assertEquals(R.string.message_details_sending, MessageDetails.status(sent));
     }
 
     @Test
@@ -552,6 +659,7 @@ public class MessageActionsTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h891dp")
     public void aLongPressedVideoLiftsOnceItsPictureIsCopied() {
         MessageActivity activity = open(/* isDefault= */ true);
         View bubble = videoBubble(activity, new Video(activity, Color.RED));
@@ -679,11 +787,24 @@ public class MessageActionsTest {
     private static View bubble(MessageActivity activity, int gravity) {
         TextView bubble = new TextView(activity);
         bubble.setText(MESSAGE.getBody());
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(600, 160, gravity);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(260, 160, gravity);
         params.setMargins(48, 100, 48, 16);
         ((ViewGroup) activity.findViewById(android.R.id.content)).addView(bubble, params);
         idle();
         return bubble;
+    }
+
+    private static String label(Dialog details, int row) {
+        return ((TextView) details.findViewById(row).findViewById(R.id.message_detail_label)).getText().toString();
+    }
+
+    private static String value(Dialog details, int row) {
+        return ((TextView) details.findViewById(row).findViewById(R.id.message_detail_value)).getText().toString();
+    }
+
+    /** The digits of a phone number, however it's formatted. */
+    private static String digits(String number) {
+        return number.replaceAll("[^0-9]", "");
     }
 
     private static int[] onScreen(View view) {

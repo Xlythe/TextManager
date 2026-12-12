@@ -19,25 +19,35 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.PixelCopy;
 import android.view.SurfaceView;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.xlythe.sms.AttachmentSaver;
 import com.xlythe.sms.R;
 import com.xlythe.sms.util.SystemBars;
@@ -67,6 +77,12 @@ public final class MessageActions {
         /** Saves one of the message's available attachments. */
         void onSave(@NonNull Text text);
 
+        /** Shows the message's details. */
+        void onDetails(@NonNull Text text);
+
+        /** Sends a reaction to the message. */
+        void onReaction(@NonNull Text text, @NonNull MessageReaction reaction);
+
         /** Deletes the message. */
         void onDelete(@NonNull Text text);
     }
@@ -74,11 +90,16 @@ public final class MessageActions {
     // How far the conversation blurs behind the lifted message, in dp.
     private static final float BLUR_RADIUS_DP = 24;
 
-    // The gap between the lifted message and the card, in dp.
-    private static final float GAP_DP = 12;
-
     // The margin the card keeps from the window's edges and the system bars, in dp.
     private static final float MARGIN_DP = 16;
+    private static final MessageReaction[] QUICK_REACTIONS = {
+            MessageReaction.LOVE, MessageReaction.LIKE, MessageReaction.LAUGH,
+            MessageReaction.SURPRISE, MessageReaction.SAD, MessageReaction.THANKS
+    };
+    private static final MessageReaction[] MORE_REACTIONS = {
+            MessageReaction.DISLIKE, MessageReaction.EMPHASIZE, MessageReaction.QUESTION,
+            MessageReaction.CELEBRATE, MessageReaction.FIRE, MessageReaction.EYES
+    };
 
     private MessageActions() {}
 
@@ -88,7 +109,7 @@ public final class MessageActions {
      * @param parts the message as the conversation draws it, where it is on screen: its bubble, or
      *              a photo and its caption
      * @param canDelete true if the message can be deleted, which only the default SMS app can do
-     * @return the card, or null if nothing can be done with the message, in which case nothing lifts
+     * @return the card, or null when there is no view to lift
      */
     @Nullable
     public static Dialog show(@NonNull Activity activity, @NonNull View[] parts, @NonNull Text text,
@@ -96,9 +117,7 @@ public final class MessageActions {
         boolean canCopy = !TextUtils.isEmpty(text.getBody());
         boolean canShare = canShare(text);
         boolean canSave = text.getAttachments().stream().anyMatch(AttachmentSaver::canSave);
-        if (!canCopy && !canShare && !canSave && !canDelete) {
-            return null;
-        }
+        if (parts.length == 0) return null;
         Dialog dialog = new Dialog(activity, R.style.MessageActions);
         dialog.setContentView(R.layout.message_actions);
         Window window = dialog.getWindow();
@@ -119,18 +138,30 @@ public final class MessageActions {
         bars.setAppearanceLightNavigationBars(lightVeil);
 
         View root = dialog.findViewById(R.id.message_actions);
+        ScrollView viewport = dialog.findViewById(R.id.message_actions_viewport);
+        LinearLayout stack = dialog.findViewById(R.id.message_actions_stack);
+        View reactions = dialog.findViewById(R.id.message_actions_reactions);
         ImageView lifted = dialog.findViewById(R.id.message_actions_lifted);
         View card = dialog.findViewById(R.id.message_actions_card);
         View copy = dialog.findViewById(R.id.action_copy);
         View share = dialog.findViewById(R.id.action_share);
         View save = dialog.findViewById(R.id.action_save);
+        View details = dialog.findViewById(R.id.action_details);
         View delete = dialog.findViewById(R.id.action_delete);
 
         Rect bounds = boundsOnScreen(parts);
+        View decor = activity.getWindow().getDecorView();
+        int[] windowAt = onScreen(decor);
+        bounds.intersect(windowAt[0], windowAt[1], windowAt[0] + decor.getWidth(),
+                windowAt[1] + decor.getHeight());
         Bitmap drawn = snapshot(parts, bounds);
         lifted.setImageBitmap(drawn);
         lifted.setContentDescription(text.getBody());
-        lifted.setLayoutParams(new FrameLayout.LayoutParams(bounds.width(), bounds.height()));
+        stack.setHorizontalGravity(text.isIncoming() ? Gravity.START : Gravity.END);
+        reactions.setVisibility(canDelete ? View.VISIBLE : View.GONE);
+        if (canDelete) {
+            bindReactions(dialog, text, listener);
+        }
 
         copy.setVisibility(canCopy ? View.VISIBLE : View.GONE);
         copy.setOnClickListener(v -> {
@@ -147,6 +178,10 @@ public final class MessageActions {
             dialog.dismiss();
             listener.onSave(text);
         });
+        details.setOnClickListener(v -> {
+            dialog.dismiss();
+            listener.onDetails(text);
+        });
         delete.setVisibility(canDelete ? View.VISIBLE : View.GONE);
         delete.setOnClickListener(v -> {
             dialog.dismiss();
@@ -154,12 +189,12 @@ public final class MessageActions {
         });
         root.setOnClickListener(v -> dialog.dismiss());
 
-        // Once the window has its size, the message goes back where it was and the card beside it.
+        // Anchor the stack to the bubble once the dialog knows its available bounds.
         root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override
             public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
                 root.removeOnLayoutChangeListener(this);
-                place(root, lifted, card, boundsOnScreen(parts), !text.isIncoming());
+                place(root, viewport, lifted, reactions, card, bounds, !text.isIncoming());
             }
         });
 
@@ -179,6 +214,48 @@ public final class MessageActions {
             });
         }
         return dialog;
+    }
+
+    private static void bindReactions(Dialog dialog, Text text, Listener listener) {
+        LinearLayout row = dialog.findViewById(R.id.message_reaction_choices);
+        for (MessageReaction reaction : QUICK_REACTIONS) {
+            addReactionButton(row, reaction.emoji, reaction.label, () -> {
+                dialog.dismiss();
+                listener.onReaction(text, reaction);
+            });
+        }
+        addReactionButton(row, "+", R.string.more_reactions, () -> {
+            dialog.dismiss();
+            CharSequence[] choices = new CharSequence[MORE_REACTIONS.length];
+            for (int i = 0; i < choices.length; i++) {
+                MessageReaction reaction = MORE_REACTIONS[i];
+                choices[i] = reaction.emoji + "   " + row.getContext().getString(reaction.label);
+            }
+            new MaterialAlertDialogBuilder(dialog.getContext())
+                    .setTitle(R.string.more_reactions)
+                    .setItems(choices, (picker, index) -> listener.onReaction(text, MORE_REACTIONS[index]))
+                    .show();
+        });
+    }
+
+    private static void addReactionButton(LinearLayout row, String icon, int label, Runnable action) {
+        TextView button = new TextView(row.getContext());
+        int size = px(row, 48);
+        button.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        button.setGravity(Gravity.CENTER);
+        // The labels are spoken. The glyphs have the same size as the other action icons.
+        button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
+        button.setText(icon);
+        button.setTextColor(ContextCompat.getColor(row.getContext(), R.color.scheme_on_surface));
+        button.setContentDescription(row.getContext().getString(label));
+        button.setFocusable(true);
+        TypedValue background = new TypedValue();
+        if (row.getContext().getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackgroundBorderless, background, true)) {
+            button.setBackgroundResource(background.resourceId);
+        }
+        button.setOnClickListener(v -> action.run());
+        row.addView(button);
     }
 
     /** Blurs the conversation and shows the card over it, until the card closes. */
@@ -444,44 +521,75 @@ public final class MessageActions {
         }
     }
 
-    /**
-     * Puts the lifted message where it is in the conversation, and the card under it, or over it if
-     * there's no room under. The card lines up with the message's side: the end for messages sent,
-     * the start for messages received.
-     */
-    @VisibleForTesting
-    static void place(View root, View lifted, View card, Rect message, boolean sent) {
-        int[] rootOnScreen = new int[2];
-        root.getLocationOnScreen(rootOnScreen);
-        float x = message.left - rootOnScreen[0];
-        float y = message.top - rootOnScreen[1];
-        lifted.setX(x);
-        lifted.setY(y);
+    /** Moves the entire stack to keep its order and keep the system bars reachable. */
+    private static void place(View root, ScrollView viewport, ImageView lifted, View reactions,
+                              View card, Rect message, boolean sent) {
+        WindowInsetsCompat window = ViewCompat.getRootWindowInsets(root);
+        Insets insets = window == null ? Insets.NONE
+                : window.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+        int margin = px(root, MARGIN_DP) - viewport.getPaddingLeft();
+        int left = insets.left + margin;
+        int right = root.getWidth() - insets.right - margin;
+        int top = insets.top + margin;
+        int bottom = root.getHeight() - insets.bottom - margin;
+        int availableWidth = Math.max(1, right - left);
+        int availableHeight = Math.max(1, bottom - top);
+        int contentWidth = Math.max(1, availableWidth - viewport.getPaddingLeft() - viewport.getPaddingRight());
 
-        float density = root.getResources().getDisplayMetrics().density;
-        float gap = GAP_DP * density;
-        float margin = MARGIN_DP * density;
-        int width = root.getWidth();
-        int height = root.getHeight();
-        boolean rtl = root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        boolean alignRight = sent != rtl;
-        float cardX = alignRight ? x + message.width() - card.getWidth() : x;
-        card.setX(clamp(cardX, margin, width - margin - card.getWidth()));
-        float below = y + message.height() + gap;
-        float above = y - gap - card.getHeight();
-        float cardY;
-        if (below + card.getHeight() <= height - margin) {
-            cardY = below;
-        } else if (above >= margin) {
-            cardY = above;
-        } else {
-            // A message taller than the window leaves no room either side; the card covers its end.
-            cardY = height - margin - card.getHeight();
+        ViewGroup.LayoutParams cardSize = card.getLayoutParams();
+        cardSize.width = Math.min(contentWidth,
+                root.getResources().getDimensionPixelSize(R.dimen.message_actions_width));
+        card.setLayoutParams(cardSize);
+        int messageWidth = Math.max(1, message.width());
+        int messageHeight = Math.max(1, message.height());
+        float scale = Math.min(1f, Math.min((float) contentWidth / messageWidth,
+                Math.max(px(root, 72), availableHeight / 2f) / messageHeight));
+        ViewGroup.LayoutParams bubbleSize = lifted.getLayoutParams();
+        bubbleSize.width = Math.max(1, Math.round(messageWidth * scale));
+        bubbleSize.height = Math.max(1, Math.round(messageHeight * scale));
+        lifted.setLayoutParams(bubbleSize);
+
+        viewport.measure(View.MeasureSpec.makeMeasureSpec(availableWidth, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(availableHeight, View.MeasureSpec.AT_MOST));
+        int width = viewport.getMeasuredWidth();
+        int height = viewport.getMeasuredHeight();
+        int reactionOffset = viewport.getPaddingTop();
+        if (reactions.getVisibility() != View.GONE) {
+            reactionOffset += reactions.getMeasuredHeight()
+                    + ((ViewGroup.MarginLayoutParams) reactions.getLayoutParams()).bottomMargin;
         }
-        card.setY(clamp(cardY, margin, height - margin - card.getHeight()));
+        int[] origin = onScreen(root);
+        boolean rightAligned = sent != (root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
+        int x = (rightAligned ? message.right - width + viewport.getPaddingRight()
+                : message.left - viewport.getPaddingLeft()) - origin[0];
+        int y = message.top - origin[1] - reactionOffset;
+
+        FrameLayout.LayoutParams frame = new FrameLayout.LayoutParams(width, height, Gravity.TOP | Gravity.LEFT);
+        frame.leftMargin = Math.max(left, Math.min(x, right - width));
+        frame.topMargin = Math.max(top, Math.min(y, bottom - height));
+        viewport.setLayoutParams(frame);
+        viewport.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                viewport.getViewTreeObserver().removeOnPreDrawListener(this);
+                int[] liftedAt = onScreen(lifted);
+                lifted.setTranslationX(message.left - liftedAt[0]);
+                lifted.setTranslationY(message.top - liftedAt[1]);
+                lifted.animate().translationX(0).translationY(0).setDuration(220).start();
+                reveal(reactions);
+                reveal(card);
+                return true;
+            }
+        });
     }
 
-    private static float clamp(float value, float min, float max) {
-        return Math.max(min, Math.min(value, Math.max(min, max)));
+    private static void reveal(View view) {
+        view.setAlpha(0);
+        view.setTranslationY(px(view, 8));
+        view.animate().alpha(1).translationY(0).setDuration(220).start();
+    }
+
+    private static int px(View view, float dp) {
+        return Math.round(view.getResources().getDisplayMetrics().density * dp);
     }
 }

@@ -53,6 +53,8 @@ import com.xlythe.sms.view.FoldObserver;
 import com.xlythe.sms.view.MessagingPanes;
 import com.xlythe.sms.view.TabletopConversation;
 import com.xlythe.sms.view.MessageActions;
+import com.xlythe.sms.view.MessageDetails;
+import com.xlythe.sms.view.MessageReaction;
 import com.xlythe.sms.view.PickerImeHandoff;
 import com.xlythe.sms.view.SentBubbleMotion;
 import com.xlythe.swap.SwapEditText;
@@ -970,6 +972,19 @@ public class MessageActivity extends ThemedMessagingActivity
             @Override
             public void onSave(@NonNull Text message) {
                 mAttachmentSaver.choose(message.getAttachments());
+            }
+
+            @Override
+            public void onDetails(@NonNull Text message) {
+                MessageDetails.show(MessageActivity.this, mManager, message);
+            }
+
+            @Override
+            public void onReaction(@NonNull Text message, @NonNull MessageReaction reaction) {
+                if (mManager.isDefaultSmsPackage()) {
+                    mManager.send(reaction.smsBody(message)).to(mThread);
+                    InteractionHaptics.confirm(mRecyclerView);
+                }
             }
 
             @Override
