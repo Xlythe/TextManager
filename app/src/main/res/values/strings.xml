@@ -74,6 +74,30 @@
     <!-- A saved number, then the kind of number it is, such as Mobile. -->
     <string name="info_number_type">%1$s · %2$s</string>
     <string name="info_attachments">Attachments</string>
+    <string name="info_edit_contact">Edit contact</string>
+    <string name="info_add_contact">Add to contacts</string>
+    <string name="info_edit_contact_description">Edit contact for %1$s</string>
+    <string name="info_add_contact_description">Add %1$s to contacts</string>
+    <string name="contact_editor_first">First name</string>
+    <string name="contact_editor_last">Last name</string>
+    <string name="contact_editor_phone">Phone number</string>
+    <string name="contact_editor_email">Email address</string>
+    <string name="contact_editor_phone_type">%1$s phone</string>
+    <string name="contact_editor_email_type">%1$s email</string>
+    <string name="contact_editor_add_phone">Add phone number</string>
+    <string name="contact_editor_add_email">Add email address</string>
+    <string name="contact_editor_device">Device contacts</string>
+    <string name="contact_editor_account">Saved to %1$s</string>
+    <string name="contact_editor_loading">Loading contact…</string>
+    <string name="contact_editor_unavailable">This contact is no longer available.</string>
+    <string name="contact_editor_saving">Saving contact…</string>
+    <string name="contact_editor_save">Save</string>
+    <string name="contact_editor_permission">Allow Fetch to edit contacts to save your changes.</string>
+    <string name="contact_editor_save_failed">Couldn’t save this contact. Your edits are still here.</string>
+    <string name="contact_editor_missing">Enter a name, phone number, or email address.</string>
+    <string name="contact_editor_invalid_email">Enter a valid email address.</string>
+    <string name="contact_editor_discard_title">Discard changes?</string>
+    <string name="contact_editor_discard">Discard</string>
 
     <string name="default_sms_title">Make Fetch your SMS app</string>
     <string name="default_sms_description">Fetch can show, send and receive your texts once it\'s your default SMS app. You can change this later in Settings.</string>

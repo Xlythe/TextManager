@@ -3,8 +3,11 @@ package com.xlythe.sms;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Activity;
 import android.app.Application;
 import android.app.role.RoleManager;
 import android.content.ContentProvider;
@@ -37,6 +40,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowActivity;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowRoleManager;
 
@@ -151,6 +155,46 @@ public class InfoActivityTest {
         assertEquals(View.GONE, row.findViewById(R.id.participant_avatar).getVisibility());
         assertEquals("Mobile", ((TextView) row.findViewById(R.id.participant_details)).getText().toString());
         controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void editUsesTheSavedContactAndThePageRefreshesWhenTheEditorReturns() {
+        SavedContacts contacts = new SavedContacts("+14155550135", "Maya Okafor");
+        TelephonyTestSetup.register(context, ContactsContract.AUTHORITY, contacts);
+        try (ActivityController<InfoActivity> controller = open("+14155550135")) {
+            InfoActivity details = controller.get();
+            Button edit = details.findViewById(R.id.participant_edit);
+            assertEquals(context.getString(R.string.info_edit_contact), edit.getText().toString());
+            assertTrue(edit.performClick());
+            ShadowActivity.IntentForResult editor = shadowOf(details).getNextStartedActivityForResult();
+            assertNotNull(editor);
+            assertEquals(ContactEditorActivity.class.getName(), editor.intent.getComponent().getClassName());
+            assertEquals(ContactsContract.Contacts.getLookupUri(7L, "saved"), editor.intent.getData());
+
+            contacts.name = "Maya Rivera";
+            assertTrue(details.getActivityResultRegistry().dispatchResult(
+                    editor.requestCode, Activity.RESULT_OK, (Intent) null));
+
+            assertEquals("Maya Rivera", ((TextView) details.findViewById(R.id.name)).getText().toString());
+            assertEquals(Activity.RESULT_OK, shadowOf(details).getResultCode());
+        }
+    }
+
+    @Test
+    public void aGroupCanAddItsUnsavedParticipantWithoutSelectingAnotherNumber() {
+        TelephonyTestSetup.register(context, ContactsContract.AUTHORITY,
+                new SavedContacts("+14155550135", "Maya Okafor"));
+        try (ActivityController<InfoActivity> controller = open("+14155550135", "+12025550149")) {
+            InfoActivity details = controller.get();
+            Button add = rowShowing(details, "202-555-0149").findViewById(R.id.participant_edit);
+            assertEquals(context.getString(R.string.info_add_contact), add.getText().toString());
+            assertTrue(add.performClick());
+            ShadowActivity.IntentForResult editor = shadowOf(details).getNextStartedActivityForResult();
+            assertNotNull(editor);
+            assertEquals(ContactEditorActivity.class.getName(), editor.intent.getComponent().getClassName());
+            assertNull(editor.intent.getData());
+            assertEquals("+12025550149", editor.intent.getStringExtra(ContactEditor.ADDRESS));
+        }
     }
 
     @Test
@@ -335,7 +379,7 @@ public class InfoActivityTest {
         /** The saved number. */
         private final String number;
         /** Its contact's name. */
-        private final String name;
+        private String name;
 
         SavedContacts(String number, String name) {
             this.number = number;
