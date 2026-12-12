@@ -382,8 +382,14 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         return new Builder(mContext, attachment);
     }
 
+    /** Finds messages whose SMS body or MMS text parts contain the query, newest first. */
     public Future<List<Text>> search(String text) {
-        throw new RuntimeException("Unsupported");
+        return new FutureImpl<List<Text>>() {
+            @Override
+            public List<Text> get() {
+                return TextSearch.find(mContext.getContentResolver(), text);
+            }
+        };
     }
 
     @Override

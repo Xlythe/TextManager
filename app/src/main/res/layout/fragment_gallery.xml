@@ -22,14 +22,15 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:text="@string/gallery_browse_files"
-                android:textAllCaps="false" />
+                android:textAllCaps="false"
+                android:visibility="gone" />
 
             <ProgressBar
                 android:id="@+id/gallery_import_progress"
                 style="?android:attr/progressBarStyleSmall"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:contentDescription="@string/compose_adding_attachments"
+                android:contentDescription="@string/gallery_adding_attachments"
                 android:visibility="gone" />
 
             <Button

@@ -35,7 +35,7 @@ import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
  * tapping it again takes it back out. The composer's screen holds the picks.
  */
 public class GalleryFragment extends Fragment implements AttachmentAdapter.OnItemClickListener, LoaderManager.LoaderCallbacks<Cursor> {
-    /** The screen that holds the picks: the conversation, whose composer shows them. */
+    /** The composer screen that holds and sends the picks. */
     public interface Host {
         /** The item's place among the picks, from 1, or 0 if it isn't picked. */
         int pickOrder(@NonNull Uri uri);
@@ -43,23 +43,22 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         /** Picks the item for the next message, or takes it back out if it's picked. */
         void togglePick(@NonNull Uri uri);
 
-        /** Whether the composer is still copying a selection. */
-        boolean isImportingFiles();
-
-        /** Opens the system file picker for the conversation. */
-        void browseFiles();
-
         /** How many picks a send would send now: 0 while nothing can be sent. */
         int sendablePicks();
 
         /** Sends the picks with anything typed, then closes the panel. */
         void sendPicks();
 
-        /** The conversation's colour. */
+        /** The composer's action colour. */
         @ColorInt
         int conversationColor();
     }
 
+    /** A composer that also lets the user browse other folders and file providers. */
+    public interface FileBrowser extends Host {
+        boolean isImportingFiles();
+        void browseFiles();
+    }
 
     static String[] mediaPermissions() {
         if (Build.VERSION.SDK_INT >= 34) {
@@ -138,8 +137,11 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
 
         mSendPicks = rootView.findViewById(R.id.send_picks);
         Host host = host();
+        if (host instanceof FileBrowser) {
+            mBrowseFiles.setVisibility(View.VISIBLE);
+            mBrowseFiles.setOnClickListener(v -> ((FileBrowser) host).browseFiles());
+        }
         if (host != null) {
-            mBrowseFiles.setOnClickListener(v -> host.browseFiles());
             mSendPicks.setBackgroundTintList(ColorStateList.valueOf(host.conversationColor()));
             mSendPicks.setOnClickListener(v -> host.sendPicks());
         }
@@ -281,8 +283,8 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
     /** Shows the send button with the number of picks while there are any, and hides it when there are none. */
     private void showSendPicks(boolean animate) {
         Host host = host();
-        boolean importing = host != null && host.isImportingFiles();
-        mBrowseFiles.setEnabled(host != null && !importing);
+        boolean importing = host instanceof FileBrowser && ((FileBrowser) host).isImportingFiles();
+        mBrowseFiles.setEnabled(!importing);
         mImportProgress.setVisibility(importing ? View.VISIBLE : View.GONE);
         int picks = host != null ? host.sendablePicks() : 0;
         if (picks > 0) {
