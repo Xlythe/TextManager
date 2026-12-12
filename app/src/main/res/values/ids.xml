@@ -8,4 +8,9 @@
          layout gave it before the list padded it for them. -->
     <item name="system_bars_sides" type="id" />
     <item name="system_bars_row_padding" type="id" />
+    <!-- A message's details: each row, so a test or TalkBack can tell them apart. -->
+    <item name="message_details_type" type="id" />
+    <item name="message_details_people" type="id" />
+    <item name="message_details_time" type="id" />
+    <item name="message_details_status" type="id" />
 </resources>

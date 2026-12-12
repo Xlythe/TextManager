@@ -1,4 +1,14 @@
 <resources>
+    <style name="InboxFilterChip" parent="Widget.Material3.Chip.Filter">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/inbox_filter_text</item>
+        <item name="android:saveEnabled">false</item>
+        <item name="chipBackgroundColor">@color/inbox_filter_fill</item>
+        <item name="chipStrokeWidth">0dp</item>
+        <item name="checkedIconTint">@color/inbox_filter_text</item>
+        <item name="ensureMinTouchTargetSize">true</item>
+    </style>
 
     <!-- Material 3, light or dark with the system, in the brand's own scheme (colors.xml). -->
     <style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar">

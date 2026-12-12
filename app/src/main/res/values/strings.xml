@@ -1,4 +1,12 @@
 <resources>
+    <string name="inbox_start_chat">Start chat</string>
+    <string name="inbox_filter_all">All</string>
+    <string name="inbox_filter_unread">Unread</string>
+    <string name="inbox_filter_personal">Personal</string>
+    <string name="inbox_filter_codes">Codes</string>
+    <string name="inbox_empty">You have no conversations</string>
+    <string name="inbox_filter_empty">No conversations in this filter</string>
+    <string name="inbox_loading">Loading conversations</string>
     <string name="app_name">Fetch</string>
     <string name="activity_info">Info</string>
 
@@ -64,6 +72,25 @@
     <string name="message_tap_to_retry">Tap to retry</string>
 
     <string name="message_text_copied">Text copied</string>
+    <string name="message_delete_failed">Couldn’t delete this message</string>
+    <string name="action_details">Details</string>
+
+    <!-- A message's details, from its long-press card. -->
+    <string name="message_details_title">Message details</string>
+    <string name="message_details_type">Type</string>
+    <string name="message_details_sms">Text message</string>
+    <string name="message_details_mms">Multimedia message</string>
+    <string name="message_details_from">From</string>
+    <string name="message_details_to">To</string>
+    <!-- A person in a message's details: their name, then their number. -->
+    <string name="message_details_person">%1$s · %2$s</string>
+    <string name="message_details_received">Received</string>
+    <string name="message_details_sent">Sent</string>
+    <string name="message_details_status">Status</string>
+    <string name="message_details_sent_status">Sent</string>
+    <string name="message_details_sending">Sending</string>
+    <string name="message_details_delivered">Delivered</string>
+    <string name="message_details_not_sent">Not sent</string>
 
     <!-- Conversation details: each person's row, and the shared photos below them. -->
     <string name="info_block">Block</string>
@@ -148,4 +175,17 @@
         <item quantity="one">Show %d more</item>
         <item quantity="other">Show %d more</item>
     </plurals>
+    <string name="reaction_love">Love</string>
+    <string name="reaction_like">Like</string>
+    <string name="reaction_laugh">Laugh</string>
+    <string name="reaction_surprise">Surprised</string>
+    <string name="reaction_sad">Sad</string>
+    <string name="reaction_thanks">Thanks</string>
+    <string name="reaction_dislike">Dislike</string>
+    <string name="reaction_emphasize">Emphasize</string>
+    <string name="reaction_question">Question</string>
+    <string name="reaction_celebrate">Celebrate</string>
+    <string name="reaction_fire">Fire</string>
+    <string name="reaction_eyes">Eyes</string>
+    <string name="more_reactions">More reactions</string>
 </resources>

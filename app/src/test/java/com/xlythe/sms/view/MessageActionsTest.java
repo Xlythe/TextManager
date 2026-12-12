@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.Application;
 import android.app.Dialog;
 import android.app.role.RoleManager;
@@ -29,6 +30,8 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Looper;
+import android.provider.Telephony;
+import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.graphics.drawable.BitmapDrawable;
@@ -47,6 +50,7 @@ import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
@@ -75,6 +79,7 @@ import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowRoleManager;
 import org.robolectric.shadows.ShadowToast;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -93,6 +98,9 @@ public class MessageActionsTest {
     // The message long-pressed: one sent as SMS, with text.
     private static final Text MESSAGE = new Text.DebugBuilder()
             .setThreadId(42).setSender("+16505550123").message("see you at noon").build();
+    static {
+        ReflectionHelpers.setField(MESSAGE, "mId", 7L);
+    }
 
     // A photo the tests send.
     private static final Uri PHOTO = Uri.parse("content://media/external/images/media/1");
@@ -126,6 +134,7 @@ public class MessageActionsTest {
 
     // The messages the app deleted, as the URIs it asked the SMS provider to delete.
     private final List<Uri> deleted = new ArrayList<>();
+    private final Messages provider = new Messages(deleted);
 
     // The conversation the test opened.
     private ActivityController<MessageActivity> controller;
@@ -136,7 +145,6 @@ public class MessageActionsTest {
         shadowOf(context.getPackageManager()).setSystemFeature(PackageManager.FEATURE_TELEPHONY, true);
         roles().addAvailableRole(RoleManager.ROLE_SMS);
         for (String authority : new String[] {"sms", "mms", "mms-sms"}) {
-            Messages provider = new Messages(deleted);
             ProviderInfo info = new ProviderInfo();
             info.authority = authority;
             provider.attachInfo(context, info);
@@ -161,11 +169,14 @@ public class MessageActionsTest {
         assertNotNull(card);
         assertTrue(card.isShowing());
         View lifted = card.findViewById(R.id.message_actions_lifted);
+        View reactions = card.findViewById(R.id.message_actions_reactions);
         assertEquals(bubble.getWidth(), lifted.getWidth());
         assertEquals(bubble.getHeight(), lifted.getHeight());
         assertEquals(onScreen(bubble)[0], onScreen(lifted)[0]);
-        assertEquals(onScreen(bubble)[1], onScreen(lifted)[1]);
+        assertEquals(View.VISIBLE, reactions.getVisibility());
+        assertTrue(onScreen(reactions)[1] + reactions.getHeight() <= onScreen(lifted)[1]);
         assertEquals(View.VISIBLE, card.findViewById(R.id.action_copy).getVisibility());
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_details).getVisibility());
         assertEquals(View.VISIBLE, card.findViewById(R.id.action_delete).getVisibility());
         View actions = card.findViewById(R.id.message_actions_card);
         assertTrue("The card is under the message", onScreen(actions)[1] >= onScreen(lifted)[1] + lifted.getHeight());
@@ -249,24 +260,27 @@ public class MessageActionsTest {
     }
 
     @Test
-    public void aMessageWithNothingToDoIsntLifted() {
+    public void aReadOnlyVoiceNoteStillOffersItsDetails() {
         MessageActivity activity = open(/* isDefault= */ false);
         Text voiceNote = new Text.DebugBuilder().setThreadId(42).setSender("+16505550123")
                 .attach(new VoiceAttachment(Uri.EMPTY)).build();
 
-        assertFalse(activity.onItemLongClicked(voiceNote, bubble(activity, Gravity.TOP | Gravity.END)));
+        assertTrue(activity.onItemLongClicked(voiceNote, bubble(activity, Gravity.TOP | Gravity.END)));
         idle();
 
-        assertNull(ShadowDialog.getLatestDialog());
+        Dialog card = ShadowDialog.getLatestDialog();
+        assertEquals(View.VISIBLE, card.findViewById(R.id.action_details).getVisibility());
+        assertEquals(View.GONE, card.findViewById(R.id.action_save).getVisibility());
+        assertEquals(View.GONE, card.findViewById(R.id.message_actions_reactions).getVisibility());
     }
 
     @Test
     public void aPhotoAndItsCaptionLiftTogether() {
         MessageActivity activity = open(/* isDefault= */ true);
-        View photo = bubble(activity, Gravity.TOP | Gravity.START);
-        View caption = bubble(activity, Gravity.TOP | Gravity.START);
+        View photo = bubble(activity, Gravity.TOP | Gravity.END);
+        View caption = bubble(activity, Gravity.TOP | Gravity.END);
         caption.setTranslationY(200);
-        caption.getLayoutParams().width = 400;
+        caption.getLayoutParams().width = photo.getWidth() * 3 / 4;
         caption.requestLayout();
         idle();
 
@@ -275,13 +289,12 @@ public class MessageActionsTest {
 
         View lifted = ShadowDialog.getLatestDialog().findViewById(R.id.message_actions_lifted);
         assertEquals(onScreen(photo)[0], onScreen(lifted)[0]);
-        assertEquals(onScreen(photo)[1], onScreen(lifted)[1]);
         assertEquals(photo.getWidth(), lifted.getWidth());
         assertEquals(onScreen(caption)[1] + caption.getHeight() - onScreen(photo)[1], lifted.getHeight());
     }
 
     @Test
-    public void aMessageNearTheBottomHasItsActionsOverIt() {
+    public void aMessageNearTheBottomMovesUpWithItsActionsBelow() {
         MessageActivity activity = open(/* isDefault= */ true);
         View bubble = bubble(activity, Gravity.BOTTOM | Gravity.END);
 
@@ -291,7 +304,10 @@ public class MessageActionsTest {
         Dialog card = ShadowDialog.getLatestDialog();
         View lifted = card.findViewById(R.id.message_actions_lifted);
         View actions = card.findViewById(R.id.message_actions_card);
-        assertTrue(onScreen(actions)[1] + actions.getHeight() <= onScreen(lifted)[1]);
+        assertTrue(onScreen(lifted)[1] < onScreen(bubble)[1]);
+        assertTrue(onScreen(lifted)[1] + lifted.getHeight() <= onScreen(actions)[1]);
+        View root = card.findViewById(R.id.message_actions);
+        assertTrue(onScreen(actions)[1] + actions.getHeight() < onScreen(root)[1] + root.getHeight());
     }
 
     @Test
@@ -304,6 +320,44 @@ public class MessageActionsTest {
         Dialog card = ShadowDialog.getLatestDialog();
         assertEquals(View.VISIBLE, card.findViewById(R.id.action_copy).getVisibility());
         assertEquals(View.GONE, card.findViewById(R.id.action_delete).getVisibility());
+        assertEquals(View.GONE, card.findViewById(R.id.message_actions_reactions).getVisibility());
+    }
+
+    @Test
+    public void aReactionTargetsTheSelectedMessageAndHasAReadableSmsFallback() {
+        MessageActivity activity = open(/* isDefault= */ true);
+        java.util.concurrent.atomic.AtomicReference<String> body = new java.util.concurrent.atomic.AtomicReference<>();
+        Dialog card = MessageActions.show(activity,
+                new View[] {bubble(activity, Gravity.TOP | Gravity.END)}, MESSAGE, true,
+                new MessageActions.Listener() {
+                    @Override
+                    public void onCopy(Text text) {}
+
+                    @Override
+                    public void onShare(Text text) {}
+
+                    @Override
+                    public void onSave(Text text) {}
+
+                    @Override
+                    public void onDetails(Text text) {}
+
+                    @Override
+                    public void onDelete(Text text) {}
+
+                    @Override
+                    public void onReaction(Text text, MessageReaction reaction) {
+                        body.set(reaction.smsBody(text));
+                    }
+                });
+        assertNotNull(card);
+        idle();
+        ViewGroup choices = card.findViewById(R.id.message_reaction_choices);
+        assertTrue(choices.getChildAt(0).performClick());
+        assertFalse(card.isShowing());
+        assertEquals("Loved “" + MESSAGE.getBody() + "”", body.get());
+        assertEquals("Liked an image", MessageReaction.LIKE.smsBody(PHOTO_ONLY));
+        assertEquals("Reacted 😮 to “" + MESSAGE.getBody() + "”", MessageReaction.SURPRISE.smsBody(MESSAGE));
     }
 
     @Test
@@ -334,6 +388,64 @@ public class MessageActionsTest {
     }
 
     @Test
+    public void detailsSayWhoAMessageCameFromAndWhen() {
+        Text received = new Text.DebugBuilder()
+                .setThreadId(42).setSender("+16505550123").message("see you at noon").build();
+        ReflectionHelpers.setField(received, "mIncoming", true);
+        ReflectionHelpers.setField(received, "mDate", 1765195200000L);
+        MessageActivity activity = open(/* isDefault= */ true);
+        activity.onItemLongClicked(received, bubble(activity, Gravity.TOP | Gravity.START));
+        idle();
+        Dialog card = ShadowDialog.getLatestDialog();
+
+        card.findViewById(R.id.action_details).performClick();
+        idle();
+
+        assertFalse(card.isShowing());
+        Dialog details = ShadowDialog.getLatestDialog();
+        assertTrue(details.isShowing());
+        assertEquals(activity.getString(R.string.message_details_sms), value(details, R.id.message_details_type));
+        assertEquals(activity.getString(R.string.message_details_from), label(details, R.id.message_details_people));
+        assertEquals("16505550123", digits(value(details, R.id.message_details_people)));
+        assertEquals(activity.getString(R.string.message_details_received), label(details, R.id.message_details_time));
+        assertEquals(DateUtils.formatDateTime(activity, 1765195200000L,
+                        DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_YEAR | DateUtils.FORMAT_SHOW_TIME),
+                value(details, R.id.message_details_time));
+        assertNull("Only a sent message has a status", details.findViewById(R.id.message_details_status));
+    }
+
+    @Test
+    public void detailsOfAMessageThatFailedSayItWasntSent() {
+        Text failed = new Text.DebugBuilder()
+                .setThreadId(42).addRecipient("+16505550199").message("running late").build();
+        ReflectionHelpers.setField(failed, "mStatus", Telephony.TextBasedSmsColumns.STATUS_FAILED);
+        MessageActivity activity = open(/* isDefault= */ true);
+        activity.onItemLongClicked(failed, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+
+        ShadowDialog.getLatestDialog().findViewById(R.id.action_details).performClick();
+        idle();
+
+        Dialog details = ShadowDialog.getLatestDialog();
+        assertEquals(activity.getString(R.string.message_details_to), label(details, R.id.message_details_people));
+        assertEquals("16505550199", digits(value(details, R.id.message_details_people)));
+        assertEquals(activity.getString(R.string.message_details_sent), label(details, R.id.message_details_time));
+        assertEquals(activity.getString(R.string.message_details_not_sent), value(details, R.id.message_details_status));
+    }
+
+    @Test
+    public void aSentMessageSaysHowFarItGot() {
+        Text sent = new Text.DebugBuilder().setThreadId(42).addRecipient("+16505550199").message("hi").build();
+        ReflectionHelpers.setField(sent, "mStatus", Telephony.TextBasedSmsColumns.STATUS_NONE);
+        assertEquals(R.string.message_details_sent_status, MessageDetails.status(sent));
+        ReflectionHelpers.setField(sent, "mStatus", Telephony.TextBasedSmsColumns.STATUS_COMPLETE);
+        assertEquals(R.string.message_details_delivered, MessageDetails.status(sent));
+        ReflectionHelpers.setField(sent, "mStatus", Telephony.TextBasedSmsColumns.STATUS_PENDING);
+        ReflectionHelpers.setField(sent, "mDate", System.currentTimeMillis());
+        assertEquals(R.string.message_details_sending, MessageDetails.status(sent));
+    }
+
+    @Test
     public void deleteDeletesTheMessage() {
         MessageActivity activity = open(/* isDefault= */ true);
         activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
@@ -345,6 +457,42 @@ public class MessageActionsTest {
 
         assertFalse(card.isShowing());
         assertEquals(Collections.singletonList(Uri.parse("content://sms/" + MESSAGE.getId())), deleted);
+    }
+
+    @Test
+    public void deletionRefreshesTheConversationEvenWhenTheProviderSendsNoNotification() {
+        provider.hasMessage = true;
+        MessageActivity activity = open(/* isDefault= */ true);
+        RecyclerView list = activity.findViewById(R.id.list);
+        assertEquals(1, list.getAdapter().getItemCount());
+
+        activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+        ShadowDialog.getLatestDialog().findViewById(R.id.action_delete).performClick();
+        idle();
+
+        assertEquals(0, list.getAdapter().getItemCount());
+        assertEquals(Activity.RESULT_OK, shadowOf(activity).getResultCode());
+    }
+
+    @Test
+    public void aRefusedDeleteKeepsTheMessageAndShowsFeedback() {
+        provider.hasMessage = true;
+        provider.rejectDeletes = true;
+        MessageActivity activity = open(/* isDefault= */ true);
+
+        activity.onItemLongClicked(MESSAGE, bubble(activity, Gravity.TOP | Gravity.END));
+        idle();
+        ShadowDialog.getLatestDialog().findViewById(R.id.action_delete).performClick();
+        idle();
+
+        RecyclerView list = activity.findViewById(R.id.list);
+        assertEquals(1, list.getAdapter().getItemCount());
+        assertTrue(provider.hasMessage);
+        TextView snackbar = activity.getWindow().getDecorView()
+                .findViewById(com.google.android.material.R.id.snackbar_text);
+        assertNotNull(snackbar);
+        assertEquals(activity.getString(R.string.message_delete_failed), snackbar.getText().toString());
     }
 
     @Test
@@ -552,6 +700,7 @@ public class MessageActionsTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h891dp")
     public void aLongPressedVideoLiftsOnceItsPictureIsCopied() {
         MessageActivity activity = open(/* isDefault= */ true);
         View bubble = videoBubble(activity, new Video(activity, Color.RED));
@@ -679,11 +828,24 @@ public class MessageActionsTest {
     private static View bubble(MessageActivity activity, int gravity) {
         TextView bubble = new TextView(activity);
         bubble.setText(MESSAGE.getBody());
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(600, 160, gravity);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(260, 160, gravity);
         params.setMargins(48, 100, 48, 16);
         ((ViewGroup) activity.findViewById(android.R.id.content)).addView(bubble, params);
         idle();
         return bubble;
+    }
+
+    private static String label(Dialog details, int row) {
+        return ((TextView) details.findViewById(row).findViewById(R.id.message_detail_label)).getText().toString();
+    }
+
+    private static String value(Dialog details, int row) {
+        return ((TextView) details.findViewById(row).findViewById(R.id.message_detail_value)).getText().toString();
+    }
+
+    /** The digits of a phone number, however it's formatted. */
+    private static String digits(String number) {
+        return number.replaceAll("[^0-9]", "");
     }
 
     private static int[] onScreen(View view) {
@@ -700,10 +862,12 @@ public class MessageActionsTest {
         shadowOf(Looper.getMainLooper()).idle();
     }
 
-    /** The SMS and MMS providers, holding no messages, recording what the app deletes. */
+    /** Telephony test data with a delete that does not send change notifications. */
     private static final class Messages extends ContentProvider {
         // Where each delete is recorded, owned by the test.
         private final List<Uri> deleted;
+        boolean hasMessage;
+        boolean rejectDeletes;
 
         Messages(List<Uri> deleted) {
             this.deleted = deleted;
@@ -716,7 +880,14 @@ public class MessageActionsTest {
 
         @Override
         public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
-            return new MatrixCursor(projection == null ? new String[] {"_id"} : projection);
+            MatrixCursor cursor = new MatrixCursor(projection == null ? new String[] {"_id"} : projection);
+            if (hasMessage && Uri.parse("content://mms-sms/conversations/42").equals(uri)) {
+                cursor.newRow().add("transport_type", "sms").add("_id", MESSAGE.getIdAsLong())
+                        .add("thread_id", MESSAGE.getThreadIdAsLong()).add("date", MESSAGE.getTimestamp())
+                        .add("address", "+16505550123").add("body", MESSAGE.getBody())
+                        .add("type", android.provider.Telephony.Sms.MESSAGE_TYPE_SENT);
+            }
+            return cursor;
         }
 
         @Override
@@ -731,7 +902,9 @@ public class MessageActionsTest {
 
         @Override
         public int delete(Uri uri, String selection, String[] args) {
+            if (rejectDeletes) return 0;
             deleted.add(uri);
+            hasMessage = false;
             return 1;
         }
 
