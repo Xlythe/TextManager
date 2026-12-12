@@ -11,9 +11,7 @@ import android.net.Uri;
 import android.os.Looper;
 import android.telephony.SubscriptionManager;
 import android.widget.EditText;
-import android.widget.ListView;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
 
 import com.xlythe.sms.view.ContactEditText;
@@ -31,7 +29,6 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
-import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowSubscriptionManager;
 
 import java.util.Arrays;
@@ -101,15 +98,14 @@ public class ComposeDraftTest {
             body(activity).setText("See you at noon.");
 
             send(activity);
-            ((AlertDialog) ShadowDialog.getLatestDialog()).getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            SendSimPickerTest.popup(activity).dismiss();
             shadowOf(Looper.getMainLooper()).idle();
             assertFalse(activity.isFinishing());
             assertEquals("See you at noon.", Drafts.getNewMessage(context).body);
             assertTrue(sends.all().isEmpty());
 
             send(activity);
-            ListView lines = ((AlertDialog) ShadowDialog.getLatestDialog()).getListView();
-            lines.performItemClick(null, 1, lines.getAdapter().getItemId(1));
+            SendSimPickerTest.choose(SendSimPickerTest.popup(activity), 1);
             shadowOf(Looper.getMainLooper()).idle();
             assertTrue(activity.isFinishing());
             assertEquals(1, sends.all().size());

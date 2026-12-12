@@ -115,7 +115,7 @@ public class ShareMediaActivity extends ThemedMessagingActivity {
                 finish();
                 return;
             }
-            mSendSim.send(subscriptionId -> send(attachment, subscriptionId));
+            mSendSim.send(v, subscriptionId -> send(attachment, subscriptionId));
         });
     }
 

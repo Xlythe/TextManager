@@ -246,7 +246,7 @@ public class ComposeActivity extends ThemedMessagingActivity {
             String body = mMessage.getText().toString();
             if (!body.isEmpty() && !recipients.isEmpty()) {
                 String addressDraft = mContacts.getText().toString();
-                mSendSim.send(subscriptionId -> {
+                mSendSim.send(findViewById(R.id.action_send), subscriptionId -> {
                     if (!mManager.isDefaultSmsPackage()) return;
                     mManager.send(body).usingSubscription(subscriptionId).to(recipients);
                     if (mKeepsNewMessageDraft) {

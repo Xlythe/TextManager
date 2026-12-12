@@ -4,6 +4,8 @@ import static android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
@@ -15,11 +17,12 @@ import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.view.MenuItem;
-import android.widget.ListView;
+import android.view.View;
+import android.widget.LinearLayout;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.menu.MenuBuilder;
+import androidx.appcompat.widget.PopupMenu;
 
 import org.junit.After;
 import org.junit.Before;
@@ -34,12 +37,13 @@ import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowActivity;
 import org.robolectric.shadows.ShadowApplication;
-import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowSubscriptionManager;
 import org.robolectric.shadows.ShadowTelephonyManager;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @RunWith(RobolectricTestRunner.class)
@@ -60,6 +64,15 @@ public class SendSimPickerTest {
         activity = controller.get();
         activity.setTheme(R.style.AppTheme);
         controller.setup();
+        LinearLayout actions = new LinearLayout(activity);
+        View sim = new View(activity);
+        sim.setId(R.id.action_message_sim);
+        actions.addView(sim, 60, 48);
+        View send = new View(activity);
+        send.setId(R.id.action_send);
+        actions.addView(send, 48, 48);
+        activity.setContentView(actions);
+        idle();
         subscriptions = Shadow.extract(activity.getSystemService(SubscriptionManager.class));
         subscriptions.setActiveSubscriptionInfos(FIRST, SECOND);
         ShadowSubscriptionManager.setDefaultSmsSubscriptionId(NONE);
@@ -80,49 +93,54 @@ public class SendSimPickerTest {
     @Test public void aSendWithoutADefaultWaitsForAChoiceAndCancelSendsNothing() {
         SendSimPicker picker = new SendSimPicker(activity, (Bundle) null);
         AtomicInteger sends = new AtomicInteger();
-        picker.send(id -> sends.incrementAndGet());
-        AlertDialog chooser = dialog();
-        assertEquals("SIM 2 · Work", chooser.getListView().getAdapter().getItem(1).toString());
-        chooser.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        View sendButton = activity.findViewById(R.id.action_send);
+        picker.send(sendButton, id -> sends.incrementAndGet());
+        PopupMenu chooser = popup(picker);
+        assertSame(sendButton, ReflectionHelpers.getField(chooser, "mAnchor"));
+        assertEquals("SIM 2 · Work", chooser.getMenu().getItem(1).getTitle().toString());
+        chooser.dismiss();
         idle();
+        assertNull(ReflectionHelpers.getField(picker, "picker"));
         assertEquals(0, sends.get());
 
-        picker.send(id -> {
+        picker.send(null, id -> {
             assertEquals(7, id);
             sends.incrementAndGet();
         });
-        choose(1);
+        choose(popup(picker), 1);
         assertEquals(1, sends.get());
 
-        picker.send(id -> sends.incrementAndGet());
-        assertTrue(dialog().isShowing());
+        picker.send(null, id -> sends.incrementAndGet());
+        assertNotNull(popup(picker));
         assertEquals(1, sends.get());
     }
 
     @Test public void aConversationRemembersItsLineAndAsksIfItDisappears() {
         SendSimPicker picker = new SendSimPicker(activity, "42", () -> 4);
         picker.pickPreference();
-        choose(2);
+        assertSame(activity.findViewById(R.id.action_message_sim), ReflectionHelpers.getField(popup(picker), "mAnchor"));
+        assertTrue(popup(picker).getMenu().getItem(0).isChecked());
+        choose(popup(picker), 2);
         SendSimPicker reopened = new SendSimPicker(activity, "42", () -> 4);
         MenuItem item = new MenuBuilder(activity).add(R.string.send_sim_choose);
         reopened.prepareMenu(item);
         assertEquals("SIM 2", item.getTitle().toString());
         AtomicInteger sendFrom = new AtomicInteger(NONE);
-        reopened.send(sendFrom::set);
+        reopened.send(null, sendFrom::set);
         assertEquals(7, sendFrom.get());
-        new SendSimPicker(activity, "43", () -> 4).send(sendFrom::set);
+        new SendSimPicker(activity, "43", () -> 4).send(null, sendFrom::set);
         assertEquals(4, sendFrom.get());
 
         subscriptions.setActiveSubscriptionInfos(FIRST);
         sendFrom.set(NONE);
-        reopened.send(sendFrom::set);
+        reopened.send(null, sendFrom::set);
         assertEquals(NONE, sendFrom.get());
-        choose(0);
+        choose(popup(reopened), 0);
         assertEquals(4, sendFrom.get());
         reopened.prepareMenu(item);
         assertEquals("SIM 1", item.getTitle().toString());
         reopened.pickPreference();
-        choose(0);
+        choose(popup(reopened), 0);
         reopened.prepareMenu(item);
         assertFalse(item.isVisible());
     }
@@ -130,23 +148,23 @@ public class SendSimPickerTest {
     @Test public void aLineRemovedWhileTheChooserIsOpenCannotBeUsed() {
         SendSimPicker picker = new SendSimPicker(activity, (Bundle) null);
         AtomicInteger sendFrom = new AtomicInteger(NONE);
-        picker.send(sendFrom::set);
+        picker.send(null, sendFrom::set);
         subscriptions.setActiveSubscriptionInfos(FIRST);
-        choose(1);
+        choose(popup(picker), 1);
         assertEquals(NONE, sendFrom.get());
-        assertEquals(1, dialog().getListView().getCount());
-        choose(0);
+        assertEquals(1, popup(picker).getMenu().size());
+        choose(popup(picker), 0);
         assertEquals(4, sendFrom.get());
     }
 
     @Test public void aNewMessageRemembersItsChoiceAcrossRecreation() {
         SendSimPicker picker = new SendSimPicker(activity, (Bundle) null);
         picker.pickPreference();
-        choose(2);
+        choose(popup(picker), 2);
         Bundle state = new Bundle();
         picker.saveState(state);
         AtomicInteger sendFrom = new AtomicInteger(NONE);
-        new SendSimPicker(activity, state).send(sendFrom::set);
+        new SendSimPicker(activity, state).send(null, sendFrom::set);
         assertEquals(7, sendFrom.get());
     }
 
@@ -166,7 +184,7 @@ public class SendSimPickerTest {
         picker.prepareMenu(item);
         assertTrue(item.isVisible());
         AtomicInteger sendFrom = new AtomicInteger(NONE);
-        picker.send(sendFrom::set);
+        picker.send(null, sendFrom::set);
         ShadowActivity.PermissionsRequest request = Shadows.shadowOf(activity).getLastRequestedPermission();
         assertNotNull(request);
         assertEquals(Manifest.permission.READ_PHONE_STATE, request.requestedPermissions[0]);
@@ -175,10 +193,10 @@ public class SendSimPickerTest {
         permissions.grantPermissions(Manifest.permission.READ_PHONE_STATE);
         activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions,
                 new int[] {PackageManager.PERMISSION_GRANTED});
-        idle();
-        assertTrue(dialog().isShowing());
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(32, TimeUnit.MILLISECONDS);
+        assertNotNull(popup(picker));
         assertEquals(NONE, sendFrom.get());
-        choose(1);
+        choose(popup(picker), 1);
         assertEquals(7, sendFrom.get());
     }
 
@@ -187,13 +205,18 @@ public class SendSimPickerTest {
                 .setId(id).setSimSlotIndex(slot).setDisplayName(name).buildSubscriptionInfo();
     }
 
-    private static AlertDialog dialog() {
-        return (AlertDialog) ShadowDialog.getLatestDialog();
+    static PopupMenu popup(AppCompatActivity activity) {
+        return popup(ReflectionHelpers.<SendSimPicker>getField(activity, "mSendSim"));
     }
 
-    private static void choose(int index) {
-        ListView lines = dialog().getListView();
-        lines.performItemClick(null, index, lines.getAdapter().getItemId(index));
+    private static PopupMenu popup(SendSimPicker picker) {
+        PopupMenu popup = ReflectionHelpers.getField(picker, "picker");
+        assertNotNull(popup);
+        return popup;
+    }
+
+    static void choose(PopupMenu popup, int index) {
+        assertTrue(popup.getMenu().performIdentifierAction(popup.getMenu().getItem(index).getItemId(), 0));
         idle();
     }
 

@@ -25,7 +25,7 @@ import java.util.function.IntConsumer;
 
 public final class VoiceNoteComposer extends Fragment {
     public interface Listener {
-        void chooseSendSubscription(IntConsumer send);
+        void chooseSendSubscription(View origin, IntConsumer send);
         boolean sendVoiceNote(File file, int subscriptionId);
     }
 
@@ -182,7 +182,7 @@ public final class VoiceNoteComposer extends Fragment {
     private void send() {
         if (draft == null || recorder != null) return;
         Listener listener = (Listener) requireActivity();
-        listener.chooseSendSubscription(subscriptionId -> send(listener, subscriptionId));
+        listener.chooseSendSubscription(sendButton, subscriptionId -> send(listener, subscriptionId));
     }
 
     private void send(Listener listener, int subscriptionId) {

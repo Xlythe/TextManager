@@ -15,15 +15,17 @@ import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.MenuItem;
+import android.view.View;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.PopupMenu;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.MenuItemCompat;
 import androidx.lifecycle.DefaultLifecycleObserver;
@@ -57,7 +59,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     private int selected;
     private boolean listening;
     @Nullable private Runnable afterPermission;
-    @Nullable private AlertDialog dialog;
+    @Nullable private PopupMenu picker;
 
     SendSimPicker(AppCompatActivity activity, @Nullable Bundle state) {
         this(activity, null, () -> INVALID_SUBSCRIPTION_ID,
@@ -139,17 +141,17 @@ final class SendSimPicker implements DefaultLifecycleObserver {
         if (lines.size() < 2 && preference() < 0) {
             Toast.makeText(activity, R.string.send_sim_one_line, Toast.LENGTH_SHORT).show();
         } else {
-            showPicker(lines, null);
+            showPicker(lines, null, null);
         }
     }
 
-    void send(IntConsumer send) {
+    void send(@Nullable View origin, IntConsumer send) {
         int preferred = preference();
         int recent = conversationSim.getAsInt();
         int systemDefault = defaultSim();
         if (!canReadSims() && hasMultipleModems()
                 && (preferred >= 0 || (recent < 0 && systemDefault < 0))) {
-            requestPhonePermission(() -> send(send));
+            requestPhonePermission(() -> send(origin, send));
             return;
         }
         List<SubscriptionInfo> lines = activeSims();
@@ -157,7 +159,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
         if (route >= 0 || lines.isEmpty()) {
             send.accept(route);
         } else {
-            showPicker(lines, subscriptionId -> {
+            showPicker(lines, origin, subscriptionId -> {
                 // Confirm a replacement for a line that was explicitly selected and is now gone.
                 if (preferred >= 0) remember(subscriptionId);
                 send.accept(subscriptionId);
@@ -179,7 +181,13 @@ final class SendSimPicker implements DefaultLifecycleObserver {
         if (granted) {
             observeSubscriptions();
             activity.invalidateOptionsMenu();
-            if (continuation != null && canReadSims()) continuation.run();
+            if (continuation != null) {
+                // Wait for the toolbar to rebuild before opening a menu anchored to one of its items.
+                activity.getWindow().getDecorView().postOnAnimation(() -> {
+                    if (activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)
+                            && canReadSims()) continuation.run();
+                });
+            }
         } else if (!activity.shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE)) {
             new MaterialAlertDialogBuilder(activity)
                     .setMessage(R.string.send_sim_phone_permission)
@@ -212,57 +220,69 @@ final class SendSimPicker implements DefaultLifecycleObserver {
         return lines.size() == 1 ? lines.get(0).getSubscriptionId() : INVALID_SUBSCRIPTION_ID;
     }
 
-    private void showPicker(List<SubscriptionInfo> lines, @Nullable IntConsumer send) {
+    private void showPicker(List<SubscriptionInfo> lines, @Nullable View origin, @Nullable IntConsumer send) {
         if (lines.isEmpty() || activity.isFinishing()
                 || !activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)
-                || dialog != null) return;
-        boolean automaticAvailable = send == null;
+                || picker != null) return;
+        View anchor = anchor(origin);
+        if (!canAnchor(anchor)) return;
+        PopupMenu popup = new PopupMenu(activity, anchor, Gravity.END);
         int preferred = preference();
-        int offset = automaticAvailable ? 1 : 0;
-        CharSequence[] labels = new CharSequence[lines.size() + offset];
-        int checked = -1;
-        if (automaticAvailable) {
-            labels[0] = activity.getText(R.string.send_sim_automatic);
-            if (preferred == INVALID_SUBSCRIPTION_ID) checked = 0;
+        int itemId = 1;
+        if (send == null) {
+            popup.getMenu().add(0, itemId++, 0, R.string.send_sim_automatic)
+                    .setCheckable(true)
+                    .setChecked(preferred == INVALID_SUBSCRIPTION_ID)
+                    .setOnMenuItemClickListener(item -> {
+                        remember(INVALID_SUBSCRIPTION_ID);
+                        return true;
+                    });
         }
-        for (int i = 0; i < lines.size(); i++) {
-            SubscriptionInfo line = lines.get(i);
-            labels[i + offset] = lineLabel(line);
-            if (automaticAvailable && line.getSubscriptionId() == preferred) checked = i + offset;
+        for (SubscriptionInfo line : lines) {
+            popup.getMenu().add(0, itemId++, 0, lineLabel(line))
+                    .setCheckable(send == null)
+                    .setChecked(send == null && preferred == line.getSubscriptionId())
+                    .setOnMenuItemClickListener(item -> {
+                        dismissPicker();
+                        select(line, origin, send);
+                        return true;
+                    });
         }
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity)
-                .setTitle(R.string.send_sim_title)
-                .setNegativeButton(android.R.string.cancel, null);
-        if (automaticAvailable) {
-            builder.setSingleChoiceItems(labels, checked, (window, index) -> {
-                dismissPicker();
-                if (index == 0) remember(INVALID_SUBSCRIPTION_ID);
-                else select(lines.get(index - 1), null);
-            });
-        } else {
-            builder.setItems(labels, (window, index) -> {
-                dismissPicker();
-                select(lines.get(index), send);
-            });
-        }
-        dialog = builder.create();
-        dialog.setOnDismissListener(window -> {
-            if (dialog == window) dialog = null;
+        if (send == null) popup.getMenu().setGroupCheckable(0, true, true);
+        picker = popup;
+        popup.setOnDismissListener(closed -> {
+            if (picker == closed) picker = null;
         });
-        dialog.show();
+        popup.show();
+    }
+
+    private View anchor(@Nullable View origin) {
+        if (canAnchor(origin)) return origin;
+        if (origin != null && origin.getId() != View.NO_ID) {
+            View replacement = activity.findViewById(origin.getId());
+            if (canAnchor(replacement)) return replacement;
+        }
+        View sim = activity.findViewById(R.id.action_message_sim);
+        if (canAnchor(sim)) return sim;
+        View toolbar = activity.findViewById(R.id.toolbar);
+        return canAnchor(toolbar) ? toolbar : activity.findViewById(android.R.id.content);
+    }
+
+    private static boolean canAnchor(@Nullable View view) {
+        return view != null && view.isAttachedToWindow() && view.isShown();
     }
 
     private void dismissPicker() {
-        AlertDialog previous = dialog;
-        dialog = null;
+        PopupMenu previous = picker;
+        picker = null;
         if (previous != null) previous.dismiss();
     }
 
-    private void select(SubscriptionInfo line, @Nullable IntConsumer send) {
+    private void select(SubscriptionInfo line, @Nullable View origin, @Nullable IntConsumer send) {
         List<SubscriptionInfo> lines = activeSims();
         int id = line.getSubscriptionId();
         if (find(lines, id) == null) {
-            showPicker(lines, send);
+            showPicker(lines, origin, send);
             return;
         }
         if (send == null) remember(id);

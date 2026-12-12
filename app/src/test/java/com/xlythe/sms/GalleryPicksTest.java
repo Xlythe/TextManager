@@ -24,9 +24,7 @@ import android.telephony.SubscriptionManager;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
-import android.widget.ListView;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
@@ -50,7 +48,6 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowContentResolver;
-import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowRoleManager;
 import org.robolectric.shadows.ShadowSubscriptionManager;
 
@@ -255,7 +252,7 @@ public class GalleryPicksTest {
         idle();
 
         sendPicks(activity).performClick();
-        ((AlertDialog) ShadowDialog.getLatestDialog()).getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        SendSimPickerTest.popup(activity).dismiss();
         idle();
         SwapEditText field = activity.findViewById(R.id.edit_text);
         assertTrue(field.getFragmentVisibility());
@@ -263,8 +260,7 @@ public class GalleryPicksTest {
         assertTrue(sends.all().isEmpty());
 
         sendPicks(activity).performClick();
-        ListView lines = ((AlertDialog) ShadowDialog.getLatestDialog()).getListView();
-        lines.performItemClick(null, 1, lines.getAdapter().getItemId(1));
+        SendSimPickerTest.choose(SendSimPickerTest.popup(activity), 1);
         List<Text> queued = sent(1);
         assertEquals(1, queued.size());
         assertEquals(7, queued.get(0).getSubscriptionId());

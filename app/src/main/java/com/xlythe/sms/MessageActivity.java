@@ -854,8 +854,8 @@ public class MessageActivity extends ThemedMessagingActivity
                 || getSupportFragmentManager().findFragmentByTag("voice-note") != null);
     }
 
-    @Override public void chooseSendSubscription(IntConsumer send) {
-        if (mSendSim != null && mManager.isDefaultSmsPackage()) mSendSim.send(send);
+    @Override public void chooseSendSubscription(@Nullable View origin, IntConsumer send) {
+        if (mSendSim != null && mManager.isDefaultSmsPackage()) mSendSim.send(origin, send);
     }
 
     @Override public boolean sendVoiceNote(File note, int subscriptionId) {
@@ -866,7 +866,7 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     @Override public void sendAttachment(Attachment attachment, @Nullable View origin) {
-        chooseSendSubscription(subscriptionId -> {
+        chooseSendSubscription(origin, subscriptionId -> {
             if (!mManager.isDefaultSmsPackage()) return;
             mManager.send(attachment).usingSubscription(subscriptionId).to(mThread);
             InteractionHaptics.confirm(origin);
@@ -1084,7 +1084,7 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     protected void send() {
-        chooseSendSubscription(subscriptionId -> send(mSendButton, subscriptionId));
+        chooseSendSubscription(mSendButton, subscriptionId -> send(mSendButton, subscriptionId));
     }
 
     private boolean send(@Nullable View origin, int subscriptionId) {
@@ -1148,8 +1148,9 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public void sendPicks() {
-        chooseSendSubscription(subscriptionId -> {
-            if (send(findViewById(R.id.send_picks), subscriptionId)) {
+        View origin = findViewById(R.id.send_picks);
+        chooseSendSubscription(origin, subscriptionId -> {
+            if (send(origin, subscriptionId)) {
                 // Back in the conversation, with the field and its Send button where the panel was.
                 mEditText.hideKeyboard();
                 setAttachmentsShown(false);
