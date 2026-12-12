@@ -6,7 +6,6 @@
     <color name="scheme_on_primary">#FFFFFF</color>
     <color name="scheme_primary_container">#005048</color>
     <color name="scheme_on_primary_container">#9EF2E3</color>
-    <color name="conversation_outgoing">@color/scheme_primary_container</color>
     <color name="scheme_secondary">#B1CCC6</color>
     <color name="scheme_on_secondary">#1C3531</color>
     <color name="scheme_secondary_container">#334B47</color>

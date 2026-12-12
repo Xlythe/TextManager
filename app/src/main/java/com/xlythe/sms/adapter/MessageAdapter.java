@@ -192,11 +192,10 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                     bottomRight, bottomRight, bottomLeft, bottomLeft});
         }
 
-        private void colorBubble(int color) {
+        private void colorBubble(int color, boolean incoming) {
             mBubble.setColor(color);
             if (mFrame.getBackground() != mBubble) mFrame.setBackground(mBubble);
-            int ink = androidx.core.graphics.ColorUtils.calculateLuminance(color) >= 0.179
-                    ? Color.BLACK : Color.WHITE;
+            int ink = incoming ? ColorUtils.readableInk(color) : Color.WHITE;
             mTextView.setTextColor(ink);
             mTextView.setLinkTextColor(ink);
             colorTail(color);
@@ -713,11 +712,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         if (text.isIncoming()) {
             color = ContextCompat.getColor(mContext, R.color.scheme_surface_container_high);
         } else {
-            int preset = ColorUtils.selectedPreset(mContext, text.getThreadIdAsLong());
-            color = preset < 0 ? ContextCompat.getColor(mContext, R.color.conversation_outgoing)
-                    : ColorUtils.getColor(preset);
+            color = ColorUtils.conversationFill(mContext, text.getThreadIdAsLong());
         }
-        holder.colorBubble(selected ? tintColor(color) : color);
+        holder.colorBubble(selected ? tintColor(color) : color, text.isIncoming());
         if (mContext instanceof ThemedMessagingActivity) {
             ThemedMessagingActivity activity = (ThemedMessagingActivity) mContext;
             MessagingTheme theme = activity.messagingTheme();

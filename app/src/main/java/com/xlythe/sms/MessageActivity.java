@@ -11,6 +11,8 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.PorterDuff;
@@ -186,7 +188,7 @@ public class MessageActivity extends ThemedMessagingActivity
     private ImageView mSendButton;
     private View mComposerField;
     private View mComposerAction;
-    private View mVoiceShortcut;
+    private ImageView mVoiceShortcut;
     @Nullable private String mDialNumber;
     /**
      * True while the attachment row is hidden for the sticker manager's pack row. Kept here
@@ -516,7 +518,8 @@ public class MessageActivity extends ThemedMessagingActivity
         if (recipients.isEmpty() || (coverSized && configuration.fontScale >= 1.5f)) {
             avatar.setVisibility(View.GONE);
         } else {
-            avatar.setImageDrawable(new ProfileDrawable(this, recipients));
+            Integer fill = recipients.size() == 1 ? conversationColor() : null;
+            avatar.setImageDrawable(new ProfileDrawable(this, recipients, fill));
         }
         TextView title = identity.findViewById(R.id.conversation_name);
         title.setText(name);
@@ -577,6 +580,17 @@ public class MessageActivity extends ThemedMessagingActivity
         findViewById(R.id.sticker_shortcut).setOnClickListener(v -> mStickerAttachments.performClick());
         mVoiceShortcut = findViewById(R.id.voice_shortcut);
         mVoiceShortcut.setOnClickListener(v -> mMicAttachments.performClick());
+        if (messagingTheme() == null) {
+            int accent = conversationColor();
+            ColorStateList fill = ColorStateList.valueOf(accent);
+            ColorStateList icon = new ColorStateList(
+                    new int[][] {{-android.R.attr.state_enabled}, {}},
+                    new int[] {0x61FFFFFF, Color.WHITE});
+            mSendButton.setBackgroundTintList(fill);
+            mVoiceShortcut.setBackgroundTintList(fill);
+            mSendButton.setImageTintList(icon);
+            mVoiceShortcut.setImageTintList(icon);
+        }
         updateSendable();
     }
 
@@ -690,7 +704,7 @@ public class MessageActivity extends ThemedMessagingActivity
         if (!mAttachmentsShown) {
             showAttachments(true, /* animate= */ true);
         }
-        int color = ColorUtils.getColor(this, mThread.getIdAsLong());
+        int color = conversationColor();
         ((ImageView) view).setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
         view.setEnabled(false);
         int viewId = view.getId();
@@ -1202,7 +1216,8 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public int conversationColor() {
-        return ColorUtils.getColor(this, mThread.getIdAsLong());
+        return messagingTheme() == null ? ColorUtils.conversationFill(this, mThread.getIdAsLong())
+                : messagingTheme().color("accent");
     }
 
     /** Lets Send send or not, and shows the gallery panel's picks as they now are. */

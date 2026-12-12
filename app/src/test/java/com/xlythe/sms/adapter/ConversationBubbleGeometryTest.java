@@ -6,12 +6,14 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.database.MatrixCursor;
+import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.widget.FrameLayout;
 
 import com.xlythe.sms.R;
+import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.textmanager.text.Mock;
 import com.xlythe.textmanager.text.ShadowTextManager;
 import com.xlythe.textmanager.text.Text;
@@ -58,6 +60,9 @@ public class ConversationBubbleGeometryTest {
         assertCorners(reply, 20, 20, 20, 20);
         assertCorners(pending, 20, 20, 20, 20);
         assertCorners(last, 20, 20, 20, 20);
+        int outgoing = ColorUtils.behindWhite(ColorUtils.getColor(context, 12));
+        assertEquals(outgoing, ((GradientDrawable) reply.mFrame.getBackground()).getColor().getDefaultColor());
+        assertEquals(Color.WHITE, reply.mTextView.getCurrentTextColor());
         assertEquals(2, first.itemView.getPaddingBottom() + second.itemView.getPaddingTop());
         assertEquals(12, second.itemView.getPaddingBottom() + reply.itemView.getPaddingTop());
         layout(first.itemView);
