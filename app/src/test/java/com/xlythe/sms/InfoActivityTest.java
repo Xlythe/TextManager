@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.Application;
 import android.app.role.RoleManager;
@@ -19,6 +20,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.BlockedNumberContract;
 import android.provider.ContactsContract;
+import android.telephony.SubscriptionManager;
+import android.telephony.TelephonyManager;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -43,6 +46,9 @@ import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowActivity;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowRoleManager;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowSubscriptionManager;
+import org.robolectric.shadows.ShadowTelephonyManager;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -75,6 +81,62 @@ public class InfoActivityTest {
         roles = TelephonyTestSetup.install(context);
         blockedNumbers = new RefusingBlockedNumbers();
         TelephonyTestSetup.register(context, BlockedNumberContract.AUTHORITY, blockedNumbers);
+    }
+
+    @Test
+    public void dualSimAccessIsOptionalAndOnlyOfferedInGroupInfo() {
+        shadowOf(context).denyPermissions(Manifest.permission.READ_PHONE_STATE);
+        ShadowTelephonyManager modem = shadowOf(context.getSystemService(TelephonyManager.class));
+        modem.setPhoneCount(2);
+        modem.setActiveModemCount(2);
+        try (ActivityController<InfoActivity> single = open("+12025550147")) {
+            assertEquals(View.GONE, single.get().findViewById(R.id.info_exclude_sims).getVisibility());
+        }
+        try (ActivityController<InfoActivity> group = open("+12025550147", "+12025550148")) {
+            InfoActivity info = group.get();
+            View offer = info.findViewById(R.id.info_exclude_sims);
+            assertEquals(View.VISIBLE, offer.getVisibility());
+            assertNull(shadowOf(info).getLastRequestedPermission());
+            offer.performClick();
+            ShadowActivity.PermissionsRequest request = shadowOf(info).getLastRequestedPermission();
+            assertEquals(Manifest.permission.READ_PHONE_STATE, request.requestedPermissions[0]);
+            info.onRequestPermissionsResult(request.requestCode, request.requestedPermissions,
+                    new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
+            assertEquals(2, ((ViewGroup) info.findViewById(R.id.holder)).getChildCount());
+        }
+    }
+
+    @Test
+    @Config(sdk = 29)
+    public void grantingPhoneAccessRefreshesTheGroupWithoutTheSecondSim() {
+        shadowOf(context).denyPermissions(Manifest.permission.READ_PHONE_STATE);
+        TelephonyManager phone = context.getSystemService(TelephonyManager.class);
+        ShadowTelephonyManager modem = shadowOf(phone);
+        modem.setPhoneCount(2);
+        modem.setSimCountryIso("us");
+        modem.setLine1Number("+12025550101");
+        modem.setTelephonyManagerForSubscriptionId(1, phone);
+        TelephonyManager other = Shadow.newInstanceOf(TelephonyManager.class);
+        shadowOf(other).setLine1Number("+12025550102");
+        modem.setTelephonyManagerForSubscriptionId(2, other);
+        ShadowSubscriptionManager.setDefaultSmsSubscriptionId(1);
+        shadowOf(context.getSystemService(SubscriptionManager.class)).setActiveSubscriptionInfos(
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(1).buildSubscriptionInfo(),
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(2).buildSubscriptionInfo());
+
+        try (ActivityController<InfoActivity> group = open("+12025550102", "+12025550147", "+12025550148")) {
+            InfoActivity info = group.get();
+            ViewGroup rows = info.findViewById(R.id.holder);
+            assertEquals(3, rows.getChildCount());
+            info.findViewById(R.id.info_exclude_sims).performClick();
+            ShadowActivity.PermissionsRequest request = shadowOf(info).getLastRequestedPermission();
+            shadowOf(context).grantPermissions(Manifest.permission.READ_PHONE_STATE);
+            info.onRequestPermissionsResult(request.requestCode, request.requestedPermissions,
+                    new int[]{android.content.pm.PackageManager.PERMISSION_GRANTED});
+            assertEquals(2, rows.getChildCount());
+            assertEquals(View.GONE, info.findViewById(R.id.info_exclude_sims).getVisibility());
+            assertEquals(Activity.RESULT_OK, shadowOf(info).getResultCode());
+        }
     }
 
     @Test
