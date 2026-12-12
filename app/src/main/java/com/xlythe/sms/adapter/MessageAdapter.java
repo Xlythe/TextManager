@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.xlythe.sms.R;
+import com.xlythe.sms.SmsReaction;
 import com.xlythe.sms.codes.VerificationCode;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.util.ColorUtils;
@@ -99,6 +100,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
     }
 
     private Text.TextCursor mCursor;
+    private SmsReaction.Index mReactions;
     private final Context mContext;
     private MessageAdapter.OnClickListener mClickListener;
     private final LruCache<Integer, Text> mTextLruCache = new LruCache<>(CACHE_SIZE);
@@ -181,9 +183,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             float joined = itemView.getResources().getDimension(R.dimen.message_bubble_joined_corner);
             boolean rtl = itemView.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
             boolean joinAtLeft = incoming != rtl;
-            boolean joinTop = joinsAbove || mTail != null;
-            float topLeft = joinTop && joinAtLeft ? joined : round;
-            float topRight = joinTop && !joinAtLeft ? joined : round;
+            float top = mTail != null ? 0 : joinsAbove ? joined : round;
+            float topLeft = joinAtLeft ? top : round;
+            float topRight = joinAtLeft ? round : top;
             float bottomLeft = joinsBelow && joinAtLeft ? joined : round;
             float bottomRight = joinsBelow && !joinAtLeft ? joined : round;
             mBubble.setCornerRadii(new float[] {topLeft, topLeft, topRight, topRight,
@@ -489,6 +491,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     public MessageAdapter(Context context, Text.TextCursor cursor) {
         mCursor = cursor;
+        mReactions = SmsReaction.index(cursor);
         mContext = context;
         // A message keeps its bubble when the list changes, so its picture isn't loaded again.
         setHasStableIds(true);
@@ -570,7 +573,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
 
         Text previous = position > 0 ? getText(position - 1) : null;
-        Text next = position + 1 < mCursor.getCount() ? getText(position + 1) : null;
+        Text next = position + 1 < getItemCount() ? getText(position + 1) : null;
         boolean largeTopGap = !joins(previous, text);
         boolean smallBottomGap = joins(text, next);
 
@@ -683,7 +686,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
     private Text getText(int position) {
         Text text = mTextLruCache.get(position);
         if (text == null) {
-            mCursor.moveToPosition(position);
+            mCursor.moveToPosition(mReactions.row(position));
             text = mCursor.getText();
             mTextLruCache.put(position, text);
         }
@@ -695,6 +698,10 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         Text text = getText(position);
         boolean selected = isSelected(text);
         holder.setMessage(mContext, text, selected);
+        String reactions = mReactions.emojiAt(position);
+        if (reactions != null && text.getBody() != null) {
+            holder.setBodyText(text.getBody() + "\n" + reactions);
+        }
         holder.setTextScale(mTextScale);
         holder.shapeBubble(holder.getItemViewType(), text.isIncoming());
         int color;
@@ -711,8 +718,14 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             MessagingTheme theme = activity.messagingTheme();
             if (theme != null) {
                 activity.styleMessage(holder.itemView, null);
-                activity.styleBubble(holder.mFrame, !text.isIncoming());
-                holder.colorTail(theme.color("incoming"));
+                activity.styleBubble(holder.mFrame, !text.isIncoming(), holder.mTail != null);
+                if (holder.mTail != null) {
+                    if (holder.mFrame.getBackground() == holder.mBubble) {
+                        holder.colorTail(theme.color("incoming"));
+                    } else {
+                        holder.mTail.setVisibility(View.INVISIBLE);
+                    }
+                }
             }
         }
     }
@@ -734,7 +747,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     @Override
     public int getItemCount() {
-        return mCursor.getCount();
+        return mReactions.size();
     }
 
     public Text.TextCursor getCursor() {
@@ -763,6 +776,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
 
         mCursor = cursor;
+        mReactions = SmsReaction.index(cursor);
         mTextLruCache.evictAll();
         notifyDataSetChanged();
     }

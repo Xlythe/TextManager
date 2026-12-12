@@ -1,4 +1,12 @@
 <resources>
+    <string name="inbox_start_chat">Start chat</string>
+    <string name="inbox_filter_all">All</string>
+    <string name="inbox_filter_unread">Unread</string>
+    <string name="inbox_filter_personal">Personal</string>
+    <string name="inbox_filter_codes">Codes</string>
+    <string name="inbox_empty">You have no conversations</string>
+    <string name="inbox_filter_empty">No conversations in this filter</string>
+    <string name="inbox_loading">Loading conversations</string>
     <string name="app_name">Fetch</string>
     <string name="activity_info">Info</string>
 
@@ -12,6 +20,7 @@
     <string name="action_send">Send</string>
     <string name="action_remove">Delete</string>
     <string name="action_copy">Copy text</string>
+    <string name="action_react">React</string>
     <string name="action_copy_code">Copy code</string>
     <string name="verification_code">Verification code</string>
     <string name="verification_code_received">Verification code received</string>
@@ -64,6 +73,7 @@
     <string name="message_tap_to_retry">Tap to retry</string>
 
     <string name="message_text_copied">Text copied</string>
+    <string name="message_delete_failed">Couldn’t delete this message</string>
 
     <!-- Conversation details: each person's row, and the shared photos below them. -->
     <string name="info_block">Block</string>

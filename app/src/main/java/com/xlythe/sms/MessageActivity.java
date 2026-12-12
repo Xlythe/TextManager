@@ -326,12 +326,8 @@ public class MessageActivity extends ThemedMessagingActivity
         mTray = new ComposerTray(findViewById(R.id.composer_photos_scroll), findViewById(R.id.composer_photos),
                 this::onTrayChanged);
 
-        // Keyboard stickers and GIFs go out at once; pasted or dropped images wait in the composer.
-        ViewCompat.setOnReceiveContentListener(mEditText, ComposerImages.MIME_TYPES, new ComposerImages(this,
-                image -> {
-                    mManager.send(photo(image)).to(mThread);
-                    InteractionHaptics.confirm(mEditText);
-                }, mTray::add));
+        ViewCompat.setOnReceiveContentListener(mEditText, ComposerImages.MIME_TYPES,
+                new ComposerImages(this, mTray::add));
 
         mManager = TextManager.getInstance(getBaseContext());
         mThread = getIntent().getParcelableExtra(EXTRA_THREAD);
@@ -963,6 +959,19 @@ public class MessageActivity extends ThemedMessagingActivity
             }
 
             @Override
+            public void onReact(@NonNull Text message) {
+                Thread thread = mThread;
+                SmsReaction[] reactions = SmsReaction.values();
+                CharSequence[] choices = new CharSequence[reactions.length];
+                for (int i = 0; i < reactions.length; i++) choices[i] = reactions[i].emoji;
+                new androidx.appcompat.app.AlertDialog.Builder(MessageActivity.this)
+                        .setTitle(R.string.action_react)
+                        .setItems(choices, (dialog, choice) ->
+                                mManager.send(reactions[choice].message(message.getBody())).to(thread))
+                        .show();
+            }
+
+            @Override
             public void onShare(@NonNull Text message) {
                 onShareClicked(message);
             }
@@ -974,25 +983,26 @@ public class MessageActivity extends ThemedMessagingActivity
 
             @Override
             public void onDelete(@NonNull Text message) {
-                mManager.delete(message);
-                removeShortcutIfEmpty(message.getThreadId());
+                deleteMessage(message);
             }
         }) != null;
     }
 
-    /**
-     * Removes a conversation's shortcut once its last message is deleted, when the provider deletes
-     * the conversation too. The shortcut is long-lived, so the system may hold cached copies of it
-     * for conversation notifications and bubbles, which removing only the dynamic shortcut would
-     * leave behind.
-     */
-    private void removeShortcutIfEmpty(String threadId) {
-        try (Text.TextCursor messages = mManager.getMessageCursor(threadId)) {
-            if (messages.getCount() > 0) {
-                return;
-            }
+    private void deleteMessage(Text message) {
+        if (!mManager.isDefaultSmsPackage() || !mManager.deleteMessage(message)) {
+            Snackbar.make(mRecyclerView, R.string.message_delete_failed, Snackbar.LENGTH_SHORT)
+                    .setAnchorView(R.id.text_composer)
+                    .show();
+            return;
         }
-        ShortcutManagerCompat.removeLongLivedShortcuts(this, Collections.singletonList(threadId));
+
+        // Refresh even when the provider doesn't publish a conversation change.
+        mMessageObserver.notifyDataChanged();
+        if (mAdapter.getItemCount() == 0) {
+            ShortcutManagerCompat.removeLongLivedShortcuts(this, Collections.singletonList(mThread.getId()));
+        }
+        if (mConversationInbox != null) mConversationInbox.refresh();
+        setResult(RESULT_OK);
     }
 
     /**

@@ -11,7 +11,9 @@ import com.xlythe.textmanager.MessageThread;
 import com.xlythe.textmanager.text.util.PreKitKatUtils;
 import com.xlythe.textmanager.text.util.Utils;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.VisibleForTesting;
@@ -41,23 +43,9 @@ public final class Thread implements MessageThread<Text>, Parcelable {
     Thread(Cursor cursor) {
         mThreadId = cursor.getLong(cursor.getColumnIndexOrThrow(THREAD_ID));
 
-        for (Text text : ((ThreadCursor) cursor).getTexts()) {
-            if (text.getThreadIdAsLong() == mThreadId) {
-                mText = text;
-            }
-        }
-
-        Cursor unreadCursor = ((ThreadCursor) cursor).getUnreadCursor();
-        int unreadCount = 0;
-        if (unreadCursor != null && unreadCursor.moveToFirst()) {
-            do {
-                // Unread rows are messages, which name their conversation in thread_id on every release.
-                if (unreadCursor.getLong(unreadCursor.getColumnIndex(Mock.Telephony.Sms.THREAD_ID)) == mThreadId) {
-                    unreadCount++;
-                }
-            } while (unreadCursor.moveToNext());
-        }
-        mUnreadCount = unreadCount;
+        ThreadCursor threads = (ThreadCursor) cursor;
+        mText = threads.mLatestByThread.get(mThreadId);
+        mUnreadCount = threads.unreadCount(mThreadId);
     }
 
     @VisibleForTesting
@@ -143,17 +131,15 @@ public final class Thread implements MessageThread<Text>, Parcelable {
     };
 
     public static class ThreadCursor extends CursorWrapper {
-        // Every unread inbox message, which each thread counts its own from. It belongs to this
-        // cursor and closes with it.
+        // The two cursors describe the same inbox snapshot and close together.
         private final Cursor mUnreadCursor;
-
-        // Messages of these threads; each thread keeps the last one listed for it as its latest.
-        private final List<Text> mTexts;
+        private final Map<Long, Text> mLatestByThread = new HashMap<>();
+        private Map<Long, Integer> mUnreadByThread;
 
         public ThreadCursor(Cursor cursor, Cursor unreadCursor, List<Text> texts) {
             super(cursor);
             mUnreadCursor = unreadCursor;
-            mTexts = texts;
+            for (Text text : texts) mLatestByThread.put(text.getThreadIdAsLong(), text);
         }
 
         @Override
@@ -164,12 +150,20 @@ public final class Thread implements MessageThread<Text>, Parcelable {
             }
         }
 
-        private Cursor getUnreadCursor() {
-            return mUnreadCursor;
-        }
-
-        private List<Text> getTexts() {
-            return mTexts;
+        private int unreadCount(long threadId) {
+            if (mUnreadByThread == null) {
+                mUnreadByThread = new HashMap<>();
+                if (mUnreadCursor != null && mUnreadCursor.moveToFirst()) {
+                    int column = mUnreadCursor.getColumnIndexOrThrow(Mock.Telephony.Sms.THREAD_ID);
+                    do {
+                        long id = mUnreadCursor.getLong(column);
+                        Integer count = mUnreadByThread.get(id);
+                        mUnreadByThread.put(id, count == null ? 1 : count + 1);
+                    } while (mUnreadCursor.moveToNext());
+                }
+            }
+            Integer count = mUnreadByThread.get(threadId);
+            return count == null ? 0 : count;
         }
 
         public Thread getThread() {
