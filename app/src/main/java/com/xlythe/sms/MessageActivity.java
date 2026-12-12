@@ -79,6 +79,7 @@ import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.content.pm.ShortcutManagerCompat;
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
@@ -104,12 +105,14 @@ public class MessageActivity extends ThemedMessagingActivity
 
     // The key for whether the composer shows the attachments in the field's place.
     private static final String KEY_ATTACHMENTS_SHOWN = "attachments_shown";
+    private static final String KEY_JUMP_TO_LATEST_SHOWN = "jump_to_latest_shown";
     // The key for the photos waiting in the composer.
     private static final String KEY_TRAY = "tray";
 
     private int conversationColorPreset;
 
     public static final String EXTRA_THREAD = "thread";
+    static final String EXTRA_SEARCH_MATCH = "search_match";
     /* ChooserTargetService cannot send Parcelables, so we make do with just the id */
     public static final String EXTRA_THREAD_ID = "thread_id";
     static final String EXTRA_INBOX_SCROLL = "inbox_scroll";
@@ -182,7 +185,9 @@ public class MessageActivity extends ThemedMessagingActivity
     @Nullable private MessagingPanes mPanes;
     private TextManager mManager;
     private RecyclerView mRecyclerView;
+    private View mJumpToLatest;
     private MessageAdapter mAdapter;
+    private AttachmentSaver mAttachmentSaver;
     @Nullable private SentBubbleMotion mSendMotion;
     @Nullable private PickerImeHandoff mPickerHandoff;
     private final MessageObserver mMessageObserver = new MessageObserver() {
@@ -193,30 +198,33 @@ public class MessageActivity extends ThemedMessagingActivity
 
         @Override
         public void notifyDataChanged() {
-            boolean scroll = isScrolledToBottom(mRecyclerView);
-            mAdapter.swapCursor(mManager.getMessageCursor(mThread));
+            boolean followingLatest = isAtLatestMessage();
+            Text.TextCursor updated = mManager.getMessageCursor(mThread);
+            boolean incomingBelow = !followingLatest && updated.hasNewIncomingAtEnd(mAdapter.getCursor());
+            mAdapter.swapCursor(updated);
             // Messages that arrive while the conversation is in the background stay unread.
             if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
                 mManager.markAsRead(mThread);
             }
-            if (scroll) {
-                mRecyclerView.scrollToPosition(mAdapter.getItemCount() - 1);
+            if (followingLatest || mAdapter.getItemCount() == 0) {
+                jumpToLatestMessage();
+            } else if (incomingBelow) {
+                mJumpToLatest.setVisibility(View.VISIBLE);
             }
-        }
-
-        private boolean isScrolledToBottom(RecyclerView recyclerView) {
-            if (recyclerView.getAdapter().getItemCount() != 0) {
-                int lastVisibleItemPosition = ((LinearLayoutManager) recyclerView.getLayoutManager()).findLastVisibleItemPosition();
-                if (lastVisibleItemPosition != RecyclerView.NO_POSITION) {
-                    if (lastVisibleItemPosition == recyclerView.getAdapter().getItemCount() - 1) {
-                        // The last item is visible. Fully (or at least mostly) scrolled.
-                        return true;
-                    }
-                }
-            }
-            return false;
         }
     };
+
+    private boolean isAtLatestMessage() {
+        LinearLayoutManager layout = (LinearLayoutManager) mRecyclerView.getLayoutManager();
+        return mAdapter.getItemCount() == 0
+                || layout.findLastVisibleItemPosition() == mAdapter.getItemCount() - 1;
+    }
+
+    private void jumpToLatestMessage() {
+        int latest = mAdapter.getItemCount() - 1;
+        if (latest >= 0) mRecyclerView.scrollToPosition(latest);
+        mJumpToLatest.setVisibility(View.GONE);
+    }
 
     private ImageView mGalleryAttachments;
     private ImageView mCameraAttachments;
@@ -239,6 +247,7 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        mAttachmentSaver = new AttachmentSaver(this);
         if (Build.VERSION.SDK_INT >= 34) {
             // Android's custom cross-activity preview scales the closing conversation to 90%.
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE,
@@ -369,6 +378,25 @@ public class MessageActivity extends ThemedMessagingActivity
 
         mRecyclerView = (RecyclerView) findViewById(R.id.list);
         mRecyclerView.setHasFixedSize(false);
+        mJumpToLatest = findViewById(R.id.jump_to_latest);
+        mJumpToLatest.setOnClickListener(view -> jumpToLatestMessage());
+        if (savedInstanceState != null && savedInstanceState.getBoolean(KEY_JUMP_TO_LATEST_SHOWN)) {
+            mJumpToLatest.setVisibility(View.VISIBLE);
+        }
+        ViewGroup.MarginLayoutParams buttonMargins = (ViewGroup.MarginLayoutParams) mJumpToLatest.getLayoutParams();
+        int buttonLeft = buttonMargins.leftMargin;
+        int buttonRight = buttonMargins.rightMargin;
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.conversation_transcript), (view, insets) -> {
+            Insets bars = SystemBars.of(insets);
+            int left = buttonLeft + bars.left;
+            int right = buttonRight + bars.right;
+            if (left != buttonMargins.leftMargin || right != buttonMargins.rightMargin) {
+                buttonMargins.leftMargin = left;
+                buttonMargins.rightMargin = right;
+                mJumpToLatest.setLayoutParams(buttonMargins);
+            }
+            return insets;
+        });
         mSendMotion = new SentBubbleMotion(findViewById(android.R.id.content), mRecyclerView);
         mPickerHandoff = new PickerImeHandoff(findViewById(R.id.keyboard_panel),
                 findViewById(R.id.container), mEditText);
@@ -381,11 +409,25 @@ public class MessageActivity extends ThemedMessagingActivity
         mAdapter = new MessageAdapter(this, mManager.getMessageCursor(mThread));
         mAdapter.setOnClickListener(this);
         mRecyclerView.setAdapter(mAdapter);
+        if (savedInstanceState == null && getIntent().hasExtra(EXTRA_SEARCH_MATCH)) {
+            long match = getIntent().getLongExtra(EXTRA_SEARCH_MATCH, RecyclerView.NO_ID);
+            int position = mAdapter.findMessagePosition(match);
+            if (position != RecyclerView.NO_POSITION) {
+                layoutManager.scrollToPositionWithOffset(position, 0);
+            }
+        }
 
         mManager.registerObserver(mMessageObserver);
 
         // It bothers me when the keyboard doesnt collapse, remove it if you want
         mRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                if (mJumpToLatest.getVisibility() == View.VISIBLE && isAtLatestMessage()) {
+                    mJumpToLatest.setVisibility(View.GONE);
+                }
+            }
+
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 super.onScrollStateChanged(recyclerView, newState);
@@ -503,6 +545,8 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         // A panel that reopens does so with the attachments beside it.
         outState.putBoolean(KEY_ATTACHMENTS_SHOWN, mAttachmentsShown || mEditText.getFragmentVisibility());
+        outState.putBoolean(KEY_JUMP_TO_LATEST_SHOWN,
+                mJumpToLatest != null && mJumpToLatest.getVisibility() == View.VISIBLE);
         outState.putParcelableArrayList(KEY_TRAY, mTray.save());
     }
 
@@ -898,6 +942,11 @@ public class MessageActivity extends ThemedMessagingActivity
             }
 
             @Override
+            public void onSave(@NonNull Text message) {
+                mAttachmentSaver.choose(message.getAttachments());
+            }
+
+            @Override
             public void onDelete(@NonNull Text message) {
                 mManager.delete(message);
                 removeShortcutIfEmpty(message.getThreadId());
@@ -1030,11 +1079,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public void togglePick(@NonNull Uri uri) {
-        if (mTray.orderOf(uri) > 0) {
-            mTray.remove(uri);
-        } else {
-            mTray.add(uri);
-        }
+        mTray.toggle(uri);
     }
 
     @Override

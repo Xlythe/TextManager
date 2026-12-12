@@ -3,6 +3,10 @@
     <string name="activity_info">Info</string>
 
     <string name="action_search">Search</string>
+    <string name="search_messages">Search messages</string>
+    <string name="search_no_messages">No messages found</string>
+    <string name="search_messages_unavailable">Couldn’t search your messages</string>
+    <string name="search_conversation">Conversation</string>
     <string name="action_compose">New message</string>
     <string name="action_info">Info</string>
     <string name="action_send">Send</string>
@@ -18,6 +22,13 @@
     <string name="verification_code_auto_delete_summary">Deletes new SMS messages that Fetch recognizes as verification codes.</string>
     <string name="verification_code_auto_delete_unavailable">Couldn’t schedule automatic deletion</string>
     <string name="action_share">Share</string>
+    <string name="save_attachment">Save attachment</string>
+    <string name="save_attachment_choice">%1$d. %2$s</string>
+    <string name="saved_attachment_name">Attachment</string>
+    <string name="saving_attachment">Saving attachment…</string>
+    <string name="attachment_saved">Attachment saved</string>
+    <string name="save_attachment_failed">Couldn’t save the attachment</string>
+    <string name="save_attachment_unavailable">No file picker is available</string>
     <string name="action_reply">Reply</string>
 
     <string name="title_selection">%d selected</string>
@@ -35,8 +46,6 @@
     <string name="compose_msg_hint">Message</string>
     <string name="compose_msg_hint_long">Type a message</string>
     <string name="compose_attach_media">Attach photos or videos</string>
-    <string name="compose_adding_attachments">Adding attachments…</string>
-    <string name="compose_attachment_unavailable">Couldn’t add the selected media</string>
     <!-- The + that swaps the field for the attachments in a short window, and back. -->
     <string name="attach">Attach</string>
     <string name="attach_close">Back to the message</string>
@@ -83,6 +92,7 @@
     <string name="notification_label_file">File</string>
     <string name="notification_label_voice">Voice</string>
     <string name="notification_label_new_messages">%s new messages</string>
+    <string name="jump_to_new_messages">Jump to new messages</string>
     <string name="manage_selected_media">Choose photos and videos</string>
     <string name="mms_preparation_failed">MMS couldn’t be sent. Check the attachments or try a shorter video.</string>
 

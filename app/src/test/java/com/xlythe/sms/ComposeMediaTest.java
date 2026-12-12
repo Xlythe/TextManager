@@ -1,25 +1,25 @@
 package com.xlythe.sms;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
-import android.app.Activity;
+import android.Manifest;
 import android.app.Application;
-import android.content.ClipData;
-import android.content.ContentProvider;
-import android.content.ContentValues;
-import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
-import android.os.ParcelFileDescriptor;
+import android.os.Build;
+import android.provider.MediaStore;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.appcompat.widget.Toolbar;
+import androidx.recyclerview.widget.RecyclerView;
 
+import com.xlythe.sms.fragment.GalleryFragment;
 import com.xlythe.sms.view.ContactEditText;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.QueuedSends;
@@ -35,96 +35,115 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
-import org.robolectric.shadows.ShadowActivity;
 import org.robolectric.shadows.ShadowLooper;
 
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(minSdk = 29, shadows = ShadowTextManager.class)
+@Config(minSdk = 29, qualifiers = "w411dp-h891dp", shadows = ShadowTextManager.class)
 public class ComposeMediaTest {
-    private static final Uri PHOTO = Uri.parse("content://compose.media/photo");
-    private static final Uri VIDEO = Uri.parse("content://compose.media/video");
+    private static final Uri PHOTO = Uri.parse("content://media/external/images/media/1");
+    private static final Uri VIDEO = Uri.parse("content://media/external/video/media/2");
     private final Application context = RuntimeEnvironment.getApplication();
+    private final List<Uri> deleted = new ArrayList<>();
     private QueuedSends sends;
 
     @Before
-    public void setUp() throws IOException {
+    public void setUp() {
         TelephonyTestSetup.install(context);
-        File media = new File(context.getCacheDir(), "sample-media");
-        try (FileOutputStream bytes = new FileOutputStream(media)) {
-            bytes.write(new byte[] {1, 2, 3});
+        shadowOf(context).grantPermissions(Manifest.permission.ACCESS_MEDIA_LOCATION);
+        if (Build.VERSION.SDK_INT >= 33) {
+            shadowOf(context).grantPermissions(
+                    Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO);
+        } else {
+            shadowOf(context).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE);
         }
-        TelephonyTestSetup.register(context, PHOTO.getAuthority(), new MediaProvider(media));
+        TelephonyTestSetup.register(context, MediaStore.AUTHORITY, new GalleryPicksTest.Gallery(deleted));
         sends = QueuedSends.install(context);
     }
 
     @Test
-    public void thePickerStagesPhotoAndVideoUntilSendQueuesOneMmsWithTheCaption() throws Exception {
+    public void gallerySendQueuesOneMmsWithTheCaptionPhotoAndVideo() throws Exception {
         try (ActivityController<ComposeActivity> controller = Robolectric.buildActivity(ComposeActivity.class).setup()) {
             ComposeActivity activity = controller.get();
             address(activity);
             ((TextView) activity.findViewById(R.id.message)).setText("Here are the clips.");
-            ClipData picked = ClipData.newUri(activity.getContentResolver(), "Media", PHOTO);
-            picked.addItem(new ClipData.Item(VIDEO));
-            Intent result = new Intent();
-            result.setClipData(picked);
-            returnPickerResult(activity, Activity.RESULT_OK, result);
-            awaitThumbnails(activity, 2);
+            tapMenu(activity, R.id.action_attach);
+            GalleryFragment gallery = loadedGallery(activity);
+            gallery.onItemClick(0);
+            gallery.onItemClick(1);
+            assertEquals(1, activity.pickOrder(PHOTO));
+            assertEquals(2, activity.pickOrder(VIDEO));
+            assertEquals(2, thumbnails(activity).getChildCount());
             assertTrue(sends.all().isEmpty());
 
-            tapMenu(activity, R.id.action_send);
+            TextView send = gallery.requireView().findViewById(R.id.send_picks);
+            assertEquals("2", send.getText().toString());
+            send.performClick();
             Text message = queuedMessage();
             assertTrue(message.isMms());
             assertEquals("Here are the clips.", message.getBody());
             List<Attachment> parts = message.getAttachments();
             assertEquals(2, parts.size());
+            assertEquals(PHOTO, parts.get(0).getUri());
             assertEquals(Attachment.Type.HIGH_RES_IMAGE, parts.get(0).getType());
+            assertEquals(VIDEO, parts.get(1).getUri());
             assertEquals(Attachment.Type.VIDEO, parts.get(1).getType());
-            // Compare the serialized URIs without reparsing Windows paths as Android paths.
-            File[] copies = new File(context.getCacheDir(), "composer").listFiles();
-            assertNotNull(copies);
-            assertEquals(2, copies.length);
-            for (Attachment attachment : parts) {
-                assertTrue(Arrays.stream(copies).anyMatch(copy -> copy.length() == 3
-                        && Uri.fromFile(copy).equals(attachment.getUri())));
-            }
+            assertTrue(deleted.isEmpty());
         }
     }
 
     @Test
-    public void rotationKeepsAnAttachmentAndSendWorksWithoutACaption() throws Exception {
+    public void rotationKeepsTheOpenGalleryAndPhotoOnlyMessage() throws Exception {
         try (ActivityController<ComposeActivity> controller = Robolectric.buildActivity(ComposeActivity.class).setup()) {
             address(controller.get());
-            returnPickerResult(controller.get(), Activity.RESULT_OK, new Intent().setData(PHOTO));
-            awaitThumbnails(controller.get(), 1);
+            tapMenu(controller.get(), R.id.action_attach);
+            loadedGallery(controller.get()).onItemClick(0);
             controller.recreate();
-            ShadowLooper.idleMainLooper();
-            assertEquals(1, thumbnails(controller.get()).getChildCount());
-            tapMenu(controller.get(), R.id.action_send);
+            ComposeActivity activity = controller.get();
+            assertNotNull(loadedGallery(activity));
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.compose_gallery).getVisibility());
+            assertEquals(1, thumbnails(activity).getChildCount());
+            assertEquals(1, activity.pickOrder(PHOTO));
+            tapMenu(activity, R.id.action_send);
             Text message = queuedMessage();
             assertTrue(message.isMms());
             assertTrue(message.getBody().isEmpty());
-            assertEquals(1, message.getAttachments().size());
+            assertEquals(PHOTO, message.getAttachments().get(0).getUri());
         }
     }
 
     @Test
-    public void cancellingThePickerLeavesTheDraftAndDoesNotSend() {
+    public void backClosesOnlyGalleryAndMediaNeedsARecipientBeforeSend() throws Exception {
         try (ActivityController<ComposeActivity> controller = Robolectric.buildActivity(ComposeActivity.class).setup()) {
             ComposeActivity activity = controller.get();
             TextView editor = activity.findViewById(R.id.message);
             editor.setText("A draft");
-            returnPickerResult(activity, Activity.RESULT_CANCELED, null);
-            assertEquals("A draft", editor.getText().toString());
-            assertEquals(View.GONE, activity.findViewById(R.id.composer_photos_scroll).getVisibility());
+            tapMenu(activity, R.id.action_attach);
+            GalleryFragment gallery = loadedGallery(activity);
+            gallery.onItemClick(0);
+            assertEquals(0, activity.sendablePicks());
+            assertEquals(View.GONE, gallery.requireView().findViewById(R.id.send_picks).getVisibility());
+            tapMenu(activity, R.id.action_send);
             assertTrue(sends.all().isEmpty());
+
+            activity.getOnBackPressedDispatcher().onBackPressed();
+            assertNull(activity.getSupportFragmentManager().findFragmentById(R.id.compose_gallery));
+            assertEquals(View.GONE, activity.findViewById(R.id.compose_gallery).getVisibility());
+            assertFalse(activity.isFinishing());
+            assertEquals("A draft", editor.getText().toString());
+            assertEquals(1, thumbnails(activity).getChildCount());
+
+            address(activity);
+            tapMenu(activity, R.id.action_attach);
+            gallery = loadedGallery(activity);
+            assertEquals(1, activity.sendablePicks());
+            gallery.onItemClick(0);
+            assertEquals(0, activity.pickOrder(PHOTO));
+            assertEquals(0, thumbnails(activity).getChildCount());
+            assertTrue(deleted.isEmpty());
         }
     }
 
@@ -134,30 +153,28 @@ public class ComposeMediaTest {
                 TextManager.getInstance(activity).lookupContact("+16505550123")));
     }
 
-    private static void returnPickerResult(ComposeActivity activity, int code, Intent data) {
-        tapMenu(activity, R.id.action_attach);
-        ShadowActivity.IntentForResult picker = shadowOf(activity).getNextStartedActivityForResult();
-        assertNotNull(picker);
-        assertTrue(activity.getActivityResultRegistry().dispatchResult(picker.requestCode, code, data));
-        ShadowLooper.idleMainLooper();
-    }
-
     private static void tapMenu(ComposeActivity activity, int item) {
         ShadowLooper.idleMainLooper();
         Toolbar toolbar = activity.findViewById(R.id.toolbar);
         assertTrue(toolbar.getMenu().performIdentifierAction(item, 0));
     }
 
-    private static ViewGroup thumbnails(ComposeActivity activity) {
-        return activity.findViewById(R.id.composer_photos);
-    }
-
-    private static void awaitThumbnails(ComposeActivity activity, int count) throws InterruptedException {
-        for (int i = 0; i < 250 && thumbnails(activity).getChildCount() != count; i++) {
+    private static GalleryFragment loadedGallery(ComposeActivity activity) throws InterruptedException {
+        GalleryFragment gallery = (GalleryFragment) activity.getSupportFragmentManager()
+                .findFragmentById(R.id.compose_gallery);
+        assertNotNull(gallery);
+        RecyclerView media = gallery.requireView().findViewById(R.id.attachments);
+        for (int i = 0; i < 250 && media.getAdapter() == null; i++) {
             ShadowLooper.idleMainLooper();
             Thread.sleep(20);
         }
-        assertEquals(count, thumbnails(activity).getChildCount());
+        assertNotNull(media.getAdapter());
+        assertEquals(2, media.getAdapter().getItemCount());
+        return gallery;
+    }
+
+    private static ViewGroup thumbnails(ComposeActivity activity) {
+        return activity.findViewById(R.id.composer_photos);
     }
 
     private Text queuedMessage() throws InterruptedException {
@@ -167,25 +184,5 @@ public class ComposeMediaTest {
         }
         assertEquals(1, sends.all().size());
         return sends.all().get(0);
-    }
-
-    private static final class MediaProvider extends ContentProvider {
-        private final File media;
-
-        MediaProvider(File media) {
-            this.media = media;
-        }
-
-        @Override public boolean onCreate() { return true; }
-        @Override public String getType(Uri uri) { return VIDEO.equals(uri) ? "video/mp4" : "image/jpeg"; }
-        @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) { return null; }
-        @Override public Uri insert(Uri uri, ContentValues values) { return null; }
-        @Override public int update(Uri uri, ContentValues values, String selection, String[] args) { return 0; }
-        @Override public int delete(Uri uri, String selection, String[] args) { return 0; }
-
-        @Override
-        public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-            return ParcelFileDescriptor.open(media, ParcelFileDescriptor.MODE_READ_ONLY);
-        }
     }
 }

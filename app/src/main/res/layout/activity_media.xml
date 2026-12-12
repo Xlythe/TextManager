@@ -13,4 +13,15 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <ImageButton
+        android:id="@+id/save_media"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="12dp"
+        android:background="@drawable/media_action_background"
+        android:contentDescription="@string/save_attachment"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_save_attachment" />
+
 </FrameLayout>
