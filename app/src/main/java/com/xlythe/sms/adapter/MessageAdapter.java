@@ -701,8 +701,14 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             MessagingTheme theme = activity.messagingTheme();
             if (theme != null) {
                 activity.styleMessage(holder.itemView, null);
-                activity.styleBubble(holder.mFrame, !text.isIncoming());
-                holder.colorTail(theme.color("incoming"));
+                activity.styleBubble(holder.mFrame, !text.isIncoming(), holder.mTail != null);
+                if (holder.mTail != null) {
+                    if (holder.mFrame.getBackground() == holder.mBubble) {
+                        holder.colorTail(theme.color("incoming"));
+                    } else {
+                        holder.mTail.setVisibility(View.INVISIBLE);
+                    }
+                }
             }
         }
     }
