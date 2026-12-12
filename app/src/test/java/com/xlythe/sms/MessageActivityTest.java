@@ -7,6 +7,7 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
+import android.app.NotificationManager;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -15,9 +16,12 @@ import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
+import android.provider.Settings;
 import android.provider.Telephony;
+import android.view.Menu;
 import android.view.View;
 
+import androidx.appcompat.view.menu.MenuBuilder;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -208,6 +212,57 @@ public class MessageActivityTest {
         MessageActivity activity = Robolectric.buildActivity(MessageActivity.class, open).create().get();
 
         assertTrue(activity.isFinishing());
+    }
+
+    @Test
+    public void conversationMuteMenuReflectsTheThreadAndItsExpiry() {
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(
+                MessageActivity.class, openConversation()).setup();
+        try {
+            MessageActivity activity = controller.get();
+            Menu menu = new MenuBuilder(activity);
+            activity.onCreateOptionsMenu(menu);
+            activity.onPrepareOptionsMenu(menu);
+            assertTrue(menu.findItem(R.id.action_mute_eight_hours).isVisible());
+
+            activity.onOptionsItemSelected(menu.findItem(R.id.action_mute_eight_hours));
+            assertTrue(ConversationNotifications.isMuted(context, "42"));
+            assertFalse(ConversationNotifications.isMuted(context, "43"));
+            activity.onPrepareOptionsMenu(menu);
+            assertTrue(menu.findItem(R.id.action_unmute).isVisible());
+            assertFalse(menu.findItem(R.id.action_mute_eight_hours).isVisible());
+
+            activity.onOptionsItemSelected(menu.findItem(R.id.action_unmute));
+            assertFalse(ConversationNotifications.isMuted(context, "42"));
+            ConversationNotifications.setMutedUntil(context, "42", System.currentTimeMillis() - 1);
+            activity.onPrepareOptionsMenu(menu);
+            assertFalse(menu.findItem(R.id.action_unmute).isVisible());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    @Config(minSdk = 26)
+    public void openingConversationSoundSettingsUsesTheContactLabel() {
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(
+                MessageActivity.class, openConversation()).setup();
+        try {
+            MessageActivity activity = controller.get();
+            Menu menu = new MenuBuilder(activity);
+            activity.onCreateOptionsMenu(menu);
+            activity.onOptionsItemSelected(menu.findItem(R.id.action_conversation_notification_settings));
+
+            Intent opened = shadowOf(activity).getNextStartedActivity();
+            assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, opened.getAction());
+            String channelId = opened.getStringExtra(Settings.EXTRA_CHANNEL_ID);
+            assertEquals("messages:42", channelId);
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            String label = manager.getNotificationChannel(channelId).getName().toString();
+            assertTrue(label.contains("555"));
+        } finally {
+            controller.pause().stop().destroy();
+        }
     }
 
     @Test
