@@ -1,0 +1,3 @@
+<resources>
+    <bool name="textmanager_retry_sms_when_radio_returns">false</bool>
+</resources>

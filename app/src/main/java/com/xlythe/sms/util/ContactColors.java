@@ -42,8 +42,8 @@ public final class ContactColors {
     /** Phone numbers whose last this-many digits match are taken as one number, as the provider does. */
     private static final int MIN_MATCH = 7;
 
-    /** Colours of contacts found to have a conversation, by address. Thread ids don't change. */
-    private static final LruCache<String, Integer> THREAD_COLORS = new LruCache<>(50);
+    /** Conversation ids by address. The selected colour can change while a thread id is cached. */
+    private static final LruCache<String, Long> CONVERSATIONS = new LruCache<>(50);
 
     /**
      * When each address without a conversation was last looked up. A list redraws its avatars on
@@ -58,18 +58,17 @@ public final class ContactColors {
     @AnyThread
     public static int get(Context context, @Nullable String address) {
         if (TextUtils.isEmpty(address)) return ColorUtils.getColor(-1);
-        Integer color = THREAD_COLORS.get(address);
-        if (color != null) return color;
+        Long thread = CONVERSATIONS.get(address);
+        if (thread != null) return ColorUtils.conversationFill(context, thread);
 
         long now = SystemClock.elapsedRealtime();
         Long checked = NO_THREAD.get(address);
         if (checked == null || now - checked >= NO_THREAD_RECHECK_MS) {
             long threadId = findThreadId(context, address);
             if (threadId >= 0) {
-                color = ColorUtils.getColor(threadId);
-                THREAD_COLORS.put(address, color);
+                CONVERSATIONS.put(address, threadId);
                 NO_THREAD.remove(address);
-                return color;
+                return ColorUtils.conversationFill(context, threadId);
             }
             NO_THREAD.put(address, now);
         }
@@ -130,10 +129,10 @@ public final class ContactColors {
         return address.toLowerCase(Locale.ROOT).hashCode() & 0x7fffffffL;
     }
 
-    /** Forgets every looked-up colour, so each test starts with an empty cache. */
+    /** Forgets every looked-up conversation, so each test starts with an empty cache. */
     @VisibleForTesting
     static void clearCache() {
-        THREAD_COLORS.evictAll();
+        CONVERSATIONS.evictAll();
         NO_THREAD.evictAll();
     }
 }

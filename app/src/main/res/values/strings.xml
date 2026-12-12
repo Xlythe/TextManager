@@ -53,6 +53,8 @@
     <string name="compose_hint">To</string>
     <string name="compose_msg_hint">Message</string>
     <string name="compose_msg_hint_long">Type a message</string>
+    <string name="compose_msg_hint_compact">Text</string>
+    <string name="compose_attach_media">Attach photos or videos</string>
     <!-- The + that swaps the field for the attachments in a short window, and back. -->
     <string name="attach">Attach</string>
     <string name="attach_close">Back to the message</string>
@@ -60,6 +62,10 @@
     <!-- The gallery panel's items, as TalkBack reads them, and a picked one's place among the picks. -->
     <string name="gallery_photo">Photo</string>
     <string name="gallery_video">Video</string>
+    <string name="gallery_browse_files">Browse files</string>
+    <string name="gallery_adding_attachments">Adding attachments…</string>
+    <string name="gallery_attachment_unavailable">Couldn’t add the selected media</string>
+    <string name="gallery_files_unavailable">Android’s file picker is unavailable</string>
     <string name="gallery_picked">Picked, %d</string>
     <plurals name="gallery_send_picks">
         <item quantity="one">Send %d attachment</item>
@@ -68,8 +74,26 @@
 
     <string name="message_pending">Sending</string>
     <string name="message_failed_to_send">Not sent. Tap to retry</string>
+    <string name="message_send_failed">Not sent</string>
+    <string name="message_retry_send">Retry</string>
+    <string name="message_waiting_for_service">Fetch will retry when service returns.</string>
     <string name="message_failed_to_receive">Failed to download</string>
     <string name="message_tap_to_retry">Tap to retry</string>
+    <string name="scheduled_message_action">Schedule send</string>
+    <string name="scheduled_message_at">Scheduled for %1$s</string>
+    <string name="scheduled_message_around">Around %1$s</string>
+    <string name="scheduled_message_send_now">Send now</string>
+    <string name="scheduled_message_edit_action">Edit</string>
+    <string name="scheduled_message_edit">Edit scheduled message</string>
+    <string name="scheduled_message_pick_time">Choose time</string>
+    <string name="scheduled_message_future_time">Choose a time in the future</string>
+    <string name="scheduled_message_empty">Enter a message</string>
+    <string name="scheduled_message_failed">Scheduled send needs attention</string>
+    <string name="scheduled_message_change_failed">Couldn’t save the scheduled message</string>
+    <plurals name="scheduled_message_attachments">
+        <item quantity="one">%d attachment</item>
+        <item quantity="other">%d attachments</item>
+    </plurals>
 
     <string name="message_text_copied">Text copied</string>
     <string name="message_delete_failed">Couldn’t delete this message</string>

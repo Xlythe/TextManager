@@ -23,6 +23,10 @@ import androidx.core.view.ContentInfoCompat;
 import androidx.core.view.OnReceiveContentListener;
 import androidx.lifecycle.Lifecycle;
 
+import com.xlythe.textmanager.text.Attachment;
+import com.xlythe.textmanager.text.ImageAttachment;
+import com.xlythe.textmanager.text.VideoAttachment;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -33,6 +37,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -130,7 +135,7 @@ public final class ComposerImages implements OnReceiveContentListener {
     }
 
     /** True if the composer accepts images of {@code type}. */
-    private static boolean accepted(@Nullable String type) {
+    static boolean accepted(@Nullable String type) {
         if (type == null) return false;
         for (String accepted : MIME_TYPES) {
             if (accepted.equalsIgnoreCase(type)) return true;
@@ -192,12 +197,25 @@ public final class ComposerImages implements OnReceiveContentListener {
         mHolder.hold(Uri.fromFile(copy));
     }
 
-    /** Copies the image into a file of its own in the cache, named with its type's extension. */
+    /** Chooses the MMS encoder for media, including copies in the app's cache. */
+    static Attachment attachmentFor(Context context, Uri media) {
+        String type = ContentResolver.SCHEME_FILE.equals(media.getScheme())
+                ? MimeTypeMap.getSingleton().getMimeTypeFromExtension(
+                        MimeTypeMap.getFileExtensionFromUrl(media.toString()).toLowerCase(Locale.ROOT))
+                : context.getContentResolver().getType(media);
+        return type != null && type.startsWith("video/")
+                ? new VideoAttachment(media)
+                : new ImageAttachment(media, Attachment.Type.HIGH_RES_IMAGE);
+    }
+
+    /** Copies media into a cache file named with its type's extension. */
     @WorkerThread
     @VisibleForTesting
     static File copy(Context context, Uri uri, String mimeType) throws IOException {
         File dir = new File(context.getCacheDir(), "composer");
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Unable to create " + dir);
+        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
+            throw new IOException("Unable to create " + dir);
+        }
         String extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType);
         File file = new File(dir, UUID.randomUUID() + "." + (extension == null ? "img" : extension));
         try (InputStream in = context.getContentResolver().openInputStream(uri);

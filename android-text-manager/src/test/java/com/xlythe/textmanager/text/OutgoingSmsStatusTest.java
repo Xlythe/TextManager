@@ -1,6 +1,9 @@
 package com.xlythe.textmanager.text;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
 import android.app.Activity;
@@ -89,6 +92,28 @@ public class OutgoingSmsStatusTest {
         roles.addHeldRole(RoleManager.ROLE_SMS);
         WorkManagerTestInitHelper.initializeTestWorkManager(context,
                 new Configuration.Builder().setExecutor(new SynchronousExecutor()).build());
+    }
+
+    @Test
+    public void onlyClearRadioRejectionsCanScheduleAnotherAttempt() {
+        assertTrue(SendService.wasRejectedByRadio(SmsManager.RESULT_ERROR_RADIO_OFF));
+        assertTrue(SendService.wasRejectedByRadio(SmsManager.RESULT_ERROR_NO_SERVICE));
+        assertFalse(SendService.wasRejectedByRadio(SmsManager.RESULT_ERROR_GENERIC_FAILURE));
+        assertFalse(SendService.wasRejectedByRadio(SmsManager.RESULT_SYSTEM_ERROR));
+    }
+
+    @Test
+    public void aRetryClaimsTheExistingFailedRowOnlyOnce() {
+        ContentValues values = row(FAILED, STATUS_FAILED);
+        values.put("thread_id", 3);
+        values.put("date", 4);
+        Uri uri = context.getContentResolver().insert(Uri.parse("content://sms/failed"), values);
+        SmsRadioRetry.Row failed = SmsRadioRetry.Row.read(context.getContentResolver(), uri.getLastPathSegment());
+        assertNotNull(failed);
+
+        assertTrue(failed.claim(context.getContentResolver(), true));
+        assertFalse(failed.claim(context.getContentResolver(), true));
+        assertEquals(OUTBOX, (int) sms.only().getAsInteger("type"));
     }
 
     @Test
@@ -250,7 +275,17 @@ public class OutgoingSmsStatusTest {
 
         @Override
         public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
-            return new MatrixCursor(projection == null ? new String[] {"_id"} : projection);
+            String[] columns = projection == null ? new String[] {"_id"} : projection;
+            MatrixCursor cursor = new MatrixCursor(columns);
+            String id = uri.getLastPathSegment();
+            if (id != null && id.matches("\\d+")) {
+                ContentValues row = rows.get(Long.parseLong(id));
+                if (row != null) {
+                    MatrixCursor.RowBuilder entry = cursor.newRow();
+                    for (String column : columns) entry.add(row.get(column));
+                }
+            }
+            return cursor;
         }
 
         @Override
@@ -277,6 +312,10 @@ public class OutgoingSmsStatusTest {
             }
             ContentValues row = rows.get(id);
             if (row == null) return 0;
+            if (selection != null && selection.startsWith("date=?")) {
+                if (!args[0].equals(row.getAsString("date"))) return 0;
+                if (args.length > 1 && !args[1].equals(row.getAsString("type"))) return 0;
+            }
             row.putAll(values);
             return 1;
         }

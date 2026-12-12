@@ -9,20 +9,56 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <Button
-            android:id="@+id/manage_selection"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/manage_selected_media"
-            android:visibility="gone" />
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/attachments"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-    </LinearLayout>
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-    <include layout="@layout/content_permission_error" />
+            <Button
+                android:id="@+id/browse_files"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/gallery_browse_files"
+                android:textAllCaps="false"
+                android:visibility="gone" />
+
+            <ProgressBar
+                android:id="@+id/gallery_import_progress"
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@string/gallery_adding_attachments"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/manage_selection"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/manage_selected_media"
+                android:textAllCaps="false"
+                android:visibility="gone" />
+
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/attachments"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <include layout="@layout/content_permission_error" />
+        </FrameLayout>
+    </LinearLayout>
 
     <!-- Sends the picks, and anything typed, without closing the panel first. It comes in with the
          first pick, in the conversation's colour, and shows how many there are. -->

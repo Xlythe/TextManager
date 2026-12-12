@@ -8,18 +8,25 @@ import static org.robolectric.Shadows.shadowOf;
 import android.Manifest;
 import android.app.Application;
 import android.app.NotificationManager;
+import android.app.role.RoleManager;
 import android.content.ContentProvider;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
+import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.view.Menu;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 
 import androidx.appcompat.view.menu.MenuBuilder;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
@@ -29,6 +36,8 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.text.Attachment;
@@ -45,10 +54,13 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowApplication;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowRoleManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -78,6 +90,86 @@ public class MessageActivityTest {
             info.authority = authority;
             provider.attachInfo(context, info);
             ShadowContentResolver.registerProviderInternal(authority, provider);
+        }
+    }
+
+    @Test
+    @Config(minSdk = 29, shadows = {FakeSmartReplies.class})
+    public void aSuggestionFillsADraftAndHidesTheChoices() {
+        allowSending();
+        messageTypes.add(Telephony.Sms.MESSAGE_TYPE_INBOX);
+        FakeSmartReplies.choices = Collections.singletonList("Sounds good");
+        try (ActivityController<MessageActivity> controller =
+                     Robolectric.buildActivity(MessageActivity.class, openConversation()).setup()) {
+            MessageActivity activity = controller.get();
+            View decor = activity.getWindow().getDecorView();
+            decor.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY));
+            decor.layout(0, 0, 1080, 1920);
+            ShadowLooper.idleMainLooper();
+            HorizontalScrollView replies = activity.findViewById(R.id.smart_replies);
+            assertEquals(View.VISIBLE, replies.getVisibility());
+            View button = ((ViewGroup) replies.getChildAt(0)).getChildAt(0);
+            assertTrue(button.performClick());
+            assertEquals("Sounds good", composer(controller).getText().toString());
+            assertEquals(View.GONE, replies.getVisibility());
+        }
+    }
+
+    @Test
+    @Config(minSdk = 29, qualifiers = "w780dp-h390dp", shadows = {FakeSmartReplies.class})
+    public void withoutSuggestionsTheCompactComposerHasNoChipSpace() {
+        allowSending();
+        messageTypes.add(Telephony.Sms.MESSAGE_TYPE_INBOX);
+        FakeSmartReplies.choices = Collections.emptyList();
+        try (ActivityController<MessageActivity> controller =
+                     Robolectric.buildActivity(MessageActivity.class, openConversation()).setup()) {
+            ShadowLooper.idleMainLooper();
+            View replies = controller.get().findViewById(R.id.compact_smart_replies);
+            assertEquals(View.GONE, replies.getVisibility());
+        }
+    }
+
+    private void allowSending() {
+        ShadowRoleManager roles = Shadow.extract(context.getSystemService(RoleManager.class));
+        roles.addAvailableRole(RoleManager.ROLE_SMS);
+        roles.addHeldRole(RoleManager.ROLE_SMS);
+        shadowOf(context.getPackageManager()).setSystemFeature(PackageManager.FEATURE_TELEPHONY, true);
+    }
+
+    @Implements(SmartReplies.class)
+    public static final class FakeSmartReplies {
+        static List<String> choices = Collections.emptyList();
+
+        @Implementation
+        protected static Task<List<String>> suggest(Context context, Text text) {
+            return Tasks.forResult(choices);
+        }
+    }
+
+    @Test
+    public void theComposerActionsUseTheConversationAccent() {
+        for (int color : ColorUtils.presets()) {
+            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(
+                    Color.WHITE, ColorUtils.behindWhite(color)) >= 4.5);
+        }
+        assertComposerAccent(ColorUtils.behindWhite(ColorUtils.getColor(context, 42)));
+        ColorUtils.setPreset(context, 42, 6);
+        try {
+            assertComposerAccent(ColorUtils.behindWhite(ColorUtils.getColor(6)));
+        } finally {
+            ColorUtils.clearPreset(context, 42);
+        }
+    }
+
+    private void assertComposerAccent(int expected) {
+        try (ActivityController<MessageActivity> controller =
+                     Robolectric.buildActivity(MessageActivity.class, openConversation()).setup()) {
+            for (int id : new int[] {R.id.send, R.id.voice_shortcut}) {
+                ImageView action = controller.get().findViewById(id);
+                assertEquals(expected, action.getBackgroundTintList().getDefaultColor());
+                assertEquals(Color.WHITE, action.getImageTintList().getDefaultColor());
+            }
         }
     }
 

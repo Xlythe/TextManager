@@ -14,12 +14,25 @@
 
     <include layout="@layout/conversation_transcript" />
 
+    <com.xlythe.sms.view.SmartReplyStrip
+        android:id="@+id/smart_replies"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/text_composer"
         android:background="@color/composer"
         android:orientation="vertical"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
+        <com.xlythe.sms.ScheduledMessagePanel
+            android:id="@+id/scheduled_messages"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
         <include layout="@layout/composer_photos" />
         <include layout="@layout/conversation_composer_row" />
 

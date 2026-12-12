@@ -87,4 +87,6 @@
         android:layout_height="wrap_content"
         style="@style/Date" />
 
+    <include layout="@layout/failed_send_actions" />
+
 </LinearLayout>
