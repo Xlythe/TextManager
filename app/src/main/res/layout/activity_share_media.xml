@@ -22,6 +22,8 @@
 
     </com.google.android.material.appbar.AppBarLayout>
 
+    <include layout="@layout/sms_service_banner" />
+
     <LinearLayout
         android:id="@+id/share_header"
         android:background="@drawable/border"
