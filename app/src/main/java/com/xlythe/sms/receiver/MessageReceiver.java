@@ -44,6 +44,7 @@ import androidx.core.app.TaskStackBuilder;
 public class MessageReceiver extends TextReceiver {
     private static final String TAG = "Fetch";
     private static final String MESSAGE_CHANNEL_ID = "messages";
+    private static final String ACTION_MARK_AS_READ = "com.xlythe.sms.action.MARK_AS_READ";
 
     // Notification work loads contacts, images and threads, so it runs off the main thread, in order.
     private static final Executor BACKGROUND = Executors.newSingleThreadExecutor();
@@ -120,6 +121,7 @@ public class MessageReceiver extends TextReceiver {
                 .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, textManager.getMembersExceptMe(text).get())))
                 .setOnClickIntent(createOnClickIntent(context, text.getThreadId()))
                 .setOnDismissIntent(createOnDismissIntent(context, text))
+                .setMarkReadIntent(createReadIntent(context, text, ACTION_MARK_AS_READ))
                 .setOnQuickReplyIntent(createQuickReplyIntent(context, text))
                 .setShortcutIntent(createShortcutIntent(context, text.getThreadId()))
                 .build();
@@ -169,13 +171,17 @@ public class MessageReceiver extends TextReceiver {
 
     @VisibleForTesting
     static PendingIntent createOnDismissIntent(Context context, Text text) {
-        Intent intent = new Intent(context, OnDismissReceiver.class);
+        return createReadIntent(context, text, null);
+    }
+
+    private static PendingIntent createReadIntent(Context context, Text text, @Nullable String action) {
+        Intent intent = new Intent(context, OnDismissReceiver.class).setAction(action);
 
         // Note: The extras get lost when sending the broadcast, but the data is preserved.
         // Not sure why, but we avoid the problem if we just stick to using the data uri. Meh.
         intent.setData(Uri.parse("sms://threads/" + text.getThreadId()));
 
-        // Nothing fills in a dismissal, so no other app may rewrite where it goes.
+        // Both read actions are immutable and the action keeps their tokens distinct.
         return PendingIntent.getBroadcast(context, text.getThreadId().hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -292,7 +298,10 @@ public class MessageReceiver extends TextReceiver {
             BACKGROUND.execute(() -> {
                 try {
                     TextManager.getInstance(context).markThreadAsRead(threadId);
-                    Log.d(TAG, "Notification dismissed. Marked thread as read.");
+                    if (ACTION_MARK_AS_READ.equals(intent.getAction())) {
+                        MessageBasedNotificationManager.from(context).cancelThread(Long.toString(threadId));
+                    }
+                    Log.d(TAG, "Marked notified thread as read.");
                 } finally {
                     if (pending != null) pending.finish();
                 }
