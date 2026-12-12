@@ -107,6 +107,11 @@
                 android:value="com.xlythe.sms.ComposeActivity"/>
         </activity>
 
+        <activity
+            android:name=".MessageSearchActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateAlwaysVisible" />
+
         <!-- For sending messages to a new contact -->
         <activity
             android:name=".ComposeActivity"

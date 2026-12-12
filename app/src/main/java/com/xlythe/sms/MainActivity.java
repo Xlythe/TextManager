@@ -395,12 +395,13 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private void setComposeAvailable(boolean available) {
         boolean changed = mFab.isEnabled() != available;
         mFab.setEnabled(available);
-        if (mComposeInToolbar) {
-            if (changed) invalidateOptionsMenu();
-        } else if (available) {
-            mFab.show();
-        } else {
-            mFab.hide();
+        if (changed) invalidateOptionsMenu();
+        if (!mComposeInToolbar) {
+            if (available) {
+                mFab.show();
+            } else {
+                mFab.hide();
+            }
         }
         updateInboxBottomOverlap();
     }
@@ -611,6 +612,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         // Inflate the menu; this adds items to the action bar if it is present.
         getMenuInflater().inflate(R.menu.menu_main, menu);
         menu.findItem(R.id.action_compose).setVisible(mComposeInToolbar && mFab.isEnabled());
+        menu.findItem(R.id.action_search).setVisible(mFab.isEnabled());
         return true;
     }
 
@@ -626,9 +628,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             startActivity(new Intent(this, ComposeActivity.class));
             return true;
         }
-        if (id == R.id.action_search) {
-            Snackbar.make(findViewById(R.id.list), "Search not yet added", Snackbar.LENGTH_LONG)
-                    .setAction("Action", null).show();
+        if (id == R.id.action_search && mFab.isEnabled()) {
+            startActivity(new Intent(this, MessageSearchActivity.class));
             return true;
         }
 

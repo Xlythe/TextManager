@@ -22,6 +22,8 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.swap.SwapEditText;
@@ -45,6 +47,7 @@ import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowLooper;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 // A tall window, which has the field above the attachments and a bar that scrolls with the list.
@@ -59,13 +62,14 @@ public class MessageActivityTest {
 
     // The URIs the activity updated to mark messages read, shared by the three providers.
     private final List<Uri> markedRead = new ArrayList<>();
+    private final List<Integer> messageTypes = new ArrayList<>();
 
     @Before
     public void setUp() {
         ShadowApplication app = Shadow.extract(context);
         app.grantPermissions(Manifest.permission.READ_SMS, Manifest.permission.READ_CONTACTS);
         for (String authority : new String[] {"sms", "mms", "mms-sms"}) {
-            NoConversations provider = new NoConversations(markedRead);
+            NoConversations provider = new NoConversations(markedRead, messageTypes);
             ProviderInfo info = new ProviderInfo();
             info.authority = authority;
             provider.attachInfo(context, info);
@@ -226,6 +230,69 @@ public class MessageActivityTest {
     }
 
     @Test
+    public void anIncomingMessageOffersAJumpWhileReadingOlderMessages() {
+        messageTypes.addAll(Collections.nCopies(50, Telephony.Sms.MESSAGE_TYPE_INBOX));
+        ActivityController<MessageActivity> controller =
+                Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        RecyclerView transcript = controller.get().findViewById(R.id.list);
+        LinearLayoutManager layout = (LinearLayoutManager) transcript.getLayoutManager();
+        View jump = controller.get().findViewById(R.id.jump_to_latest);
+        transcript.scrollToPosition(0);
+        ShadowLooper.idleMainLooper();
+        int readingPosition = layout.findFirstVisibleItemPosition();
+        assertEquals(0, readingPosition);
+
+        // Refreshes from other conversations and outgoing messages don't show the arrow.
+        refreshMessages();
+        messageTypes.add(Telephony.Sms.MESSAGE_TYPE_SENT);
+        refreshMessages();
+        assertEquals(View.GONE, jump.getVisibility());
+
+        messageTypes.add(Telephony.Sms.MESSAGE_TYPE_INBOX);
+        refreshMessages();
+        assertEquals(View.VISIBLE, jump.getVisibility());
+        assertEquals(readingPosition, layout.findFirstVisibleItemPosition());
+
+        assertTrue(jump.performClick());
+        ShadowLooper.idleMainLooper();
+        assertEquals(51, layout.findLastVisibleItemPosition());
+        assertEquals(View.GONE, jump.getVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void anIncomingMessageAtTheEndKeepsFollowingTheConversation() {
+        messageTypes.addAll(Collections.nCopies(50, Telephony.Sms.MESSAGE_TYPE_INBOX));
+        ActivityController<MessageActivity> controller =
+                Robolectric.buildActivity(MessageActivity.class, openConversation()).setup();
+        RecyclerView transcript = controller.get().findViewById(R.id.list);
+        LinearLayoutManager layout = (LinearLayoutManager) transcript.getLayoutManager();
+        View jump = controller.get().findViewById(R.id.jump_to_latest);
+        transcript.scrollToPosition(49);
+        ShadowLooper.idleMainLooper();
+
+        messageTypes.add(Telephony.Sms.MESSAGE_TYPE_INBOX);
+        refreshMessages();
+        assertEquals(50, layout.findLastVisibleItemPosition());
+        assertEquals(View.GONE, jump.getVisibility());
+
+        transcript.scrollToPosition(0);
+        ShadowLooper.idleMainLooper();
+        messageTypes.add(Telephony.Sms.MESSAGE_TYPE_INBOX);
+        refreshMessages();
+        assertEquals(View.VISIBLE, jump.getVisibility());
+        transcript.scrollToPosition(51);
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.GONE, jump.getVisibility());
+        controller.pause().stop().destroy();
+    }
+
+    private void refreshMessages() {
+        context.getContentResolver().notifyChange(Telephony.MmsSms.CONTENT_CONVERSATIONS_URI, null);
+        ShadowLooper.idleMainLooper();
+    }
+
+    @Test
     @Config(minSdk = 30)
     public void theConversationsColourFillsTheStatusBar() {
         // From Android 15 the status bar is transparent and the window reaches under it.
@@ -248,13 +315,18 @@ public class MessageActivityTest {
         controller.pause().stop().destroy();
     }
 
-    /** A telephony provider without conversations that records which rows are marked read. */
+    /** A test telephony provider with an empty transcript by default. */
     public static final class NoConversations extends ContentProvider {
-        // Where each update is recorded, owned by the test.
         private final List<Uri> markedRead;
+        private final List<Integer> messageTypes;
 
         NoConversations(List<Uri> markedRead) {
+            this(markedRead, Collections.emptyList());
+        }
+
+        NoConversations(List<Uri> markedRead, List<Integer> messageTypes) {
             this.markedRead = markedRead;
+            this.messageTypes = messageTypes;
         }
 
         @Override
@@ -264,7 +336,21 @@ public class MessageActivityTest {
 
         @Override
         public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
-            return new MatrixCursor(projection == null ? new String[] {"_id"} : projection);
+            MatrixCursor cursor = new MatrixCursor(projection == null ? new String[] {"_id"} : projection);
+            if (uri.equals(Uri.withAppendedPath(Telephony.MmsSms.CONTENT_CONVERSATIONS_URI, "42"))) {
+                for (int index = 0; index < messageTypes.size(); index++) {
+                    cursor.newRow()
+                            .add("_id", index + 1L)
+                            .add("transport_type", "sms")
+                            .add("thread_id", 42L)
+                            .add("date", 1000L + index)
+                            .add("address", "+16505550123")
+                            .add("body", "Message " + (index + 1))
+                            .add("type", messageTypes.get(index))
+                            .add("status", Telephony.Sms.STATUS_NONE);
+                }
+            }
+            return cursor;
         }
 
         @Override
