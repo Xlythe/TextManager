@@ -72,6 +72,7 @@ public class ComposeMediaTest {
             ((TextView) activity.findViewById(R.id.message)).setText("Here are the clips.");
             tapMenu(activity, R.id.action_attach);
             GalleryFragment gallery = loadedGallery(activity);
+            assertEquals(View.GONE, gallery.requireView().findViewById(R.id.browse_files).getVisibility());
             gallery.onItemClick(0);
             gallery.onItemClick(1);
             assertEquals(1, activity.pickOrder(PHOTO));
