@@ -1,7 +1,9 @@
 package com.xlythe.textmanager.text;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import android.database.MatrixCursor;
 
@@ -37,6 +39,42 @@ public class CursorIterationTest {
         cursor.close();
 
         assertEquals(true, messages.isClosed());
+    }
+
+    @Test
+    public void aNewMmsAtTheSameTimeAsAnSmsWithTheSameIdStillCounts() {
+        Object[] sms = {"sms", 1L, 10_000L, 1, null};
+        Object[] mms = {"mms", 1L, 10L, null, 1};
+        try (Text.TextCursor before = messageRows(sms);
+                Text.TextCursor updated = messageRows(mms, sms)) {
+            assertTrue(updated.hasNewIncomingAtEnd(before));
+            assertEquals(-1, before.getPosition());
+            assertEquals(-1, updated.getPosition());
+        }
+    }
+
+    @Test
+    public void changesToExistingRowsAndOutgoingMessagesDoNotLookIncoming() {
+        Object[] first = {"sms", 1L, 10_000L, 1, null};
+        Object[] latest = {"sms", 2L, 11_000L, 1, null};
+        Object[] outgoing = {"sms", 3L, 12_000L, 2, null};
+        Object[] redated = {"sms", 2L, 13_000L, 1, null};
+        try (Text.TextCursor before = messageRows(first, latest);
+                Text.TextCursor deleted = messageRows(first);
+                Text.TextCursor sent = messageRows(first, latest, outgoing);
+                Text.TextCursor moved = messageRows(first, redated)) {
+            assertFalse(deleted.hasNewIncomingAtEnd(before));
+            assertFalse(sent.hasNewIncomingAtEnd(before));
+            assertFalse(moved.hasNewIncomingAtEnd(before));
+        }
+    }
+
+    private static Text.TextCursor messageRows(Object[]... rows) {
+        MatrixCursor messages = new MatrixCursor(new String[] {
+                "transport_type", "_id", "date", "type", "msg_box"
+        });
+        for (Object[] row : rows) messages.addRow(row);
+        return new Text.TextCursor(messages, null);
     }
 
     @Test

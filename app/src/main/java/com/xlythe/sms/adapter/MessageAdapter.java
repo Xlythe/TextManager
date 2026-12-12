@@ -5,7 +5,6 @@ import com.xlythe.messaging.theme.MessagingTheme;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
 
 import android.content.Context;
-import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Paint;
@@ -693,7 +692,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         return mCursor.getCount();
     }
 
-    public Cursor getCursor() {
+    public Text.TextCursor getCursor() {
         return mCursor;
     }
 
