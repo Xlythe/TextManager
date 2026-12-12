@@ -907,14 +907,15 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     @Override
+    public void onDeleteFailedSend(Text text) {
+        mManager.delete(text);
+        removeShortcutIfEmpty(text.getThreadId());
+    }
+
+    @Override
     public void onAttachmentClicked(Text text) {
-        if (MessageAdapter.hasFailed(text)) {
-            if (text.isIncoming()) {
-                mManager.downloadAttachment(text);
-            } else {
-                mManager.send(text);
-                InteractionHaptics.confirm(mRecyclerView);
-            }
+        if (text.isIncoming() && MessageAdapter.hasFailed(text)) {
+            mManager.downloadAttachment(text);
         } else if (text.getAttachment() != null
                 && (text.getAttachment().getType() == Attachment.Type.IMAGE
                 || text.getAttachment().getType() == Attachment.Type.VIDEO)) {
@@ -924,7 +925,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public void onAttachmentClicked(Text text, Attachment attachment) {
-        if (MessageAdapter.hasFailed(text)) {
+        if (text.isIncoming() && MessageAdapter.hasFailed(text)) {
             onAttachmentClicked(text);
         } else {
             openMedia(attachment);

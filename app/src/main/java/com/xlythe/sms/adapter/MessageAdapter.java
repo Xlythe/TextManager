@@ -123,6 +123,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public FrameLayout mFrame;
         private final GradientDrawable mBubble = new GradientDrawable();
         @Nullable private final ImageView mTail;
+        @Nullable private final View failedSendActions;
+        @Nullable private final View retrySend;
+        @Nullable private final View deleteFailedSend;
 
         public MessageViewHolder(View v, MessageAdapter.OnClickListener listener) {
             super(v);
@@ -133,6 +136,18 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             mFrame = v.findViewById(R.id.frame);
             mTail = v.findViewById(R.id.incoming_bubble_tail);
             mTextView = v.findViewById(R.id.message);
+            failedSendActions = v.findViewById(R.id.failed_send_actions);
+            retrySend = v.findViewById(R.id.retry_send);
+            deleteFailedSend = v.findViewById(R.id.delete_failed_send);
+            if (retrySend != null) retrySend.setOnClickListener(view -> {
+                if (mListener != null) {
+                    view.setEnabled(false);
+                    mListener.onItemClicked(getMessage());
+                }
+            });
+            if (deleteFailedSend != null) deleteFailedSend.setOnClickListener(view -> {
+                if (mListener != null) mListener.onDeleteFailedSend(getMessage());
+            });
             mBubble.setCornerRadius(v.getResources().getDimension(R.dimen.message_bubble_corner));
             mFrame.setBackground(mBubble);
             mFrame.setPadding(0, 0, 0, 0);
@@ -147,12 +162,13 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                 setDateText(DateFormatter.getFormattedDate(context, text));
             }
 
-            mTextView.setLinksClickable(!hasFailed(text));
+            boolean failed = hasFailed(text);
+            mTextView.setLinksClickable(!failed || !text.isIncoming());
 
             if (mDate != null) {
-                if (hasFailed(text)) {
+                if (failed) {
                     mDate.setTextColor(ContextCompat.getColor(context, R.color.scheme_error));
-                    mDate.setText(R.string.message_failed_to_send);
+                    mDate.setText(text.isIncoming() ? R.string.message_failed_to_receive : R.string.message_send_failed);
                 } else {
                     mDate.setTextColor(context.getResources().getColor(R.color.date_text_color));
                 }
@@ -160,13 +176,12 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
             setBodyText(text.getBody());
 
-            // We set this here because of attachments
-            if (hasFailed(text)) {
-                mFrame.setAlpha(0.4f);
-            } else {
-                mFrame.setAlpha(1f);
+            mFrame.setAlpha(failed && text.isIncoming() ? 0.4f : 1f);
+            if (failedSendActions != null) {
+                failedSendActions.setVisibility(failed ? View.VISIBLE : View.GONE);
+                retrySend.setEnabled(true);
+                deleteFailedSend.setVisibility(getManager().isDefaultSmsPackage() ? View.VISIBLE : View.GONE);
             }
-
         }
 
         private void shapeBubble(int type, boolean incoming) {
@@ -218,7 +233,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
         @Override
         public void onClick(View v) {
-            if (mListener != null) {
+            if (mListener != null && getMessage().isIncoming()) {
                 mListener.onItemClicked(getMessage());
             }
         }
@@ -750,6 +765,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
 
     public interface OnClickListener {
         void onItemClicked(Text text);
+        default void onDeleteFailedSend(Text text) {}
         /**
          * A message was long-pressed.
          *
