@@ -13,10 +13,12 @@ import android.content.Intent;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
+import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.provider.Telephony;
 import android.view.View;
+import android.widget.ImageView;
 
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.Insets;
@@ -74,6 +76,32 @@ public class MessageActivityTest {
             info.authority = authority;
             provider.attachInfo(context, info);
             ShadowContentResolver.registerProviderInternal(authority, provider);
+        }
+    }
+
+    @Test
+    public void theComposerActionsUseTheConversationAccent() {
+        for (int color : ColorUtils.presets()) {
+            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(
+                    Color.WHITE, ColorUtils.behindWhite(color)) >= 4.5);
+        }
+        assertComposerAccent(ColorUtils.behindWhite(ColorUtils.getColor(context, 42)));
+        ColorUtils.setPreset(context, 42, 6);
+        try {
+            assertComposerAccent(ColorUtils.behindWhite(ColorUtils.getColor(6)));
+        } finally {
+            ColorUtils.clearPreset(context, 42);
+        }
+    }
+
+    private void assertComposerAccent(int expected) {
+        try (ActivityController<MessageActivity> controller =
+                     Robolectric.buildActivity(MessageActivity.class, openConversation()).setup()) {
+            for (int id : new int[] {R.id.send, R.id.voice_shortcut}) {
+                ImageView action = controller.get().findViewById(id);
+                assertEquals(expected, action.getBackgroundTintList().getDefaultColor());
+                assertEquals(Color.WHITE, action.getImageTintList().getDefaultColor());
+            }
         }
     }
 

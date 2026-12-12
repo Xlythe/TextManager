@@ -8,23 +8,21 @@ import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 import com.xlythe.messaging.theme.ThemedMessagingActivity;
 import com.xlythe.messaging.theme.MessagingTheme;
 import androidx.appcompat.view.ActionMode;
@@ -35,18 +33,17 @@ import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.graphics.Insets;
-import androidx.core.view.HapticFeedbackConstantsCompat;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.AppBarLayout;
-import com.google.android.material.behavior.SwipeDismissBehavior;
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
-import com.google.android.material.snackbar.BaseTransientBottomBar;
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
+import com.xlythe.sms.InboxOrganization.Folder;
 import com.xlythe.sms.adapter.ThreadAdapter;
 import com.xlythe.sms.decoration.HeadersDecoration;
 import com.xlythe.sms.decoration.ThreadsItemDecoration;
@@ -68,8 +65,10 @@ import com.xlythe.textmanager.text.Thread;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -107,7 +106,6 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
 
     private static final int REQUEST_CODE_REQUIRED_PERMISSIONS = 1;
     private static final int REQUEST_CODE_DEFAULT_SMS = 1001;
-    private static final int REQUEST_CODE_BUBBLE_NOTIFICATIONS = 1003;
 
     private static final int TOOLBAR_SCROLL_FLAGS =
             AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL
@@ -115,10 +113,13 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
                     | AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP;
 
     private static final String KEY_REQUEST_PERMISSIONS_FLAG = "request_permissions";
-    private static final String KEY_REQUEST_BUBBLE_PERMISSIONS_FLAG = "request_bubble_permissions";
     private static final String KEY_INBOX_FILTER = "inbox_filter";
+    static final String EXTRA_FOLDER = "open_inbox_folder";
+    private static final Executor INBOX_EDITS = Executors.newSingleThreadExecutor();
 
     private TextManager mManager;
+    private InboxOrganization mOrganization;
+    private Folder mFolder;
     private Thread.ThreadCursor mThreads;
 
     private ViewGroup mEmptyState;
@@ -159,14 +160,19 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private ActionMode mActionMode;
 
     private boolean mActionBarCollapsed = false;
-
-    /** The snackbar asking for bubbles while it shows, so a return to the list doesn't stack another. */
-    @Nullable
-    private Snackbar mBubblePrompt;
+    private final OnBackPressedCallback mFolderBack = new OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() {
+            if (mActionMode != null) mActionMode.finish();
+            else showFolder(Folder.INBOX);
+        }
+    };
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        mFolder = Folder.named(savedInstanceState == null ? getIntent().getStringExtra(EXTRA_FOLDER)
+                : savedInstanceState.getString(EXTRA_FOLDER));
+        getOnBackPressedDispatcher().addCallback(this, mFolderBack);
         View inbox = getLayoutInflater().inflate(R.layout.activity_main, null);
         TextView detail = new TextView(this);
         detail.setText(R.string.open_conversation_hint);
@@ -183,6 +189,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         MessageBasedNotificationManager.from(this).cancelAll();
 
         mManager = TextManager.getInstance(getApplicationContext());
+        mOrganization = new InboxOrganization(this, mManager);
 
         mToolbar = findViewById(R.id.toolbar);
         mComposeInToolbar = CompactWindow.isCoverSized(getResources().getConfiguration());
@@ -211,6 +218,11 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mFab.setEnabled(false);
         mFab.setOnClickListener(v -> startActivity(new Intent(this, ComposeActivity.class)));
         setUpInboxHeader(savedInstanceState);
+        ConversationState.get(this).receivedWhileArchived().observe(this, thread -> {
+            if (mAdapter != null && mFab.isEnabled()) mMessageObserver.notifyDataChanged();
+        });
+        new InboxSwipe(mRecyclerView, () -> mFab.isEnabled() && mActionMode == null && mFolder != Folder.SPAM,
+                () -> mFolder == Folder.ARCHIVE, this::onConversationSwiped);
         mRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
@@ -283,6 +295,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     protected void onSaveInstanceState(@NonNull Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt(KEY_INBOX_FILTER, mInboxFilter.chipId);
+        state.putString(EXTRA_FOLDER, mFolder.name());
     }
 
     @SuppressLint("NewApi")
@@ -302,107 +315,11 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
 
         }
 
-        // Apps cannot show notifications as bubbles by default. This will prompt the user to enable the feature.
-        MessageBasedNotificationManager notificationManager = MessageBasedNotificationManager.from(this);
-        boolean hasNotificationPermissions = Build.VERSION.SDK_INT < 33 || hasPermissions(this, Manifest.permission.POST_NOTIFICATIONS);
-        if (Build.VERSION.SDK_INT >= 30
-                && hasNotificationPermissions
-                && !notificationManager.canDisplayBubbles()
-                && !hasRequestedBubblePermissions()
-                && (mBubblePrompt == null || !mBubblePrompt.isShownOrQueued())) {
-            showBubblePrompt();
-        }
     }
 
-    /**
-     * Asks for bubbles in a snackbar until the user answers it: Enable opens the setting, and a
-     * swipe either way turns the offer down. Both are remembered, so it doesn't come back. While it
-     * shows, the list leaves room for it so the last conversation can scroll above it.
-     */
-    @RequiresApi(30)
-    private void showBubblePrompt() {
-        Snackbar prompt = Snackbar.make(findViewById(R.id.list), R.string.error_bubble_permissions_not_granted,
-                Snackbar.LENGTH_INDEFINITE);
-        MessagingTheme theme = messagingTheme();
-        if (theme != null) {
-            prompt.setBackgroundTint(theme.color("surface"));
-            prompt.setTextColor(theme.color("text"));
-            prompt.setActionTextColor(theme.color("onAccent"));
-        }
-        View promptView = prompt.getView();
-        View.OnLayoutChangeListener overlap = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
-                updateInboxBottomOverlap();
-        // A snackbar only goes from start to end by default, which a swipe the other way can't tell.
-        BaseTransientBottomBar.Behavior swipe = new BubblePromptSwipeBehavior();
-        prompt.setAction(R.string.error_bubble_permissions_resolve, v -> {
-            markHasRequestedBubblePermissions();
-            startActivityForResult(
-                    new Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()),
-                    REQUEST_CODE_BUBBLE_NOTIFICATIONS);
-        });
-        prompt.setBehavior(swipe);
-        prompt.addCallback(new Snackbar.Callback() {
-            @Override
-            public void onDismissed(Snackbar dismissed, int event) {
-                if (event == DISMISS_EVENT_SWIPE) {
-                    markHasRequestedBubblePermissions();
-                }
-                promptView.removeOnLayoutChangeListener(overlap);
-                if (mBubblePrompt == dismissed) {
-                    mBubblePrompt = null;
-                }
-                updateInboxBottomOverlap();
-            }
-        });
-        promptView.addOnLayoutChangeListener(overlap);
-        mBubblePrompt = prompt;
-        prompt.show();
-    }
-
-    private static final class BubblePromptSwipeBehavior extends BaseTransientBottomBar.Behavior {
-        private static final float DISMISS_FRACTION = 0.5f;
-        private int startLeft;
-        private boolean armed;
-
-        BubblePromptSwipeBehavior() {
-            setSwipeDirection(SwipeDismissBehavior.SWIPE_DIRECTION_ANY);
-            setDragDismissDistance(DISMISS_FRACTION);
-        }
-
-        @Override
-        public boolean onInterceptTouchEvent(@NonNull CoordinatorLayout parent, @NonNull View child,
-                @NonNull MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                startLeft = child.getLeft();
-                armed = false;
-            }
-            return super.onInterceptTouchEvent(parent, child, event);
-        }
-
-        @Override
-        public boolean onTouchEvent(@NonNull CoordinatorLayout parent, @NonNull View child,
-                @NonNull MotionEvent event) {
-            boolean handled = super.onTouchEvent(parent, child, event);
-            if (event.getActionMasked() == MotionEvent.ACTION_MOVE && getDragState() == STATE_DRAGGING) {
-                boolean pastThreshold = Math.abs(child.getLeft() - startLeft)
-                        >= Math.round(child.getWidth() * DISMISS_FRACTION);
-                if (pastThreshold && !armed) {
-                    ViewCompat.performHapticFeedback(child, HapticFeedbackConstantsCompat.GESTURE_THRESHOLD_ACTIVATE);
-                }
-                armed = pastThreshold;
-            }
-            return handled;
-        }
-    }
-
-    /** Lets the last row scroll above the floating button, including when it sits above the prompt. */
+    /** Lets the last row scroll above the floating button. */
     private void updateInboxBottomOverlap() {
         int overlap = 0;
-        if (mBubblePrompt != null && mBubblePrompt.getView().isLaidOut()) {
-            View navigationBarSpace = findViewById(R.id.navigation_bar_space);
-            overlap = Math.max(0, navigationBarSpace.getTop() - mBubblePrompt.getView().getTop());
-        }
         if (mFab.getVisibility() == View.VISIBLE && mFab.isEnabled() && mFab.getHeight() > 0) {
             ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) mFab.getLayoutParams();
             overlap += mFab.getHeight() + params.bottomMargin;
@@ -447,7 +364,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         setComposeAvailable(true);
         if (!newAdapter && regainedAccess) {
             mMessageObserver.notifyDataChanged();
-        } else if (newAdapter || mInboxFilter == InboxFilter.PERSONAL) {
+        } else if (newAdapter || mInboxFilter == InboxFilter.PERSONAL
+                || mFolder != Folder.INBOX || mOrganization.hasSavedState()) {
             refreshFilter(newAdapter);
         } else {
             updateEmptyState();
@@ -461,12 +379,16 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             invalidateOptionsMenu();
             if (available) loadInboxAvatar();
         }
-        getSupportActionBar().setDisplayShowTitleEnabled(!available);
-        findViewById(R.id.inbox_search_bar).setVisibility(available ? View.VISIBLE : View.GONE);
-        mInboxFilters.setVisibility(available ? View.VISIBLE : View.GONE);
+        boolean inbox = available && mFolder == Folder.INBOX;
+        getSupportActionBar().setDisplayShowTitleEnabled(!inbox);
+        getSupportActionBar().setDisplayHomeAsUpEnabled(mFolder != Folder.INBOX);
+        getSupportActionBar().setTitle(mFolder.title);
+        mFolderBack.setEnabled(mFolder != Folder.INBOX);
+        findViewById(R.id.inbox_search_bar).setVisibility(inbox ? View.VISIBLE : View.GONE);
+        mInboxFilters.setVisibility(inbox ? View.VISIBLE : View.GONE);
         if (!available) cancelFilter();
         if (!mComposeInToolbar) {
-            if (available) {
+            if (inbox) {
                 mFab.show();
             } else {
                 mFab.hide();
@@ -478,12 +400,13 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private void updateEmptyState() {
         boolean empty = mAdapter.getItemCount() == 0;
         boolean loading = empty && mFilterJob != null;
-        boolean all = mInboxFilter == InboxFilter.ALL;
+        boolean all = mFolder == Folder.INBOX && mInboxFilter == InboxFilter.ALL;
         findViewById(R.id.inbox_filter_progress).setVisibility(loading ? View.VISIBLE : View.GONE);
         mEmptyState.setVisibility(empty && !loading ? View.VISIBLE : View.GONE);
         findViewById(R.id.inbox_empty_background).setVisibility(all ? View.VISIBLE : View.GONE);
         findViewById(R.id.empty_illustration).setVisibility(all && !mComposeInToolbar ? View.VISIBLE : View.GONE);
-        ((TextView) findViewById(R.id.empty_text)).setText(all ? R.string.inbox_empty : R.string.inbox_filter_empty);
+        ((TextView) findViewById(R.id.empty_text)).setText(mFolder == Folder.INBOX && !all
+                ? R.string.inbox_filter_empty : mFolder.empty);
         mRecyclerView.setVisibility(empty ? View.GONE : View.VISIBLE);
     }
 
@@ -499,35 +422,122 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private void refreshFilter(boolean changed) {
         cancelFilter();
         InboxFilter filter = mInboxFilter;
-        if (filter == InboxFilter.ALL) {
-            showFilteredThreads(null);
+        Folder folder = mFolder;
+        if (folder == Folder.INBOX && filter == InboxFilter.ALL && !mOrganization.hasSavedState()) {
+            showFilteredThreads(null, Collections.emptySet());
             return;
         }
         if (changed) mAdapter.showFilteredThreads(Collections.emptyList());
         int request = mFilterRequest;
         mFilterJob = mInboxWorker.submit(() -> {
-            List<Thread> matches;
+            InboxOrganization.Result matches;
             try {
-                matches = filter.load(mManager);
+                matches = mOrganization.load(filter, folder);
             } catch (SecurityException revoked) {
-                matches = Collections.emptyList();
+                matches = new InboxOrganization.Result(Collections.emptyList(), Collections.emptySet());
             }
             if (java.lang.Thread.currentThread().isInterrupted()) return;
-            List<Thread> result = matches;
+            InboxOrganization.Result result = matches;
             runOnUiThread(() -> {
                 if (request != mFilterRequest || isDestroyed() || !mFab.isEnabled()) return;
                 mFilterJob = null;
-                showFilteredThreads(result);
+                showFilteredThreads(result.threads, result.pinned);
             });
         });
         updateEmptyState();
     }
 
-    private void showFilteredThreads(@Nullable List<Thread> threads) {
-        mAdapter.showFilteredThreads(threads);
+    private void showFilteredThreads(@Nullable List<Thread> threads, Set<Long> pinned) {
+        mAdapter.showFilteredThreads(threads, pinned);
         mHeaders.invalidateHeaders();
         mRecyclerView.invalidateItemDecorations();
         updateEmptyState();
+    }
+
+    private void showFolder(Folder folder) {
+        if (mFolder == folder || !mFab.isEnabled()) return;
+        if (mActionMode != null) mActionMode.finish();
+        if (folder == Folder.INBOX && Folder.named(getIntent().getStringExtra(EXTRA_FOLDER)) != Folder.INBOX) {
+            finish();
+            return;
+        }
+        mFolder = folder;
+        setComposeAvailable(true);
+        invalidateOptionsMenu();
+        mAppBar.setExpanded(true, false);
+        mRecyclerView.scrollToPosition(0);
+        refreshFilter(true);
+    }
+
+    private void setArchived(Set<Thread> threads, boolean archived, boolean offerUndo) {
+        INBOX_EDITS.execute(() -> {
+            boolean changed = false;
+            for (Thread thread : threads) changed |= mOrganization.setArchived(thread, archived);
+            boolean applied = changed;
+            runOnUiThread(() -> {
+                if (isDestroyed() || !mFab.isEnabled()) return;
+                refreshFilter(false);
+                if (!applied) {
+                    Snackbar.make(mRecyclerView, R.string.inbox_change_unavailable, Snackbar.LENGTH_SHORT).show();
+                } else if (offerUndo) {
+                    Snackbar.make(mRecyclerView, archived ? R.string.inbox_conversation_archived
+                                    : R.string.inbox_conversation_restored, Snackbar.LENGTH_LONG)
+                            .setAction(R.string.inbox_undo, view -> setArchived(threads, !archived, false))
+                            .show();
+                }
+            });
+        });
+    }
+
+    private void setPinned(Thread thread, boolean pinned) {
+        INBOX_EDITS.execute(() -> {
+            boolean saved = mOrganization.setPinned(thread, pinned);
+            runOnUiThread(() -> {
+                if (isDestroyed() || !mFab.isEnabled()) return;
+                refreshFilter(false);
+                if (!saved) {
+                    Snackbar.make(mRecyclerView, getString(R.string.inbox_pin_unavailable,
+                            ConversationState.MAX_PINNED), Snackbar.LENGTH_SHORT).show();
+                }
+            });
+        });
+    }
+
+    private void deleteThreads(Set<Thread> threads) {
+        INBOX_EDITS.execute(() -> {
+            for (Thread thread : threads) mOrganization.remove(thread);
+            mManager.delete(threads.toArray(new Thread[0]));
+        });
+        List<String> shortcutIds = new ArrayList<>();
+        for (Thread thread : threads) {
+            Drafts.remove(MainActivity.this, thread.getId());
+            MessagingTheme.chooseConversation(MainActivity.this, thread.getIdAsLong(), "");
+            ColorUtils.clearPreset(MainActivity.this, thread.getIdAsLong());
+            shortcutIds.add(thread.getId());
+        }
+        ShortcutManagerCompat.removeLongLivedShortcuts(MainActivity.this, shortcutIds);
+    }
+
+    private void confirmDelete(Thread thread) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.inbox_delete_conversation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.action_remove, (dialog, which) ->
+                        deleteThreads(Collections.singleton(thread)))
+                .show();
+    }
+
+    private void onConversationSwiped(Thread thread, InboxSwipe.Action action, int position) {
+        if (action == InboxSwipe.Action.ARCHIVE) {
+            setArchived(Collections.singleton(thread), mFolder == Folder.INBOX, true);
+            return;
+        }
+        if (position != RecyclerView.NO_POSITION) mAdapter.notifyItemChanged(position);
+        if (action == InboxSwipe.Action.DELETE) confirmDelete(thread);
+        else if (action == InboxSwipe.Action.MARK_READ) {
+            mManager.markAsRead(thread);
+            MessageBasedNotificationManager.from(this).cancelThread(thread.getId());
+        }
     }
 
     private void loadInboxAvatar() {
@@ -704,32 +714,35 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             params.setScrollFlags(0);
             mToolbar.setLayoutParams(params);
             mRecyclerView.setNestedScrollingEnabled(false);
-            return false;
+            Set<Thread> selected = mAdapter.getSelectedItems();
+            boolean single = selected.size() == 1;
+            MenuItem pin = menu.findItem(R.id.menu_pin);
+            pin.setVisible(mFolder == Folder.INBOX && single);
+            if (single) pin.setTitle(mAdapter.isPinned(selected.iterator().next())
+                    ? R.string.inbox_unpin : R.string.inbox_pin);
+            menu.findItem(R.id.menu_archive).setVisible(mFolder != Folder.SPAM)
+                    .setTitle(mFolder == Folder.ARCHIVE ? R.string.inbox_unarchive : R.string.inbox_archive);
+            menu.findItem(R.id.menu_spam).setVisible(single)
+                    .setTitle(mFolder == Folder.SPAM ? R.string.spam_not_spam : R.string.spam_actions);
+            return true;
         }
 
         @Override
         public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-            if (item.getItemId() == R.id.menu_remove) {
-                Set<Thread> threads = mAdapter.getSelectedItems();
-                mManager.delete(threads.toArray(new Thread[0]));
-                List<String> shortcutIds = new ArrayList<>();
-                for (Thread thread : threads) {
-                    Drafts.remove(MainActivity.this, thread.getId());
-                    // A conversation later given the same thread id starts with a theme and colour
-                    // of its own, not the deleted one's.
-                    MessagingTheme.chooseConversation(MainActivity.this, thread.getIdAsLong(), "");
-                    ColorUtils.clearPreset(MainActivity.this, thread.getIdAsLong());
-                    shortcutIds.add(thread.getId());
-                }
-                // The shortcuts are long-lived, so the system may hold cached copies of them for
-                // conversation notifications and bubbles. Removing only the dynamic shortcuts would
-                // leave those copies offering conversations that are gone.
-                ShortcutManagerCompat.removeLongLivedShortcuts(MainActivity.this, shortcutIds);
-                mAdapter.clearSelection();
-                mode.finish();
-                return true;
+            Set<Thread> threads = new HashSet<>(mAdapter.getSelectedItems());
+            int id = item.getItemId();
+            if (id == R.id.menu_remove) deleteThreads(threads);
+            else if (id == R.id.menu_archive) setArchived(threads, mFolder == Folder.INBOX, true);
+            else if (id == R.id.menu_spam && threads.size() == 1) {
+                SpamActions.show(MainActivity.this, mManager, mOrganization, threads.iterator().next(),
+                        () -> refreshFilter(false));
             }
-            return false;
+            else if (id == R.id.menu_pin && threads.size() == 1) {
+                Thread thread = threads.iterator().next();
+                setPinned(thread, !mAdapter.isPinned(thread));
+            } else return false;
+            mode.finish();
+            return true;
         }
 
         @Override
@@ -748,7 +761,11 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     public boolean onCreateOptionsMenu(Menu menu) {
         // Inflate the menu; this adds items to the action bar if it is present.
         getMenuInflater().inflate(R.menu.menu_main, menu);
-        menu.findItem(R.id.action_compose).setVisible(mComposeInToolbar && mFab.isEnabled());
+        boolean inbox = mFab.isEnabled() && mFolder == Folder.INBOX;
+        menu.findItem(R.id.action_compose).setVisible(inbox && mComposeInToolbar);
+        menu.findItem(R.id.action_archive).setVisible(inbox);
+        menu.findItem(R.id.action_spam).setVisible(inbox);
+        menu.findItem(R.id.action_starred_messages).setVisible(inbox);
         menu.findItem(R.id.action_settings).setVisible(!mFab.isEnabled());
         return true;
     }
@@ -757,6 +774,15 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
 
+        if (id == R.id.action_archive || id == R.id.action_spam || (id == android.R.id.home && mFolder != Folder.INBOX)) {
+            showFolder(id == R.id.action_archive ? Folder.ARCHIVE : id == R.id.action_spam ? Folder.SPAM : Folder.INBOX);
+            return true;
+        }
+        if (id == R.id.action_starred_messages) {
+            startActivity(new Intent(this, MessageSearchActivity.class)
+                    .putExtra(MessageSearchActivity.EXTRA_STARRED, true));
+            return true;
+        }
         if (id == R.id.action_settings) {
             openSettings();
             return true;
@@ -803,22 +829,6 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         }
         SharedPreferences prefs = getPreferences(Context.MODE_PRIVATE);
         return shouldShowRationale || prefs.getBoolean(KEY_REQUEST_PERMISSIONS_FLAG, false);
-    }
-
-    /**
-     * Set a flag so that we don't ask for bubble permissions every time we're launched
-     * */
-    private void markHasRequestedBubblePermissions() {
-        SharedPreferences prefs = getPreferences(Context.MODE_PRIVATE);
-        prefs.edit().putBoolean(KEY_REQUEST_BUBBLE_PERMISSIONS_FLAG, true).apply();
-    }
-
-    /**
-     * Returns true if we've already asked for bubble permissions
-     * */
-    private boolean hasRequestedBubblePermissions() {
-        SharedPreferences prefs = getPreferences(Context.MODE_PRIVATE);
-        return prefs.getBoolean(KEY_REQUEST_BUBBLE_PERMISSIONS_FLAG, false);
     }
 
     @SuppressLint("InlinedApi")

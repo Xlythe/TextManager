@@ -16,10 +16,9 @@ import com.xlythe.sms.adapter.MessageAdapter;
 public final class MessageTextList extends RecyclerView {
     private static final String PREFS = "message_text";
     private static final String SCALE = "scale";
-    private static final float MIN_SCALE = 0.75f;
-    private static final float MAX_SCALE = 1.6f;
+    static final float MIN_SCALE = 0.75f;
+    static final float MAX_SCALE = 1.6f;
 
-    private final SharedPreferences preferences;
     private final int pinchThreshold;
     @Nullable private MessageAdapter textAdapter;
     private float scale;
@@ -28,7 +27,6 @@ public final class MessageTextList extends RecyclerView {
 
     public MessageTextList(@NonNull Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
-        preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         pinchThreshold = 2 * ViewConfiguration.get(context).getScaledTouchSlop();
     }
 
@@ -39,8 +37,24 @@ public final class MessageTextList extends RecyclerView {
     }
 
     void restoreTextScale() {
-        scale = preferences.getFloat(SCALE, 1f);
+        scale = textScale(getContext());
         if (textAdapter != null) textAdapter.setMessageTextScale(scale);
+    }
+
+    static float textScale(Context context) {
+        return clamp(preferences(context).getFloat(SCALE, 1f));
+    }
+
+    static void setTextScale(Context context, float value) {
+        preferences(context).edit().putFloat(SCALE, clamp(value)).apply();
+    }
+
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static float clamp(float scale) {
+        return Float.isFinite(scale) ? Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale)) : 1f;
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
@@ -84,14 +98,14 @@ public final class MessageTextList extends RecyclerView {
             }
             requestDisallowInterceptTouchEvent(true);
         }
-        scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * span / previousSpan));
+        scale = clamp(scale * span / previousSpan);
         previousSpan = span;
         if (textAdapter != null) textAdapter.setMessageTextScale(scale);
     }
 
     private void finishPinch() {
         if (handlingPinch && previousSpan > 0f) {
-            preferences.edit().putFloat(SCALE, scale).apply();
+            setTextScale(getContext(), scale);
             requestDisallowInterceptTouchEvent(false);
         }
         previousSpan = 0f;

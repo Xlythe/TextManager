@@ -57,6 +57,7 @@ public class SendService extends Worker {
     private static final String EXTRA_SMS_MESSAGE_ID = "sms_message_id";
     private static final String EXTRA_SMS_PART_INDEX = "sms_part_index";
     private static final String EXTRA_SMS_PART_COUNT = "sms_part_count";
+    private static final String EXTRA_ALLOW_RADIO_RETRY = "sms_allow_radio_retry";
     private static final String EXTRA_MMS_PDU_URI = "mms_pdu_uri";
     static final String WORK_TAG = "com.xlythe.textmanager.text.SEND";
 
@@ -154,6 +155,10 @@ public class SendService extends Worker {
     private Result sendQueuedMessage() {
         String scheduledId = getInputData().getString(ScheduledMessageDelivery.MESSAGE_ID);
         if (scheduledId != null) return sendScheduled(UUID.fromString(scheduledId));
+        String retryMessage = getInputData().getString(SmsRadioRetry.MESSAGE_ID);
+        if (retryMessage != null) {
+            return Build.VERSION.SDK_INT >= 26 ? sendRadioRetry(retryMessage) : Result.success();
+        }
         if (!getInputData().getBoolean("file_payload", false)) {
             return send(getInputData().getByteArray(EXTRA_TEXT), getInputData().getString("mms_subject"));
         }
@@ -194,6 +199,29 @@ public class SendService extends Worker {
                 drafts.finished(id, dispatched);
                 if (dispatched) ScheduledAttachments.release(context, draft.getAttachments());
             }
+        }
+    }
+
+    @RequiresApi(26)
+    private Result sendRadioRetry(String messageId) {
+        Context context = getApplicationContext();
+        int subscription = getInputData().getInt(SmsRadioRetry.SUBSCRIPTION, -1);
+        if (!SmsRadioRetry.enabled(context, subscription)) return Result.success();
+        SmsRadioRetry.Row row = SmsRadioRetry.Row.read(context.getContentResolver(), messageId);
+        if (row == null || row.date != getInputData().getLong(SmsRadioRetry.FAILED_DATE, -1)) {
+            return Result.success();
+        }
+        if (!SmsRadioRetry.inService(context, subscription)) return Result.retry();
+        if (!row.claim(context.getContentResolver(), getInputData().getBoolean(DELIVERY_REPORTS, true))) {
+            return Result.success();
+        }
+        try {
+            dispatchSMS(row.request, row.uri, subscription);
+            return Result.success();
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "Could not retry SMS " + messageId, failure);
+            markSmsFailed(row.uri);
+            return Result.failure();
         }
     }
 
@@ -277,19 +305,21 @@ public class SendService extends Worker {
         }
         values.put(Mock.Telephony.Sms.ADDRESS, address);
         values.put(Mock.Telephony.Sms.BODY, text.getBody());
-        values.put(Mock.Telephony.Sms.DATE, text.getTimestamp());
+        boolean isRetry = text.getIdAsLong() > 0;
+        values.put(Mock.Telephony.Sms.DATE, isRetry
+                ? Math.max(System.currentTimeMillis(), text.getTimestamp() + 1) : text.getTimestamp());
         // A resend updates its failed row in place, and box URIs do not change the type on update.
         values.put(Mock.Telephony.Sms.TYPE, Mock.Telephony.TextBasedSmsColumns.MESSAGE_TYPE_OUTBOX);
         values.put(Mock.Telephony.Sms.STATUS, getInputData().getBoolean(DELIVERY_REPORTS, true)
                 ? Mock.Telephony.Sms.STATUS_PENDING : Mock.Telephony.Sms.STATUS_NONE);
-        String clause = Mock.Telephony.Sms._ID + " = ?";
-        String[] selectionArgs = new String[] {text.getId()};
-
-        int rowsUpdated = getApplicationContext().getContentResolver().update(uri, values, clause, selectionArgs);
-        if (rowsUpdated == 0) {
+        if (!isRetry) {
             return getApplicationContext().getContentResolver().insert(uri, values);
         }
-        return Uri.withAppendedPath(uri, text.getId());
+        // The automatic retry also claims by date. Only one sender can move this version of the row.
+        Uri item = SmsRadioRetry.rowUri(text.getId());
+        int rowsUpdated = getApplicationContext().getContentResolver().update(item, values,
+                Mock.Telephony.Sms.DATE + "=?", new String[]{Long.toString(text.getTimestamp())});
+        return rowsUpdated == 1 ? item : null;
     }
 
     private boolean sendSMS(Text text) {
@@ -348,7 +378,9 @@ public class SendService extends Worker {
 
     private void dispatchSMS(SmsSendRequest request, Uri uri, int subscriptionId) {
         boolean deliveryReports = getInputData().getBoolean(DELIVERY_REPORTS, true);
-        SmsGateway<PendingIntent> gateway = new AndroidSmsGateway(resolveSmsManager(subscriptionId));
+        SmsManager manager = resolveSmsManager(subscriptionId);
+        int sendingSubscription = Build.VERSION.SDK_INT >= 22 ? manager.getSubscriptionId() : -1;
+        SmsGateway<PendingIntent> gateway = new AndroidSmsGateway(manager);
         SmsCallbackFactory<PendingIntent> callbackFactory =
                 new SmsCallbackFactory<PendingIntent>() {
                     @Override
@@ -361,11 +393,10 @@ public class SendService extends Worker {
                     public PendingIntent createSent(
                             SmsSendRequest ignored, int partIndex, int partCount) {
                         return newSmsSentPendingIntent(
-                                getApplicationContext(),
                                 uri,
                                 request.getMessageId(),
                                 partIndex,
-                                partCount, deliveryReports);
+                                partCount, deliveryReports, sendingSubscription);
                     }
 
                     @Override
@@ -480,10 +511,14 @@ public class SendService extends Worker {
      * Pending Intents to notify when an MMS or SMS has been sent or failed to send
      */
     @SuppressLint("InlinedApi")
-    private static PendingIntent newSmsSentPendingIntent(
-            Context context, Uri uri, String id, int partIndex, int partCount, boolean deliveryReports) {
+    private PendingIntent newSmsSentPendingIntent(Uri uri, String id, int partIndex, int partCount,
+            boolean deliveryReports, int subscription) {
+        Context context = getApplicationContext();
         Intent intent = new Intent(context, SmsSentReceiver.class);
         intent.putExtra(DELIVERY_REPORTS, deliveryReports);
+        intent.putExtra(SEPARATE_PARTS, getInputData().getBoolean(SEPARATE_PARTS, false));
+        intent.putExtra(SmsRadioRetry.SUBSCRIPTION, subscription);
+        intent.putExtra(EXTRA_ALLOW_RADIO_RETRY, getInputData().getString(SmsRadioRetry.MESSAGE_ID) == null);
         intent.setAction(ACTION_SMS_SENT);
         addSmsCallbackMetadata(intent, uri, id, partIndex, partCount);
         return PendingIntent.getBroadcast(
@@ -541,6 +576,11 @@ public class SendService extends Worker {
             Intent intent,
             SmsStatusTracker.Phase phase,
             boolean successful) {
+        recordSmsResult(context, intent, phase, successful, false);
+    }
+
+    private static void recordSmsResult(Context context, Intent intent, SmsStatusTracker.Phase phase,
+            boolean successful, boolean radioRejected) {
         Uri uri = intent.getData();
         String messageId = intent.getStringExtra(EXTRA_SMS_MESSAGE_ID);
         int partIndex = intent.getIntExtra(EXTRA_SMS_PART_INDEX, -1);
@@ -555,7 +595,7 @@ public class SendService extends Worker {
         try {
             update =
                     new SmsStatusTracker(new SharedPreferencesSmsStatusStore(context))
-                            .recordUpdate(messageId, phase, partIndex, partCount, successful, deliveryReports);
+                            .recordUpdate(messageId, phase, partIndex, partCount, successful, deliveryReports, radioRejected);
         } catch (RuntimeException e) {
             Log.e(TAG, "Invalid SMS callback metadata", e);
             return;
@@ -584,6 +624,11 @@ public class SendService extends Worker {
         }
         try {
             context.getApplicationContext().getContentResolver().update(uri, values, null, null);
+            if (update.newlyRejectedByRadio && intent.getBooleanExtra(EXTRA_ALLOW_RADIO_RETRY, false)) {
+                SmsRadioRetry.schedule(context, messageId, intent.getIntExtra(SmsRadioRetry.SUBSCRIPTION, -1),
+                        new Data.Builder().putBoolean(DELIVERY_REPORTS, deliveryReports)
+                                .putBoolean(SEPARATE_PARTS, intent.getBooleanExtra(SEPARATE_PARTS, false)));
+            }
         } catch (RuntimeException e) {
             Log.e(TAG, "Failed to persist SMS callback status for " + uri, e);
         }
@@ -597,8 +642,15 @@ public class SendService extends Worker {
         public void onReceive(Context context, Intent intent) {
             boolean successful = getResultCode() == Activity.RESULT_OK;
             Log.d(TAG, successful ? "SMS part sent" : "SMS part failed to send");
-            recordSmsResult(context, intent, SmsStatusTracker.Phase.SENT, successful);
+            recordSmsResult(context, intent, SmsStatusTracker.Phase.SENT, successful,
+                    wasRejectedByRadio(getResultCode()));
         }
+    }
+
+    static boolean wasRejectedByRadio(int resultCode) {
+        return resultCode == SmsManager.RESULT_ERROR_RADIO_OFF
+                || resultCode == SmsManager.RESULT_ERROR_NO_SERVICE
+                || resultCode == SmsManager.RESULT_RADIO_NOT_AVAILABLE;
     }
 
     public static final class SmsDeliveredReceiver extends BroadcastReceiver {

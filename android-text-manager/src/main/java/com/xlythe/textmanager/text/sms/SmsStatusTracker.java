@@ -37,6 +37,11 @@ public final class SmsStatusTracker {
 
     public Update recordUpdate(String messageId, Phase phase, int partIndex, int partCount,
             boolean successful, boolean deliveryReports) {
+        return recordUpdate(messageId, phase, partIndex, partCount, successful, deliveryReports, false);
+    }
+
+    public Update recordUpdate(String messageId, Phase phase, int partIndex, int partCount,
+            boolean successful, boolean deliveryReports, boolean radioRejectedPart) {
         validate(messageId, phase, partIndex, partCount);
         synchronized (LOCK) {
             State state = store.read(messageId);
@@ -47,6 +52,7 @@ public final class SmsStatusTracker {
             }
 
             boolean newlyFailed = !successful && !state.failed;
+            boolean wasRejectedByRadio = state.allPartsRejectedByRadio();
             if (successful) {
                 if (phase == Phase.SENT) {
                     state.sentParts.add(partIndex);
@@ -55,20 +61,26 @@ public final class SmsStatusTracker {
                 }
             } else {
                 state.failed = true;
+                if (phase == Phase.SENT && radioRejectedPart) {
+                    state.radioRejectedParts.add(partIndex);
+                } else {
+                    state.hasOtherFailure = true;
+                }
             }
             if (state.failed) {
                 // Failure stays recorded so a late success for another part cannot revive the message.
                 store.write(messageId, state);
-                return new Update(Status.FAILED, newlyFailed);
+                return new Update(Status.FAILED, newlyFailed,
+                        !wasRejectedByRadio && state.allPartsRejectedByRadio());
             }
             boolean sent = state.sentParts.size() == partCount;
             if (sent && (!deliveryReports || state.deliveredParts.size() == partCount)) {
                 // Nothing further can change a completed message, so its state is not kept.
                 store.remove(messageId);
-                return new Update(Status.COMPLETE, false);
+                return new Update(Status.COMPLETE, false, false);
             }
             store.write(messageId, state);
-            return new Update(sent ? Status.AWAITING_DELIVERY : Status.PENDING, false);
+            return new Update(sent ? Status.AWAITING_DELIVERY : Status.PENDING, false, false);
         }
     }
 
@@ -106,10 +118,12 @@ public final class SmsStatusTracker {
     public static final class Update {
         public final Status status;
         public final boolean newlyFailed;
+        public final boolean newlyRejectedByRadio;
 
-        private Update(Status status, boolean newlyFailed) {
+        private Update(Status status, boolean newlyFailed, boolean newlyRejectedByRadio) {
             this.status = status;
             this.newlyFailed = newlyFailed;
+            this.newlyRejectedByRadio = newlyRejectedByRadio;
         }
     }
 
@@ -128,6 +142,8 @@ public final class SmsStatusTracker {
         private boolean failed;
         private final Set<Integer> sentParts;
         private final Set<Integer> deliveredParts;
+        private final Set<Integer> radioRejectedParts;
+        private boolean hasOtherFailure;
 
         public State(int partCount) {
             this(partCount, false, Collections.emptySet(), Collections.emptySet());
@@ -138,10 +154,17 @@ public final class SmsStatusTracker {
                 boolean failed,
                 Set<Integer> sentParts,
                 Set<Integer> deliveredParts) {
+            this(partCount, failed, sentParts, deliveredParts, Collections.emptySet(), failed);
+        }
+
+        public State(int partCount, boolean failed, Set<Integer> sentParts, Set<Integer> deliveredParts,
+                Set<Integer> radioRejectedParts, boolean hasOtherFailure) {
             this.partCount = partCount;
             this.failed = failed;
             this.sentParts = new HashSet<>(sentParts);
             this.deliveredParts = new HashSet<>(deliveredParts);
+            this.radioRejectedParts = new HashSet<>(radioRejectedParts);
+            this.hasOtherFailure = hasOtherFailure;
         }
 
         public int getPartCount() {
@@ -160,8 +183,21 @@ public final class SmsStatusTracker {
             return Collections.unmodifiableSet(new HashSet<>(deliveredParts));
         }
 
+        public Set<Integer> getRadioRejectedParts() {
+            return Collections.unmodifiableSet(new HashSet<>(radioRejectedParts));
+        }
+
+        public boolean hasOtherFailure() {
+            return hasOtherFailure;
+        }
+
+        private boolean allPartsRejectedByRadio() {
+            return radioRejectedParts.size() == partCount && !hasOtherFailure
+                    && sentParts.isEmpty() && deliveredParts.isEmpty();
+        }
+
         private State copy() {
-            return new State(partCount, failed, sentParts, deliveredParts);
+            return new State(partCount, failed, sentParts, deliveredParts, radioRejectedParts, hasOtherFailure);
         }
     }
 }

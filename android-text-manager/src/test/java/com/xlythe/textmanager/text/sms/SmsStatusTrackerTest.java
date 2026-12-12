@@ -76,6 +76,29 @@ public class SmsStatusTrackerTest {
     }
 
     @Test
+    public void onlyAllRadioRejectionsCanRequestAnAutomaticRetry() {
+        FakeStore store = new FakeStore();
+        SmsStatusTracker tracker = new SmsStatusTracker(store);
+
+        assertFalse(tracker.recordUpdate("11", SENT, 0, 2, false, false, true).newlyRejectedByRadio);
+        assertFalse(tracker.recordUpdate("11", SENT, 0, 2, false, false, true).newlyRejectedByRadio);
+        SmsStatusTracker restored = new SmsStatusTracker(store);
+        assertTrue(restored.recordUpdate("11", SENT, 1, 2, false, false, true).newlyRejectedByRadio);
+        assertFalse(restored.recordUpdate("11", SENT, 1, 2, false, false, true).newlyRejectedByRadio);
+    }
+
+    @Test
+    public void aPartThatWasSentOrFailedIndeterminatelyPreventsAutomaticRetry() {
+        SmsStatusTracker tracker = new SmsStatusTracker(new FakeStore());
+
+        tracker.recordUpdate("12", SENT, 0, 2, true, false);
+        assertFalse(tracker.recordUpdate("12", SENT, 1, 2, false, false, true).newlyRejectedByRadio);
+        tracker.recordUpdate("13", SENT, 0, 2, false, false);
+        assertFalse(tracker.recordUpdate("13", SENT, 1, 2, false, false, true).newlyRejectedByRadio);
+        assertFalse(tracker.recordUpdate("14", DELIVERED, 0, 1, false, true, true).newlyRejectedByRadio);
+    }
+
+    @Test
     public void resetClearsPreviousCallbacks() {
         FakeStore store = new FakeStore();
         SmsStatusTracker tracker = new SmsStatusTracker(store);
@@ -183,7 +206,9 @@ public class SmsStatusTrackerTest {
                             state.getPartCount(),
                             state.hasFailed(),
                             state.getSentParts(),
-                            state.getDeliveredParts()));
+                            state.getDeliveredParts(),
+                            state.getRadioRejectedParts(),
+                            state.hasOtherFailure()));
         }
 
         @Override

@@ -47,6 +47,15 @@ public final class ComposerTray {
         mListener = listener;
     }
 
+    /** Picks a media item, or unpicks it if it's already waiting in the tray. */
+    public void toggle(@NonNull Uri photo) {
+        if (mPhotos.contains(photo)) {
+            remove(photo);
+        } else {
+            add(photo);
+        }
+    }
+
     /** Adds a photo or video at the end of the tray, unless it's there already. */
     public void add(@NonNull Uri photo) {
         if (mPhotos.contains(photo)) {

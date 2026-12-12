@@ -54,6 +54,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import androidx.annotation.NonNull;
+import androidx.lifecycle.LiveData;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
 import androidx.annotation.WorkerThread;
@@ -235,6 +236,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     }
 
     public void send(Text text) {
+        SmsRadioRetry.cancel(mContext, text);
         SendService.schedule(mContext, text);
     }
 
@@ -311,6 +313,11 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         } catch (IllegalStateException notInitialized) {
             return new MutableLiveData<>(Collections.emptyList());
         }
+    }
+
+    /** Reports whether this conversation has an SMS queued for the return of cellular service. */
+    public LiveData<Boolean> waitingForSmsService(@NonNull Thread thread) {
+        return SmsRadioRetry.waiting(mContext, thread);
     }
 
     public class Builder {
@@ -833,7 +840,10 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         Uri item = ContentUris.withAppendedId(collection, id);
         try {
             try {
-                if (resolver.delete(item, null, null) > 0) return true;
+                if (resolver.delete(item, null, null) > 0) {
+                    SmsRadioRetry.cancel(mContext, message);
+                    return true;
+                }
             } catch (IllegalArgumentException | UnsupportedOperationException unsupportedItem) {
                 // A provider can accept selection-based deletes even if it rejects item deletes.
             }
@@ -843,7 +853,9 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
             // Limit the retry to this row in its original conversation and transport.
             String selection = BaseColumns._ID + "=? AND " + Telephony.Sms.THREAD_ID + "=?";
             String[] args = {Long.toString(id), Long.toString(threadId)};
-            return resolver.delete(collection, selection, args) > 0;
+            boolean removed = resolver.delete(collection, selection, args) > 0;
+            if (removed) SmsRadioRetry.cancel(mContext, message);
+            return removed;
         } catch (SecurityException | IllegalArgumentException | UnsupportedOperationException | SQLiteException failure) {
             Log.w(TAG, "Message deletion failed", failure);
             return false;

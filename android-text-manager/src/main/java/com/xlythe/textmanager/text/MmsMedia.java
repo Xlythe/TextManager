@@ -105,6 +105,7 @@ final class MmsMedia {
     }
 
     void prepare(Context context, List<Item> media, int available) throws IOException {
+        MmsPhotoQuality quality = MmsPhotoQuality.selected(context);
         List<Item> sorted = new ArrayList<>(media);
         Collections.sort(sorted, (a, b) -> Long.valueOf(a.length < 0 ? Long.MAX_VALUE : a.length).compareTo(
                 b.length < 0 ? Long.MAX_VALUE : b.length));
@@ -112,7 +113,7 @@ final class MmsMedia {
             int share = available / (sorted.size() - i);
             if (share <= 0) throw new IOException("Attachments exceed the carrier MMS size limit");
             Item item = sorted.get(i);
-            if (item.attachment instanceof ImageAttachment) image(context, item, share);
+            if (item.attachment instanceof ImageAttachment) image(context, item, share, quality);
             else video(context, item, share);
             available -= item.part.getDataLength();
         }
@@ -139,11 +140,15 @@ final class MmsMedia {
         }
     }
 
-    private void image(Context context, Item item, int limit) throws IOException {
+    private void image(Context context, Item item, int limit, MmsPhotoQuality quality) throws IOException {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         try (InputStream in = item.attachment.asStream(context)) { BitmapFactory.decodeStream(in, null, bounds); }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IOException("Unsupported MMS image");
+        boolean smaller = quality == MmsPhotoQuality.SMALLER && !"image/gif".equals(bounds.outMimeType);
+        int targetWidth = Math.min(width, smaller ? 480 : 4096);
+        int targetHeight = Math.min(height, smaller ? 360 : 4096);
+        if (smaller) limit = Math.min(limit, 128 * 1024);
         int degrees = 0;
         boolean flip = false;
         Map<String, String> location = Collections.emptyMap();
@@ -156,7 +161,8 @@ final class MmsMedia {
         boolean sideways = degrees % 180 != 0;
         int w = sideways ? bounds.outHeight : bounds.outWidth;
         int h = sideways ? bounds.outWidth : bounds.outHeight;
-        if (w <= width && h <= height && ("image/jpeg".equals(bounds.outMimeType)
+        if (w <= (smaller ? targetWidth : width) && h <= (smaller ? targetHeight : height)
+                && ("image/jpeg".equals(bounds.outMimeType)
                 || "image/png".equals(bounds.outMimeType) || "image/gif".equals(bounds.outMimeType))) {
             byte[] data = original(context, item, limit);
             if (data != null) { set(item.part, bounds.outMimeType, data); return; }
@@ -168,7 +174,6 @@ final class MmsMedia {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inSampleSize = 1;
         // Bound the decode even for panoramas and untrusted dimensions.
-        int targetWidth = Math.min(width, 4096), targetHeight = Math.min(height, 4096);
         while (w / options.inSampleSize > 2L * targetWidth || h / options.inSampleSize > 2L * targetHeight
                 || (long) (w / options.inSampleSize) * (h / options.inSampleSize) > 4_194_304L) {
             options.inSampleSize *= 2;
@@ -187,9 +192,9 @@ final class MmsMedia {
             bitmap = resized;
             boolean png = bitmap.hasAlpha() && !"image/jpeg".equals(bounds.outMimeType);
             while (true) {
-                for (int quality = 88; quality >= 46; quality -= 14) {
+                for (int jpegQuality = 88; jpegQuality >= 46; jpegQuality -= 14) {
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    if (!bitmap.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, quality, out))
+                    if (!bitmap.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, jpegQuality, out))
                         throw new IOException("Image encoding failed");
                     // Bitmap encoders write no EXIF, so the photo's location is copied across.
                     byte[] encoded = withLocation(context, out.toByteArray(), location, png);

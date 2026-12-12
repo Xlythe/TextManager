@@ -43,6 +43,7 @@ import java.util.function.IntSupplier;
 final class SendSimPicker implements DefaultLifecycleObserver {
     private static final String PREFS = "conversation_send_sim";
     private static final String STATE = "send_sim_subscription";
+    private static final String NEW_MESSAGE = "new_message_sim";
 
     private final AppCompatActivity activity;
     @Nullable private final SubscriptionManager subscriptions;
@@ -50,10 +51,12 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     private final IntSupplier conversationSim;
     private final SharedPreferences preferences;
     private final ActivityResultLauncher<String> phonePermission;
+    @Nullable private final Runnable settingsChanged;
     private final SubscriptionManager.OnSubscriptionsChangedListener listener =
             new SubscriptionManager.OnSubscriptionsChangedListener() {
                 @Override public void onSubscriptionsChanged() {
                     activity.invalidateOptionsMenu();
+                    if (settingsChanged != null) settingsChanged.run();
                 }
             };
     private int selected;
@@ -62,20 +65,24 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     @Nullable private PopupMenu picker;
 
     SendSimPicker(AppCompatActivity activity, @Nullable Bundle state) {
-        this(activity, null, () -> INVALID_SUBSCRIPTION_ID,
-                state == null ? INVALID_SUBSCRIPTION_ID : state.getInt(STATE, INVALID_SUBSCRIPTION_ID));
+        this(activity, null, () -> INVALID_SUBSCRIPTION_ID, initialPreference(activity, state), null);
     }
 
     SendSimPicker(AppCompatActivity activity, String threadId, IntSupplier conversationSim) {
-        this(activity, threadId, conversationSim, INVALID_SUBSCRIPTION_ID);
+        this(activity, threadId, conversationSim, INVALID_SUBSCRIPTION_ID, null);
+    }
+
+    static SendSimPicker forSettings(AppCompatActivity activity, Runnable changed) {
+        return new SendSimPicker(activity, null, () -> INVALID_SUBSCRIPTION_ID, INVALID_SUBSCRIPTION_ID, changed);
     }
 
     private SendSimPicker(AppCompatActivity activity, @Nullable String threadId,
-            IntSupplier conversationSim, int selected) {
+            IntSupplier conversationSim, int selected, @Nullable Runnable settingsChanged) {
         this.activity = activity;
         this.threadId = threadId;
         this.conversationSim = conversationSim;
         this.selected = selected;
+        this.settingsChanged = settingsChanged;
         preferences = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         subscriptions = activity.getSystemService(SubscriptionManager.class);
         phonePermission = activity.getActivityResultRegistry().register(
@@ -86,6 +93,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     @Override public void onStart(@NonNull LifecycleOwner owner) {
         observeSubscriptions();
         activity.invalidateOptionsMenu();
+        if (settingsChanged != null) settingsChanged.run();
     }
 
     @SuppressWarnings("deprecation")
@@ -133,16 +141,27 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     }
 
     void pickPreference() {
+        pickPreference(null);
+    }
+
+    void pickPreference(@Nullable View origin) {
         if (!canReadSims()) {
-            requestPhonePermission(this::pickPreference);
+            requestPhonePermission(() -> pickPreference(origin));
             return;
         }
         List<SubscriptionInfo> lines = activeSims();
-        if (lines.size() < 2 && preference() < 0) {
+        if (settingsChanged == null && lines.size() < 2 && preference() < 0) {
             Toast.makeText(activity, R.string.send_sim_one_line, Toast.LENGTH_SHORT).show();
         } else {
-            showPicker(lines, null, null);
+            showPicker(lines, origin, null);
         }
+    }
+
+    CharSequence preferenceLabel() {
+        int preferred = preference();
+        if (preferred < 0) return activity.getText(R.string.send_sim_automatic);
+        SubscriptionInfo line = find(activeSims(), preferred);
+        return line == null ? activity.getText(R.string.settings_sim_unavailable) : lineLabel(line);
     }
 
     void send(@Nullable View origin, IntConsumer send) {
@@ -221,7 +240,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     }
 
     private void showPicker(List<SubscriptionInfo> lines, @Nullable View origin, @Nullable IntConsumer send) {
-        if (lines.isEmpty() || activity.isFinishing()
+        if ((lines.isEmpty() && (settingsChanged == null || send != null)) || activity.isFinishing()
                 || !activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)
                 || picker != null) return;
         View anchor = anchor(origin);
@@ -290,11 +309,25 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     }
 
     private int preference() {
+        if (settingsChanged != null) return newMessagePreference(activity);
         return threadId == null ? selected : preferences.getInt(threadId, INVALID_SUBSCRIPTION_ID);
     }
 
+    private static int newMessagePreference(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(NEW_MESSAGE, INVALID_SUBSCRIPTION_ID);
+    }
+
+    private static int initialPreference(Context context, @Nullable Bundle state) {
+        int fallback = newMessagePreference(context);
+        return state == null ? fallback : state.getInt(STATE, fallback);
+    }
+
     private void remember(int id) {
-        if (threadId == null) {
+        if (settingsChanged != null) {
+            preferences.edit().putInt(NEW_MESSAGE, id).apply();
+            settingsChanged.run();
+        } else if (threadId == null) {
             selected = id;
         } else if (id == INVALID_SUBSCRIPTION_ID) {
             preferences.edit().remove(threadId).apply();
