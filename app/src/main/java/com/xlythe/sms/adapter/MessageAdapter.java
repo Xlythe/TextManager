@@ -683,6 +683,11 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
     }
 
+    @Nullable
+    public Text getLatestMessage() {
+        return mCursor.isClosed() || getItemCount() == 0 ? null : getText(getItemCount() - 1);
+    }
+
     private Text getText(int position) {
         Text text = mTextLruCache.get(position);
         if (text == null) {

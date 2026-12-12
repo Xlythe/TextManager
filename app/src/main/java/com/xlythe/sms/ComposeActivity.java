@@ -44,6 +44,7 @@ public class ComposeActivity extends ThemedMessagingActivity {
     private boolean mKeepsNewMessageDraft;
     private EditText mMessage;
     private TextManager mManager;
+    private SendSimPicker mSendSim;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -71,6 +72,7 @@ public class ComposeActivity extends ThemedMessagingActivity {
             return;
         }
 
+        mSendSim = new SendSimPicker(this, savedInstanceState);
         mContacts = findViewById(R.id.contacts);
         mMessage = findViewById(R.id.message);
         Intent intent = getIntent();
@@ -218,20 +220,41 @@ public class ComposeActivity extends ThemedMessagingActivity {
     }
 
     @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        if (mSendSim != null) mSendSim.prepareMenu(menu.findItem(R.id.action_message_sim));
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (mSendSim != null) mSendSim.saveState(state);
+    }
+
+    @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
+
+        if (id == R.id.action_message_sim && mSendSim != null) {
+            mSendSim.pickPreference();
+            return true;
+        }
 
         if (id == R.id.action_send) {
             if (mContacts == null || !mManager.isDefaultSmsPackage()) return true;
             ArrayList<Contact> recipients = mContacts.getContacts();
             String body = mMessage.getText().toString();
             if (!body.isEmpty() && !recipients.isEmpty()) {
-                mManager.send(body).to(recipients);
-                if (mKeepsNewMessageDraft) {
-                    Drafts.clearSentNewMessage(this, mContacts.getText().toString(), body);
-                }
-                InteractionHaptics.confirm(findViewById(R.id.toolbar));
-                finish();
+                String addressDraft = mContacts.getText().toString();
+                mSendSim.send(findViewById(R.id.action_send), subscriptionId -> {
+                    if (!mManager.isDefaultSmsPackage()) return;
+                    mManager.send(body).usingSubscription(subscriptionId).to(recipients);
+                    if (mKeepsNewMessageDraft) {
+                        Drafts.clearSentNewMessage(this, addressDraft, body);
+                    }
+                    InteractionHaptics.confirm(findViewById(R.id.toolbar));
+                    finish();
+                });
             }
             return true;
         }

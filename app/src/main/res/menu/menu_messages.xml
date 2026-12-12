@@ -7,6 +7,11 @@
           android:orderInCategory="10"
           app:iconTint="?attr/colorOnSurfaceVariant"
           app:showAsAction="ifRoom" />
+    <item android:id="@id/action_message_sim"
+          android:title="@string/send_sim_choose"
+          android:orderInCategory="20"
+          android:visible="false"
+          app:showAsAction="ifRoom" />
     <item android:id="@+id/action_info"
           android:title="@string/conversation_details"
           android:orderInCategory="100"
