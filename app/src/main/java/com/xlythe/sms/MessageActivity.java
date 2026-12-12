@@ -497,7 +497,8 @@ public class MessageActivity extends ThemedMessagingActivity
         if (recipients.isEmpty() || (coverSized && configuration.fontScale >= 1.5f)) {
             avatar.setVisibility(View.GONE);
         } else {
-            avatar.setImageDrawable(new ProfileDrawable(this, recipients));
+            Integer fill = recipients.size() == 1 ? conversationColor() : null;
+            avatar.setImageDrawable(new ProfileDrawable(this, recipients, fill));
         }
         TextView title = identity.findViewById(R.id.conversation_name);
         title.setText(name);
@@ -682,7 +683,7 @@ public class MessageActivity extends ThemedMessagingActivity
         if (!mAttachmentsShown) {
             showAttachments(true, /* animate= */ true);
         }
-        int color = ColorUtils.getColor(this, mThread.getIdAsLong());
+        int color = conversationColor();
         ((ImageView) view).setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
         Text text = mThread.getLatestMessage();
 
@@ -1157,7 +1158,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public int conversationColor() {
-        return messagingTheme() == null ? ColorUtils.behindWhite(ColorUtils.getColor(this, mThread.getIdAsLong()))
+        return messagingTheme() == null ? ColorUtils.conversationFill(this, mThread.getIdAsLong())
                 : messagingTheme().color("accent");
     }
 

@@ -48,6 +48,12 @@ public class ColorUtils {
         return getColor(preset(context, threadId));
     }
 
+    /** Shared fill for a conversation's avatar, outgoing messages and composer actions. */
+    @ColorInt
+    public static int conversationFill(Context context, long threadId) {
+        return behindWhite(getColor(context, threadId));
+    }
+
     public static int getDarkColor(Context context, long threadId) {
         return getDarkColor(preset(context, threadId));
     }

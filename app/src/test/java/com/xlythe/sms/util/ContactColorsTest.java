@@ -35,7 +35,7 @@ public class ContactColorsTest {
     public void aContactWithAConversationGetsItsColour() {
         provider.address(7, "+15550100142").thread(20, 7);
 
-        assertEquals(ColorUtils.getColor(20), ContactColors.get(context, "(555) 010-0142"));
+        assertEquals(ColorUtils.behindWhite(ColorUtils.getColor(20)), ContactColors.get(context, "(555) 010-0142"));
         assertEquals(Collections.emptyList(), provider.created);
     }
 
@@ -68,7 +68,7 @@ public class ContactColorsTest {
     public void emailAddressesMatchWhateverTheirCase() {
         provider.address(3, "Ana@Example.com").thread(4, 3);
 
-        assertEquals(ColorUtils.getColor(4), ContactColors.get(context, "ana@example.com"));
+        assertEquals(ColorUtils.behindWhite(ColorUtils.getColor(4)), ContactColors.get(context, "ana@example.com"));
         assertEquals(ContactColors.fallbackKey("ANA@example.com"), ContactColors.fallbackKey("ana@example.com"));
     }
 
@@ -89,7 +89,7 @@ public class ContactColorsTest {
 
         // Once the conversation has had time to start, the avatar takes its colour.
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ContactColors.NO_THREAD_RECHECK_MS));
-        assertEquals(ColorUtils.getColor(40), ContactColors.get(context, "+15550100150"));
+        assertEquals(ColorUtils.behindWhite(ColorUtils.getColor(40)), ContactColors.get(context, "+15550100150"));
     }
 
     @Test
@@ -98,7 +98,7 @@ public class ContactColorsTest {
         ContactColors.get(context, "+15550100142");
         int queries = provider.queries.size();
 
-        assertEquals(ColorUtils.getColor(20), ContactColors.get(context, "+15550100142"));
+        assertEquals(ColorUtils.behindWhite(ColorUtils.getColor(20)), ContactColors.get(context, "+15550100142"));
         assertEquals(queries, provider.queries.size());
     }
 
@@ -106,17 +106,17 @@ public class ContactColorsTest {
     public void changingTheConversationColourChangesItsCachedContactAvatar() {
         String address = "+15550100142";
         provider.address(7, address).thread(20, 7);
-        assertEquals(ColorUtils.getColor(20), ContactColors.get(context, address));
+        assertEquals(ColorUtils.behindWhite(ColorUtils.getColor(20)), ContactColors.get(context, address));
         int queries = provider.queries.size();
 
         ColorUtils.setPreset(context, 20, 6);
         try {
-            assertEquals(ColorUtils.getColor(6), ContactColors.get(context, address));
+            assertEquals(ColorUtils.behindWhite(ColorUtils.getColor(6)), ContactColors.get(context, address));
             assertEquals(queries, provider.queries.size());
         } finally {
             ColorUtils.clearPreset(context, 20);
         }
-        assertEquals(ColorUtils.getColor(20), ContactColors.get(context, address));
+        assertEquals(ColorUtils.behindWhite(ColorUtils.getColor(20)), ContactColors.get(context, address));
     }
 
     @Test

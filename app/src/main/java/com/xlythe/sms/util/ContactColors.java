@@ -59,7 +59,7 @@ public final class ContactColors {
     public static int get(Context context, @Nullable String address) {
         if (TextUtils.isEmpty(address)) return ColorUtils.getColor(-1);
         Long thread = CONVERSATIONS.get(address);
-        if (thread != null) return ColorUtils.getColor(context, thread);
+        if (thread != null) return ColorUtils.conversationFill(context, thread);
 
         long now = SystemClock.elapsedRealtime();
         Long checked = NO_THREAD.get(address);
@@ -68,7 +68,7 @@ public final class ContactColors {
             if (threadId >= 0) {
                 CONVERSATIONS.put(address, threadId);
                 NO_THREAD.remove(address);
-                return ColorUtils.getColor(context, threadId);
+                return ColorUtils.conversationFill(context, threadId);
             }
             NO_THREAD.put(address, now);
         }

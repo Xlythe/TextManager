@@ -188,7 +188,6 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         }
 
         private void colorBubble(int color, boolean incoming) {
-            if (!incoming) color = ColorUtils.behindWhite(color);
             mBubble.setColor(color);
             if (mFrame.getBackground() != mBubble) mFrame.setBackground(mBubble);
             int ink = incoming ? ColorUtils.readableInk(color) : Color.WHITE;
@@ -698,7 +697,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         if (text.isIncoming()) {
             color = ContextCompat.getColor(mContext, R.color.scheme_surface_container_high);
         } else {
-            color = ColorUtils.getColor(mContext, text.getThreadIdAsLong());
+            color = ColorUtils.conversationFill(mContext, text.getThreadIdAsLong());
         }
         holder.colorBubble(selected ? tintColor(color) : color, text.isIncoming());
         if (mContext instanceof ThemedMessagingActivity) {
