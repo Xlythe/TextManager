@@ -18,6 +18,7 @@ import android.text.Spanned;
 import android.text.style.StyleSpan;
 import android.util.LruCache;
 import android.util.SparseIntArray;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -54,6 +55,7 @@ import java.util.Objects;
 public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.MessageViewHolder> {
     private static final int CACHE_SIZE = 50;
     private static final int CACHE_SIZE_NUMBER = 100;
+    private static final Object TEXT_SCALE = new Object();
 
     // Duration between considering a text to be part of the same message, or split into different messages
     private static final long SPLIT_DURATION = 60 * 1000;
@@ -104,6 +106,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
     private final LruCache<Integer, Text> mTextLruCache = new LruCache<>(CACHE_SIZE);
     private final LruCache<String, Contact> mNumberLruCache = new LruCache<>(CACHE_SIZE_NUMBER);
     private int mMemberSize = -1;
+    private float mTextScale = 1f;
 
     public static boolean hasFailed(Text text) {
         // This is kinda hacky because if the app force closes then the message status isn't updated
@@ -123,6 +126,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public TextView mDate;
         public TextView mTextView;
         public FrameLayout mFrame;
+        private final float mDefaultTextSize;
         private final GradientDrawable mBubble = new GradientDrawable();
         @Nullable private final ImageView mTail;
 
@@ -135,6 +139,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             mFrame = v.findViewById(R.id.frame);
             mTail = v.findViewById(R.id.incoming_bubble_tail);
             mTextView = v.findViewById(R.id.message);
+            mDefaultTextSize = mTextView.getTextSize();
             mBubble.setCornerRadius(v.getResources().getDimension(R.dimen.message_bubble_corner));
             mFrame.setBackground(mBubble);
             mFrame.setPadding(0, 0, 0, 0);
@@ -210,6 +215,10 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                 mFrame.setVisibility(View.VISIBLE);
                 mTextView.setText(body);
             }
+        }
+
+        private void setTextScale(float scale) {
+            mTextView.setTextSize(TypedValue.COMPLEX_UNIT_PX, mDefaultTextSize * scale);
         }
 
         public void setDateText(String dateText) {
@@ -693,6 +702,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         if (reactions != null && text.getBody() != null) {
             holder.setBodyText(text.getBody() + "\n" + reactions);
         }
+        holder.setTextScale(mTextScale);
         holder.shapeBubble(holder.getItemViewType(), text.isIncoming());
         int color;
         if (text.isIncoming()) {
@@ -718,6 +728,21 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                 }
             }
         }
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull MessageViewHolder holder, int position, @NonNull List<Object> payloads) {
+        if (!payloads.isEmpty() && payloads.stream().allMatch(payload -> payload == TEXT_SCALE)) {
+            holder.setTextScale(mTextScale);
+            return;
+        }
+        onBindViewHolder(holder, position);
+    }
+
+    public void setMessageTextScale(float scale) {
+        if (mTextScale == scale) return;
+        mTextScale = scale;
+        notifyItemRangeChanged(0, getItemCount(), TEXT_SCALE);
     }
 
     @Override
