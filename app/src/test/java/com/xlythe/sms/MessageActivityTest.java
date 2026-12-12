@@ -13,6 +13,7 @@ import android.content.Intent;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
+import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.provider.Telephony;
@@ -80,10 +81,14 @@ public class MessageActivityTest {
 
     @Test
     public void theComposerActionsUseTheConversationAccent() {
-        assertComposerAccent(ColorUtils.getColor(context, 42));
+        for (int color : ColorUtils.presets()) {
+            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(
+                    Color.WHITE, ColorUtils.behindWhite(color)) >= 4.5);
+        }
+        assertComposerAccent(ColorUtils.behindWhite(ColorUtils.getColor(context, 42)));
         ColorUtils.setPreset(context, 42, 6);
         try {
-            assertComposerAccent(ColorUtils.getColor(6));
+            assertComposerAccent(ColorUtils.behindWhite(ColorUtils.getColor(6)));
         } finally {
             ColorUtils.clearPreset(context, 42);
         }
@@ -95,7 +100,7 @@ public class MessageActivityTest {
             for (int id : new int[] {R.id.send, R.id.voice_shortcut}) {
                 ImageView action = controller.get().findViewById(id);
                 assertEquals(expected, action.getBackgroundTintList().getDefaultColor());
-                assertEquals(ColorUtils.readableInk(expected), action.getImageTintList().getDefaultColor());
+                assertEquals(Color.WHITE, action.getImageTintList().getDefaultColor());
             }
         }
     }

@@ -103,6 +103,23 @@ public class ContactColorsTest {
     }
 
     @Test
+    public void changingTheConversationColourChangesItsCachedContactAvatar() {
+        String address = "+15550100142";
+        provider.address(7, address).thread(20, 7);
+        assertEquals(ColorUtils.getColor(20), ContactColors.get(context, address));
+        int queries = provider.queries.size();
+
+        ColorUtils.setPreset(context, 20, 6);
+        try {
+            assertEquals(ColorUtils.getColor(6), ContactColors.get(context, address));
+            assertEquals(queries, provider.queries.size());
+        } finally {
+            ColorUtils.clearPreset(context, 20);
+        }
+        assertEquals(ColorUtils.getColor(20), ContactColors.get(context, address));
+    }
+
+    @Test
     public void aProviderThatRefusesTheLookupGivesTheFallback() {
         provider.refusal = new SecurityException("no access to canonical addresses");
 

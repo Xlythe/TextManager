@@ -10,6 +10,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.PorterDuff;
@@ -559,11 +560,10 @@ public class MessageActivity extends ThemedMessagingActivity
         mVoiceShortcut.setOnClickListener(v -> mMicAttachments.performClick());
         if (messagingTheme() == null) {
             int accent = conversationColor();
-            int ink = ColorUtils.readableInk(accent);
             ColorStateList fill = ColorStateList.valueOf(accent);
             ColorStateList icon = new ColorStateList(
                     new int[][] {{-android.R.attr.state_enabled}, {}},
-                    new int[] {androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 97), ink});
+                    new int[] {0x61FFFFFF, Color.WHITE});
             mSendButton.setBackgroundTintList(fill);
             mVoiceShortcut.setBackgroundTintList(fill);
             mSendButton.setImageTintList(icon);
@@ -1157,7 +1157,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public int conversationColor() {
-        return messagingTheme() == null ? ColorUtils.getColor(this, mThread.getIdAsLong())
+        return messagingTheme() == null ? ColorUtils.behindWhite(ColorUtils.getColor(this, mThread.getIdAsLong()))
                 : messagingTheme().color("accent");
     }
 

@@ -187,10 +187,11 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                     bottomRight, bottomRight, bottomLeft, bottomLeft});
         }
 
-        private void colorBubble(int color) {
+        private void colorBubble(int color, boolean incoming) {
+            if (!incoming) color = ColorUtils.behindWhite(color);
             mBubble.setColor(color);
             if (mFrame.getBackground() != mBubble) mFrame.setBackground(mBubble);
-            int ink = ColorUtils.readableInk(color);
+            int ink = incoming ? ColorUtils.readableInk(color) : Color.WHITE;
             mTextView.setTextColor(ink);
             mTextView.setLinkTextColor(ink);
             colorTail(color);
@@ -699,7 +700,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         } else {
             color = ColorUtils.getColor(mContext, text.getThreadIdAsLong());
         }
-        holder.colorBubble(selected ? tintColor(color) : color);
+        holder.colorBubble(selected ? tintColor(color) : color, text.isIncoming());
         if (mContext instanceof ThemedMessagingActivity) {
             ThemedMessagingActivity activity = (ThemedMessagingActivity) mContext;
             MessagingTheme theme = activity.messagingTheme();
