@@ -194,6 +194,14 @@ public class MessageActivity extends ThemedMessagingActivity
     private RecyclerView mRecyclerView;
     private View mJumpToLatest;
     private MessageAdapter mAdapter;
+    private View mConversationTitle;
+    private final ActivityResultLauncher<Intent> openDetails = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && mThread != null && mAdapter != null) {
+                    refreshContactNames();
+                    setResult(RESULT_OK);
+                }
+            });
     private AttachmentSaver mAttachmentSaver;
     @Nullable private SentBubbleMotion mSendMotion;
     @Nullable private PickerImeHandoff mPickerHandoff;
@@ -495,6 +503,8 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     private void showConversationIdentity(Set<Contact> recipients, String name) {
+        if (mConversationTitle != null) mToolbar.removeView(mConversationTitle);
+        mDialNumber = null;
         Configuration configuration = getResources().getConfiguration();
         boolean coverSized = CompactWindow.isCoverSized(configuration);
         View identity = getLayoutInflater().inflate(R.layout.conversation_title, mToolbar, false);
@@ -533,6 +543,18 @@ public class MessageActivity extends ThemedMessagingActivity
         mToolbar.addView(identity, new Toolbar.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.START | Gravity.CENTER_VERTICAL));
+        mConversationTitle = identity;
+    }
+
+    private void refreshContactNames() {
+        Set<Contact> recipients = ContactEditor.refreshParticipants(mManager, mThread.getLatestMessage());
+        String name = Utils.join(", ", recipients, Contact::getDisplayName);
+        getSupportActionBar().setTitle(name);
+        showConversationIdentity(recipients, name);
+        if (mNamePill != null) mNamePill.setText(name);
+        mAdapter.refreshContacts();
+        if (mConversationInbox != null) mConversationInbox.refresh();
+        invalidateOptionsMenu();
     }
 
     private void bindComposerShortcuts() {
@@ -1174,7 +1196,7 @@ public class MessageActivity extends ThemedMessagingActivity
         } else if (id == R.id.action_info) {
             Intent i = new Intent(this, InfoActivity.class);
             i.putExtra(EXTRA_THREAD, mThread);
-            startActivity(i);
+            openDetails.launch(i);
             return true;
         }
 

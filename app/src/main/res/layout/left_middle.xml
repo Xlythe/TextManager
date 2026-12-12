@@ -11,8 +11,7 @@
 
     <FrameLayout
         android:id="@+id/frame"
-        android:layout_marginLeft="40dp"
-        android:layout_marginRight="40dp"
+        android:layout_marginStart="@dimen/message_sender_column"
         android:layout_gravity="start"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
