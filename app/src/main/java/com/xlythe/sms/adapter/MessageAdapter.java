@@ -123,6 +123,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         public TextView mTextView;
         public FrameLayout mFrame;
         private final GradientDrawable mBubble = new GradientDrawable();
+        @Nullable private final ImageView mTail;
 
         public MessageViewHolder(View v, MessageAdapter.OnClickListener listener) {
             super(v);
@@ -131,6 +132,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             v.setOnLongClickListener(this);
             mDate = v.findViewById(R.id.date);
             mFrame = v.findViewById(R.id.frame);
+            mTail = v.findViewById(R.id.incoming_bubble_tail);
             mTextView = v.findViewById(R.id.message);
             mBubble.setCornerRadius(v.getResources().getDimension(R.dimen.message_bubble_corner));
             mFrame.setBackground(mBubble);
@@ -175,8 +177,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             float joined = itemView.getResources().getDimension(R.dimen.message_bubble_joined_corner);
             boolean rtl = itemView.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
             boolean joinAtLeft = incoming != rtl;
-            float topLeft = joinsAbove && joinAtLeft ? joined : round;
-            float topRight = joinsAbove && !joinAtLeft ? joined : round;
+            boolean joinTop = joinsAbove || mTail != null;
+            float topLeft = joinTop && joinAtLeft ? joined : round;
+            float topRight = joinTop && !joinAtLeft ? joined : round;
             float bottomLeft = joinsBelow && joinAtLeft ? joined : round;
             float bottomRight = joinsBelow && !joinAtLeft ? joined : round;
             mBubble.setCornerRadii(new float[] {topLeft, topLeft, topRight, topRight,
@@ -190,6 +193,13 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
                     ? Color.BLACK : Color.WHITE;
             mTextView.setTextColor(ink);
             mTextView.setLinkTextColor(ink);
+            colorTail(color);
+        }
+
+        private void colorTail(int color) {
+            if (mTail == null) return;
+            mTail.setVisibility(mFrame.getVisibility());
+            mTail.setImageTintList(android.content.res.ColorStateList.valueOf(color));
         }
 
         public void setBodyText(String body) {
@@ -684,6 +694,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             if (theme != null) {
                 activity.styleMessage(holder.itemView, null);
                 activity.styleBubble(holder.mFrame, !text.isIncoming());
+                holder.colorTail(theme.color("incoming"));
             }
         }
     }
