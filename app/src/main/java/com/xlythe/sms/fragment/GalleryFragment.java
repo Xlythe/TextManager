@@ -35,7 +35,7 @@ import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
  * tapping it again takes it back out. The composer's screen holds the picks.
  */
 public class GalleryFragment extends Fragment implements AttachmentAdapter.OnItemClickListener, LoaderManager.LoaderCallbacks<Cursor> {
-    /** The screen that holds the picks: the conversation, whose composer shows them. */
+    /** The composer screen that holds and sends the picks. */
     public interface Host {
         /** The item's place among the picks, from 1, or 0 if it isn't picked. */
         int pickOrder(@NonNull Uri uri);
@@ -49,7 +49,7 @@ public class GalleryFragment extends Fragment implements AttachmentAdapter.OnIte
         /** Sends the picks with anything typed, then closes the panel. */
         void sendPicks();
 
-        /** The conversation's colour. */
+        /** The composer's action colour. */
         @ColorInt
         int conversationColor();
     }

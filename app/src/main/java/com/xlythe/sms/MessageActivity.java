@@ -63,11 +63,9 @@ import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Contact;
-import com.xlythe.textmanager.text.ImageAttachment;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.Thread;
-import com.xlythe.textmanager.text.VideoAttachment;
 import com.xlythe.textmanager.text.util.MessageUtils;
 import com.xlythe.textmanager.text.util.Utils;
 
@@ -1133,15 +1131,8 @@ public class MessageActivity extends ThemedMessagingActivity
         return mSendMotion == null ? null : mSendMotion.capture(origin);
     }
 
-    /**
-     * A photo or video waiting in the composer, as an attachment the send path compresses for MMS.
-     * Pasted photos are copies in the cache, which have no type and are always photos.
-     */
     private Attachment photo(Uri media) {
-        String type = getContentResolver().getType(media);
-        return type != null && type.startsWith("video/")
-                ? new VideoAttachment(media)
-                : new ImageAttachment(media, Attachment.Type.HIGH_RES_IMAGE);
+        return ComposerImages.attachmentFor(this, media);
     }
 
     @Override
@@ -1151,11 +1142,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public void togglePick(@NonNull Uri uri) {
-        if (mTray.orderOf(uri) > 0) {
-            mTray.remove(uri);
-        } else {
-            mTray.add(uri);
-        }
+        mTray.toggle(uri);
     }
 
     @Override

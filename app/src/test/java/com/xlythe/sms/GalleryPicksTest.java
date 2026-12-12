@@ -375,7 +375,7 @@ public class GalleryPicksTest {
     }
 
     /** The phone's gallery: one photo, then one video, newest first. */
-    private static final class Gallery extends ContentProvider {
+    static final class Gallery extends ContentProvider {
         // Where each delete is recorded, owned by the test.
         private final List<Uri> deleted;
 
