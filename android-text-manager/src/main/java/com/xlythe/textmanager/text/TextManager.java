@@ -487,21 +487,34 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     @Override
     public Thread.ThreadCursor getThreadCursor() {
         ContentResolver contentResolver = mContext.getContentResolver();
-        final Uri uri;
-        final String order;
-        if (PreKitKatUtils.requiresKitKatApis()) {
-            uri = Uri.parse("content://mms-sms/conversations/?simple=true");
-            order = "date DESC";
-        } else {
-            uri = Telephony.MmsSms.CONTENT_CONVERSATIONS_URI;
-            order = "normalized_date DESC";
-        }
+        boolean simple = PreKitKatUtils.requiresKitKatApis();
+        Uri uri = simple ? Uri.parse("content://mms-sms/conversations/?simple=true")
+                : Telephony.MmsSms.CONTENT_CONVERSATIONS_URI;
+        String order = simple ? "date DESC" : "normalized_date DESC";
         Cursor threads = contentResolver.query(uri, null, null, null, order);
 
         List<String> ids = new ArrayList<>();
         List<Text> recentTexts = new ArrayList<>();
+        List<Integer> visibleRows = simple ? new ArrayList<>() : null;
 
         while (threads.moveToNext()) {
+            long threadId = threads.getLong(threads.getColumnIndexOrThrow(Thread.THREAD_ID));
+            if (visibleRows != null) {
+                Uri conversation = ContentUris.withAppendedId(Telephony.MmsSms.CONTENT_CONVERSATIONS_URI, threadId);
+                try (Cursor messages = contentResolver.query(conversation, PROJECTION, null, null,
+                        Mock.ORDER_NORMALIZED_DATE_ASC)) {
+                    // A simple thread can exist as soon as its ID is reserved, before a message is stored.
+                    if (messages != null && !messages.moveToLast()) continue;
+                    visibleRows.add(threads.getPosition());
+                    if (messages != null) {
+                        Text latest = new Text(messages, null);
+                        recentTexts.add(latest);
+                        if (latest.isMms()) ids.add(latest.getId());
+                    }
+                }
+                continue;
+            }
+
             boolean isMms;
             int typeIndex = threads.getColumnIndex(Telephony.MmsSms.TYPE_DISCRIMINATOR_COLUMN);
             if (typeIndex < 0) {
@@ -518,14 +531,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
             }
 
             boolean incoming = Text.isIncomingMessage(threads, true);
-            long id = -1;
-            if (!PreKitKatUtils.requiresKitKatApis()) {
-                id = threads.getLong(threads.getColumnIndexOrThrow(BaseColumns._ID));
-                if (isMms) {
-                    ids.add(Long.toString(id));
-                }
-            }
-            long threadId = threads.getLong(threads.getColumnIndexOrThrow(Thread.THREAD_ID));
+            long id = threads.getLong(threads.getColumnIndexOrThrow(BaseColumns._ID));
             long date = threads.getLong(threads.getColumnIndexOrThrow(Telephony.Sms.Conversations.DATE));
             Set<String> memberAddresses = new HashSet<>();
             String senderAddress = null;
@@ -534,80 +540,28 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
             int status = -1;
 
             if (isMms) {
-                if (!PreKitKatUtils.requiresKitKatApis()) {
-                    date = date * 1000;
-                    mmsId = threads.getLong(threads.getColumnIndex(Telephony.Mms._ID));
-                    status = threads.getInt(threads.getColumnIndexOrThrow(Telephony.Mms.STATUS));
-                }
+                ids.add(Long.toString(id));
+                date = date * 1000;
+                mmsId = threads.getLong(threads.getColumnIndex(Telephony.Mms._ID));
+                status = threads.getInt(threads.getColumnIndexOrThrow(Telephony.Mms.STATUS));
             } else {
-                if (PreKitKatUtils.requiresKitKatApis()) {
-                    try (Cursor smsSamsung = contentResolver.query(
-                            Uri.withAppendedPath(Telephony.MmsSms.CONTENT_CONVERSATIONS_URI, Long.toString(threadId)),
-                            PROJECTION,
-                            null,
-                            null,
-                            Mock.ORDER_NORMALIZED_DATE_ASC)) {
-                        if (smsSamsung.moveToLast()) {
-                            id = smsSamsung.getLong(smsSamsung.getColumnIndexOrThrow(BaseColumns._ID));
-                            int ti = smsSamsung.getColumnIndex(Telephony.MmsSms.TYPE_DISCRIMINATOR_COLUMN);
-                            if (ti < 0) {
-                                // Type column not in projection, use another discriminator
-                                String cType = null;
-                                int cTypeIndex = smsSamsung.getColumnIndex(Telephony.Mms.CONTENT_TYPE);
-                                if (cTypeIndex >= 0) {
-                                    cType = smsSamsung.getString(smsSamsung.getColumnIndex(Telephony.Mms.CONTENT_TYPE));
-                                }
-                                // If content type is present, this is an MMS message
-                                isMms = cType != null;
-                            } else {
-                                isMms = smsSamsung.getString(ti).equals("mms");
-                            }
+                senderAddress = threads.getString(threads.getColumnIndexOrThrow(Telephony.Sms.ADDRESS));
 
-                            if (isMms) {
-                                date = date * 1000;
-                                ids.add(Long.toString(id));
-                                mmsId = smsSamsung.getLong(smsSamsung.getColumnIndex(Telephony.Mms._ID));
-                                status = smsSamsung.getInt(smsSamsung.getColumnIndexOrThrow(Telephony.Mms.STATUS));
-                            } else {
-                                senderAddress = smsSamsung.getString(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.ADDRESS));
-                                // If the sender is null that means its a failed mms soo populate data with a different message
-                                if (senderAddress == null) {
-                                    int position = smsSamsung.getPosition();
-                                    while (senderAddress == null && smsSamsung.moveToNext()) {
-                                        senderAddress = smsSamsung.getString(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.ADDRESS));
-                                    }
-                                    smsSamsung.moveToPosition(position);
-                                }
-                                memberAddresses.add(senderAddress);
-
-                                body = smsSamsung.getString(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.BODY));
-                                status = Text.smsStatus(smsSamsung.getInt(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.TYPE)),
-                                        smsSamsung.getInt(smsSamsung.getColumnIndexOrThrow(Telephony.Sms.STATUS)));
-                            }
+                // A failed MMS can leave this row without a sender. Check the rest of the conversation.
+                if (senderAddress == null || senderAddress.equals(UNKNOWN)) {
+                    try (Cursor smsFailed = contentResolver.query(
+                            ContentUris.withAppendedId(Telephony.MmsSms.CONTENT_CONVERSATIONS_URI, threadId),
+                            PROJECTION, null, null, Mock.ORDER_NORMALIZED_DATE_ASC)) {
+                        while ((senderAddress == null || senderAddress.equals(UNKNOWN)) && smsFailed.moveToNext()) {
+                            senderAddress = smsFailed.getString(smsFailed.getColumnIndexOrThrow(Telephony.Sms.ADDRESS));
                         }
                     }
-                } else {
-                    senderAddress = threads.getString(threads.getColumnIndexOrThrow(Telephony.Sms.ADDRESS));
-
-                    // If the sender is null that means its a failed mms, so populate data with a different message
-                    if (senderAddress == null || senderAddress.equals(UNKNOWN)) {
-                        try (Cursor smsFailed = contentResolver.query(
-                                Uri.withAppendedPath(Telephony.MmsSms.CONTENT_CONVERSATIONS_URI, Long.toString(threadId)),
-                                PROJECTION,
-                                null,
-                                null,
-                                Mock.ORDER_NORMALIZED_DATE_ASC)) {
-                            while ((senderAddress == null || senderAddress.equals(UNKNOWN)) && smsFailed.moveToNext()) {
-                                senderAddress = smsFailed.getString(smsFailed.getColumnIndexOrThrow(Telephony.Sms.ADDRESS));
-                            }
-                        }
-                    }
-                    memberAddresses.add(senderAddress);
-
-                    body = threads.getString(threads.getColumnIndexOrThrow(Telephony.Sms.BODY));
-                    status = Text.smsStatus(threads.getInt(threads.getColumnIndexOrThrow(Telephony.Sms.TYPE)),
-                            threads.getInt(threads.getColumnIndexOrThrow(Telephony.Sms.STATUS)));
                 }
+                memberAddresses.add(senderAddress);
+
+                body = threads.getString(threads.getColumnIndexOrThrow(Telephony.Sms.BODY));
+                status = Text.smsStatus(threads.getInt(threads.getColumnIndexOrThrow(Telephony.Sms.TYPE)),
+                        threads.getInt(threads.getColumnIndexOrThrow(Telephony.Sms.STATUS)));
             }
 
             recentTexts.add(new Text(
@@ -655,7 +609,9 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
         String unreadMessagesClause = String.format("%s=%s", Telephony.Sms.READ, 0);
         Uri inboxUri = Telephony.Sms.Inbox.CONTENT_URI;
-        return new Thread.ThreadCursor(threads,
+        Cursor visible = visibleRows == null || visibleRows.size() == threads.getCount()
+                ? threads : new ConversationRowsCursor(threads, visibleRows);
+        return new Thread.ThreadCursor(visible,
                 contentResolver.query(inboxUri, UNREAD_PROJECTION, unreadMessagesClause, null, null),
                 recentTexts);
     }
