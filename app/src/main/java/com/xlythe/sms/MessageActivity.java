@@ -440,6 +440,9 @@ public class MessageActivity extends ThemedMessagingActivity
         mAdapter = new MessageAdapter(this, mManager.getMessageCursor(mThread));
         mAdapter.setOnClickListener(this);
         mRecyclerView.setTextAdapter(mAdapter);
+        View serviceBanner = findViewById(R.id.sms_service_retry_banner);
+        mManager.waitingForSmsService(mThread).observe(this,
+                waiting -> serviceBanner.setVisibility(Boolean.TRUE.equals(waiting) ? View.VISIBLE : View.GONE));
         if (savedInstanceState == null && getIntent().hasExtra(EXTRA_SEARCH_MATCH)) {
             long match = getIntent().getLongExtra(EXTRA_SEARCH_MATCH, RecyclerView.NO_ID);
             int position = mAdapter.findMessagePosition(match);
@@ -954,14 +957,14 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     @Override
+    public void onDeleteFailedSend(Text text) {
+        deleteMessage(text);
+    }
+
+    @Override
     public void onAttachmentClicked(Text text) {
-        if (MessageAdapter.hasFailed(text)) {
-            if (text.isIncoming()) {
-                mManager.downloadAttachment(text);
-            } else {
-                mManager.send(text);
-                InteractionHaptics.confirm(mRecyclerView);
-            }
+        if (text.isIncoming() && MessageAdapter.hasFailed(text)) {
+            mManager.downloadAttachment(text);
         } else if (text.getAttachment() != null
                 && (text.getAttachment().getType() == Attachment.Type.IMAGE
                 || text.getAttachment().getType() == Attachment.Type.VIDEO)) {
@@ -971,7 +974,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     @Override
     public void onAttachmentClicked(Text text, Attachment attachment) {
-        if (MessageAdapter.hasFailed(text)) {
+        if (text.isIncoming() && MessageAdapter.hasFailed(text)) {
             onAttachmentClicked(text);
         } else {
             openMedia(attachment);

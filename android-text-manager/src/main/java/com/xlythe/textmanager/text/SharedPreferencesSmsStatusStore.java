@@ -15,6 +15,8 @@ final class SharedPreferencesSmsStatusStore implements SmsStatusTracker.Store {
     private static final String FAILED = ".failed";
     private static final String SENT_PARTS = ".sent_parts";
     private static final String DELIVERED_PARTS = ".delivered_parts";
+    private static final String RADIO_REJECTED_PARTS = ".radio_rejected_parts";
+    private static final String OTHER_FAILURE = ".other_failure";
 
     private final SharedPreferences preferences;
 
@@ -28,13 +30,16 @@ final class SharedPreferencesSmsStatusStore implements SmsStatusTracker.Store {
         if (!preferences.contains(prefix + PART_COUNT)) {
             return null;
         }
+        boolean failed = preferences.getBoolean(prefix + FAILED, false);
         return new SmsStatusTracker.State(
                 preferences.getInt(prefix + PART_COUNT, 0),
-                preferences.getBoolean(prefix + FAILED, false),
+                failed,
                 parseParts(preferences.getStringSet(prefix + SENT_PARTS, Collections.emptySet())),
                 parseParts(
                         preferences.getStringSet(
-                                prefix + DELIVERED_PARTS, Collections.emptySet())));
+                                prefix + DELIVERED_PARTS, Collections.emptySet())),
+                parseParts(preferences.getStringSet(prefix + RADIO_REJECTED_PARTS, Collections.emptySet())),
+                preferences.getBoolean(prefix + OTHER_FAILURE, failed));
     }
 
     @Override
@@ -49,6 +54,8 @@ final class SharedPreferencesSmsStatusStore implements SmsStatusTracker.Store {
                         .putStringSet(
                                 prefix + DELIVERED_PARTS,
                                 formatParts(state.getDeliveredParts()))
+                        .putStringSet(prefix + RADIO_REJECTED_PARTS, formatParts(state.getRadioRejectedParts()))
+                        .putBoolean(prefix + OTHER_FAILURE, state.hasOtherFailure())
                         .commit();
         if (!committed) {
             throw new IllegalStateException("Unable to persist SMS callback state");
@@ -65,6 +72,8 @@ final class SharedPreferencesSmsStatusStore implements SmsStatusTracker.Store {
                 .remove(prefix + FAILED)
                 .remove(prefix + SENT_PARTS)
                 .remove(prefix + DELIVERED_PARTS)
+                .remove(prefix + RADIO_REJECTED_PARTS)
+                .remove(prefix + OTHER_FAILURE)
                 .apply();
     }
 
