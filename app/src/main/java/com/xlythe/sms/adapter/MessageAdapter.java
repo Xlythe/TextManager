@@ -176,9 +176,9 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
             float joined = itemView.getResources().getDimension(R.dimen.message_bubble_joined_corner);
             boolean rtl = itemView.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
             boolean joinAtLeft = incoming != rtl;
-            boolean joinTop = joinsAbove || mTail != null;
-            float topLeft = joinTop && joinAtLeft ? joined : round;
-            float topRight = joinTop && !joinAtLeft ? joined : round;
+            float top = mTail != null ? 0 : joinsAbove ? joined : round;
+            float topLeft = joinAtLeft ? top : round;
+            float topRight = joinAtLeft ? round : top;
             float bottomLeft = joinsBelow && joinAtLeft ? joined : round;
             float bottomRight = joinsBelow && !joinAtLeft ? joined : round;
             mBubble.setCornerRadii(new float[] {topLeft, topLeft, topRight, topRight,
