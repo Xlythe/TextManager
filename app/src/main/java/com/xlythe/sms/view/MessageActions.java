@@ -52,6 +52,7 @@ import com.xlythe.sms.AttachmentSaver;
 import com.xlythe.sms.R;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
+import com.xlythe.textmanager.text.Status;
 import com.xlythe.textmanager.text.Text;
 
 import java.util.ArrayList;
@@ -115,6 +116,8 @@ public final class MessageActions {
     public static Dialog show(@NonNull Activity activity, @NonNull View[] parts, @NonNull Text text,
                               boolean canDelete, @NonNull Listener listener) {
         boolean canCopy = !TextUtils.isEmpty(text.getBody());
+        boolean canReact = canDelete && (canCopy || !text.getAttachments().isEmpty())
+                && text.getStatus() != Status.PENDING && text.getStatus() != Status.FAILED;
         boolean canShare = canShare(text);
         boolean canSave = text.getAttachments().stream().anyMatch(AttachmentSaver::canSave);
         if (parts.length == 0) return null;
@@ -158,8 +161,8 @@ public final class MessageActions {
         lifted.setImageBitmap(drawn);
         lifted.setContentDescription(text.getBody());
         stack.setHorizontalGravity(text.isIncoming() ? Gravity.START : Gravity.END);
-        reactions.setVisibility(canDelete ? View.VISIBLE : View.GONE);
-        if (canDelete) {
+        reactions.setVisibility(canReact ? View.VISIBLE : View.GONE);
+        if (canReact) {
             bindReactions(dialog, text, listener);
         }
 

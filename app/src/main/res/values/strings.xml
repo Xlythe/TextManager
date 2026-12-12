@@ -1,4 +1,12 @@
 <resources>
+    <string name="inbox_start_chat">Start chat</string>
+    <string name="inbox_filter_all">All</string>
+    <string name="inbox_filter_unread">Unread</string>
+    <string name="inbox_filter_personal">Personal</string>
+    <string name="inbox_filter_codes">Codes</string>
+    <string name="inbox_empty">You have no conversations</string>
+    <string name="inbox_filter_empty">No conversations in this filter</string>
+    <string name="inbox_loading">Loading conversations</string>
     <string name="app_name">Fetch</string>
     <string name="activity_info">Info</string>
 
@@ -64,6 +72,7 @@
     <string name="message_tap_to_retry">Tap to retry</string>
 
     <string name="message_text_copied">Text copied</string>
+    <string name="message_delete_failed">Couldn’t delete this message</string>
     <string name="action_details">Details</string>
 
     <!-- A message's details, from its long-press card. -->
