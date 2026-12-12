@@ -33,6 +33,7 @@ import android.view.Display;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.SubMenu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -62,6 +63,7 @@ import com.xlythe.sms.view.MessageDetails;
 import com.xlythe.sms.view.MessageReaction;
 import com.xlythe.sms.view.PickerImeHandoff;
 import com.xlythe.sms.view.SentBubbleMotion;
+import com.xlythe.sms.view.SmartReplyStrip;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.MessageObserver;
 import com.xlythe.textmanager.text.Attachment;
@@ -75,9 +77,11 @@ import com.xlythe.textmanager.text.util.Utils;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.IntConsumer;
 
 import androidx.activity.OnBackPressedCallback;
@@ -154,6 +158,9 @@ public class MessageActivity extends ThemedMessagingActivity
     @Nullable private TextView mNamePill;
     // The photos waiting in the composer to go with the next message.
     private ComposerTray mTray;
+    private SmartReplyStrip mSmartReplies;
+    @Nullable private String mReplyAnchor;
+    private int mReplyRequest;
     private MediaAttachmentImport mMediaImport;
     private final ActivityResultLauncher<String[]> mOpenFiles = registerForActivityResult(
             new ActivityResultContracts.OpenMultipleDocuments(), this::importFiles);
@@ -232,6 +239,7 @@ public class MessageActivity extends ThemedMessagingActivity
             boolean incomingBelow = !followingLatest && updated.hasNewIncomingAtEnd(mAdapter.getCursor());
             mAdapter.swapCursor(updated);
             if (mSendSim != null) mSendSim.refreshService();
+            refreshSmartReplies();
             invalidateOptionsMenu();
             // Messages that arrive while the conversation is in the background stay unread.
             if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
@@ -286,6 +294,8 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         setContentView(isCompact(getResources().getConfiguration())
                 ? R.layout.activity_message_compact : R.layout.activity_message);
+        mSmartReplies = findViewById(isCompact(getResources().getConfiguration())
+                ? R.id.compact_smart_replies : R.id.smart_replies);
         mToolbar = findViewById(R.id.toolbar);
         setSupportActionBar(mToolbar);
 
@@ -472,6 +482,7 @@ public class MessageActivity extends ThemedMessagingActivity
                 if (mJumpToLatest.getVisibility() == View.VISIBLE && isAtLatestMessage()) {
                     mJumpToLatest.setVisibility(View.GONE);
                 }
+                updateSmartReplyVisibility();
             }
 
             @Override
@@ -692,6 +703,49 @@ public class MessageActivity extends ThemedMessagingActivity
     private void updateSendable() {
         boolean photos = mTray != null && !mTray.isEmpty();
         setSendable(photos || TextUtils.getTrimmedLength(mEditText.getText()) > 0);
+        updateSmartReplyVisibility();
+    }
+
+    private void refreshSmartReplies() {
+        Text latest = mAdapter.getLatestMessage();
+        String anchor = SmartReplies.canSuggest(latest) ? latest.getId() : null;
+        if (Objects.equals(mReplyAnchor, anchor)) return;
+        mReplyAnchor = anchor;
+        int request = ++mReplyRequest;
+        mSmartReplies.setReplies(Collections.emptyList(), this::editSuggestedReply);
+        updateSmartReplyVisibility();
+        if (anchor == null) return;
+        SmartReplies.suggest(this, latest).addOnCompleteListener(this, task -> {
+            if (request != mReplyRequest || isFinishing()) return;
+            if (task.isSuccessful()) mSmartReplies.setReplies(task.getResult(), this::editSuggestedReply);
+            updateSmartReplyVisibility();
+        });
+    }
+
+    private void updateSmartReplyVisibility() {
+        if (mSmartReplies == null) return;
+        boolean show = mSmartReplies.hasReplies() && mAdapter != null && isAtLatestMessage()
+                && !mAttachmentsShown && findViewById(R.id.text_composer).getVisibility() == View.VISIBLE
+                && mTray.isEmpty() && TextUtils.getTrimmedLength(mEditText.getText()) == 0
+                && mManager.isDefaultSmsPackage();
+        mSmartReplies.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (mSmartReplies.getId() == R.id.compact_smart_replies) {
+            int hint = show ? R.string.compose_msg_hint_compact : R.string.compose_msg_hint_long;
+            if (!TextUtils.equals(mEditText.getHint(), getText(hint))) mEditText.setHint(hint);
+            int padding = getResources().getDimensionPixelSize(show
+                    ? R.dimen.compact_reply_editor_padding_start : R.dimen.composer_editor_padding_start);
+            if (mEditText.getPaddingStart() != padding) {
+                mEditText.setPaddingRelative(padding, mEditText.getPaddingTop(),
+                        mEditText.getPaddingEnd(), mEditText.getPaddingBottom());
+            }
+        }
+    }
+
+    private void editSuggestedReply(String suggestion) {
+        if (mSmartReplies.getVisibility() != View.VISIBLE) return;
+        mEditText.setText(suggestion);
+        mEditText.setSelection(mEditText.length());
+        mEditText.requestFocus();
     }
 
     public void setSendable(boolean sendable){
@@ -785,6 +839,7 @@ public class MessageActivity extends ThemedMessagingActivity
         mComposerField.setVisibility(shown ? View.GONE : View.VISIBLE);
         mAttachments.setVisibility(shown ? View.VISIBLE : View.GONE);
         mComposerAction.setVisibility(shown ? View.GONE : View.VISIBLE);
+        updateSmartReplyVisibility();
         updateComposerBack();
     }
 
@@ -888,6 +943,7 @@ public class MessageActivity extends ThemedMessagingActivity
         boolean recording = getSupportFragmentManager().findFragmentByTag("voice-note") != null;
         findViewById(R.id.text_composer).setVisibility(recording ? View.GONE : View.VISIBLE);
         findViewById(R.id.voice_container).setVisibility(recording ? View.VISIBLE : View.GONE);
+        updateSmartReplyVisibility();
         updateComposerBack();
     }
 
@@ -1124,6 +1180,8 @@ public class MessageActivity extends ThemedMessagingActivity
         }
         mManager.markAsRead(mThread);
         sActiveThread = mThread;
+        if (!mSmartReplies.hasReplies()) mReplyAnchor = null;
+        refreshSmartReplies();
         updateSendable();
     }
 
@@ -1301,6 +1359,12 @@ public class MessageActivity extends ThemedMessagingActivity
         if (mThread != null) {
             menu.findItem(R.id.action_conversation_spam).setTitle(mOrganization.isSpam(mThread)
                     ? R.string.spam_not_spam : R.string.spam_actions);
+            SubMenu notifications = menu.findItem(R.id.action_conversation_notifications).getSubMenu();
+            boolean muted = ConversationNotifications.isMuted(this, mThread.getId());
+            notifications.setGroupVisible(R.id.conversation_mute_durations, !muted);
+            notifications.findItem(R.id.action_unmute).setVisible(muted);
+            notifications.findItem(R.id.action_conversation_notification_settings)
+                    .setVisible(Build.VERSION.SDK_INT >= 26 && mThread.getLatestMessage() != null);
         }
         return super.onPrepareOptionsMenu(menu);
     }
@@ -1314,6 +1378,22 @@ public class MessageActivity extends ThemedMessagingActivity
             return true;
         } else if (id == R.id.action_message_sim && mSendSim != null) {
             mSendSim.pickPreference();
+            return true;
+        } else if (id == R.id.action_conversation_notification_settings && mThread != null
+                && Build.VERSION.SDK_INT >= 26) {
+            Text latest = mThread.getLatestMessage();
+            if (latest != null) {
+                try {
+                    ConversationNotifications.openSettings(this, latest);
+                } catch (ActivityNotFoundException | SecurityException unavailable) {
+                    Snackbar.make(mToolbar, R.string.conversation_notification_settings_unavailable,
+                            Snackbar.LENGTH_SHORT).show();
+                }
+            }
+            return true;
+        } else if (mThread != null && (id == R.id.action_mute_one_hour || id == R.id.action_mute_eight_hours
+                || id == R.id.action_mute_always || id == R.id.action_unmute)) {
+            setConversationMute(id);
             return true;
         } else if (id == R.id.action_conversation_spam && mThread != null) {
             Thread selected = mThread;
@@ -1341,6 +1421,22 @@ public class MessageActivity extends ThemedMessagingActivity
         }
 
         return super.onOptionsItemSelected(item);
+    }
+
+    private void setConversationMute(int action) {
+        long endTime;
+        if (action == R.id.action_unmute) {
+            endTime = 0;
+        } else if (action == R.id.action_mute_always) {
+            endTime = Long.MAX_VALUE;
+        } else {
+            int hours = action == R.id.action_mute_one_hour ? 1 : 8;
+            endTime = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(hours);
+        }
+        ConversationNotifications.setMutedUntil(this, mThread.getId(), endTime);
+        invalidateOptionsMenu();
+        Snackbar.make(mToolbar, endTime == 0 ? R.string.conversation_notifications_unmuted
+                : R.string.conversation_notifications_muted, Snackbar.LENGTH_SHORT).show();
     }
 
 }

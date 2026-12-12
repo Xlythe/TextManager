@@ -13,14 +13,18 @@ import android.os.Build;
 import android.util.Log;
 
 import com.bumptech.glide.Glide;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
 import com.xlythe.manager.notifications.messages.NotificationChannel;
 import com.xlythe.manager.notifications.messages.NotificationContact;
 import com.xlythe.manager.notifications.messages.NotificationMessage;
 import com.xlythe.manager.notifications.messages.NotificationThread;
+import com.xlythe.sms.ConversationNotifications;
 import com.xlythe.sms.InboxOrganization;
 import com.xlythe.sms.MessageActivity;
 import com.xlythe.sms.R;
+import com.xlythe.sms.SmartReplies;
 import com.xlythe.sms.codes.CodeCleanupJob;
 import com.xlythe.sms.codes.CopyCodeReceiver;
 import com.xlythe.sms.codes.VerificationCode;
@@ -33,9 +37,12 @@ import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.TextReceiver;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
@@ -44,7 +51,6 @@ import androidx.core.app.TaskStackBuilder;
 
 public class MessageReceiver extends TextReceiver {
     private static final String TAG = "Fetch";
-    private static final String MESSAGE_CHANNEL_ID = "messages";
     private static final String ACTION_MARK_AS_READ = "com.xlythe.sms.action.MARK_AS_READ";
 
     // Notification work loads contacts, images and threads, so it runs off the main thread, in order.
@@ -69,7 +75,7 @@ public class MessageReceiver extends TextReceiver {
                     Log.w(TAG, "Could not update the archived conversation", failure);
                 }
                 if (visible) return;
-                notify(context, text);
+                notify(context, text, SmartReplies.suggest(context, text));
             } finally {
                 if (pending != null) pending.finish();
             }
@@ -77,7 +83,7 @@ public class MessageReceiver extends TextReceiver {
     }
 
     @WorkerThread
-    private void notify(Context context, Text text) {
+    private void notify(Context context, Text text, Task<List<String>> replies) {
         if (Build.VERSION.SDK_INT >= 33
                 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -87,31 +93,9 @@ public class MessageReceiver extends TextReceiver {
         MessageBasedNotificationManager notificationManager = MessageBasedNotificationManager.from(context);
 
         Contact sender = textManager.getSender(text).get();
-        Contact self = textManager.getSelf();
-
-        // Contact state.
-        NotificationContact notificationContact = new NotificationContact.Builder()
-                .id(personId(sender, "sender"))
-                .phoneNumber(sender.getNumber())
-                .name(sender.getDisplayName())
-                .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, sender)))
-                .build();
-        NotificationContact selfContact = new NotificationContact.Builder()
-                .id(personId(self, "self"))
-                .phoneNumber(self.getNumber())
-                .name(self.getDisplayName())
-                .icon(BitmapUtils.toBitmap(new ProfileDrawable(context, self)))
-                .build();
-
-        // Global state for all notifications
-        NotificationChannel notificationChannel = new NotificationChannel.Builder()
-                .id(MESSAGE_CHANNEL_ID)
-                .appIcon(R.drawable.fetch_icon_notif)
-                .accentColor(context.getResources().getColor(R.color.colorPrimary))
-                .channelName(R.string.notification_channel_name)
-                .channelDescription(R.string.notification_channel_description)
-                .self(selfContact)
-                .build();
+        NotificationContact notificationContact = ConversationNotifications.person(context, sender, "sender");
+        NotificationChannel notificationChannel = ConversationNotifications.channel(context, textManager.getSelf());
+        boolean muted = ConversationNotifications.isMuted(context, text.getThreadId());
 
         // State specific to the conversation
         NotificationThread notificationThread = new NotificationThread.Builder(notificationChannel)
@@ -122,6 +106,7 @@ public class MessageReceiver extends TextReceiver {
                 .setMarkReadIntent(createReadIntent(context, text, ACTION_MARK_AS_READ))
                 .setOnQuickReplyIntent(createQuickReplyIntent(context, text))
                 .setShortcutIntent(createShortcutIntent(context, text.getThreadId()))
+                .setBubblesEnabled(!muted)
                 .build();
 
         // State specific to the single text
@@ -136,8 +121,11 @@ public class MessageReceiver extends TextReceiver {
                     CopyCodeReceiver.action(context, text));
         }
 
-        // Show the notification
-        notificationManager.notify(notificationMessage.build());
+        // Keep notifications prompt while the optional model is loading or unavailable.
+        List<String> replyChoices = notificationReplies(replies);
+        if (!MessageActivity.isVisible(text.getThreadId())) {
+            notificationManager.notify(notificationMessage.build(), replyChoices, muted);
+        }
 
         // Make sure we have a shortcut for this thread.
         if (Build.VERSION.SDK_INT >= 25) {
@@ -145,15 +133,16 @@ public class MessageReceiver extends TextReceiver {
         }
     }
 
-    /**
-     * Identifies a person in a notification. Everyone without a contacts entry shares id -1, and the
-     * notification library treats matching ids as the same person, so they are told apart by number.
-     */
-    private static String personId(Contact contact, String fallback) {
-        if (contact.getIdAsLong() >= 0) {
-            return contact.getId();
+    @WorkerThread
+    private static List<String> notificationReplies(Task<List<String>> replies) {
+        try {
+            return Tasks.await(replies, 2, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            java.lang.Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException unavailable) {
+            // A reply can still be typed when the model has no timely suggestions.
         }
-        return contact.getNumber() != null ? "tel:" + contact.getNumber() : fallback;
+        return Collections.emptyList();
     }
 
     static PendingIntent createOnClickIntent(Context context, String threadId) {

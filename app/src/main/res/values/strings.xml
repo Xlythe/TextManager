@@ -53,6 +53,7 @@
     <string name="compose_hint">To</string>
     <string name="compose_msg_hint">Message</string>
     <string name="compose_msg_hint_long">Type a message</string>
+    <string name="compose_msg_hint_compact">Text</string>
     <string name="compose_attach_media">Attach photos or videos</string>
     <!-- The + that swaps the field for the attachments in a short window, and back. -->
     <string name="attach">Attach</string>
@@ -164,6 +165,14 @@
 
     <string name="notification_channel_name">Messages</string>
     <string name="notification_channel_description">Displays incoming text messages.</string>
+    <string name="conversation_notification_settings">Sound and importance</string>
+    <string name="conversation_notification_settings_unavailable">Conversation notification settings are unavailable.</string>
+    <string name="conversation_mute_one_hour">Mute for 1 hour</string>
+    <string name="conversation_mute_eight_hours">Mute for 8 hours</string>
+    <string name="conversation_mute_always">Mute until I unmute</string>
+    <string name="conversation_unmute">Unmute</string>
+    <string name="conversation_notifications_muted">Notifications muted</string>
+    <string name="conversation_notifications_unmuted">Notifications unmuted</string>
     <string name="notification_label_picture">Picture</string>
     <string name="notification_label_video">Video</string>
     <string name="notification_label_file">File</string>
