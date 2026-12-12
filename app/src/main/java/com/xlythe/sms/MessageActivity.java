@@ -1226,6 +1226,10 @@ public class MessageActivity extends ThemedMessagingActivity
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
         if (mSendSim != null) mSendSim.prepareMenu(menu.findItem(R.id.action_message_sim));
+        if (mThread != null) {
+            menu.findItem(R.id.action_conversation_spam).setTitle(mOrganization.isSpam(mThread)
+                    ? R.string.spam_not_spam : R.string.spam_actions);
+        }
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -1238,6 +1242,17 @@ public class MessageActivity extends ThemedMessagingActivity
             return true;
         } else if (id == R.id.action_message_sim && mSendSim != null) {
             mSendSim.pickPreference();
+            return true;
+        } else if (id == R.id.action_conversation_spam && mThread != null) {
+            Thread selected = mThread;
+            SpamActions.show(this, mManager, mOrganization, selected, () -> {
+                setResult(RESULT_OK);
+                if (selected.getId().equals(mThread.getId()) && mOrganization.isSpam(selected)) finish();
+                else {
+                    invalidateOptionsMenu();
+                    if (mConversationInbox != null) mConversationInbox.refresh();
+                }
+            });
             return true;
         } else if (id == R.id.action_conversation_call && mDialNumber != null) {
             try {

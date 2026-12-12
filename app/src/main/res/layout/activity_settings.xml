@@ -73,6 +73,14 @@
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textColor="@color/secondaryText" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/show_blocked_numbers"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="@string/blocked_numbers" />
+
         </LinearLayout>
 
     </androidx.core.widget.NestedScrollView>

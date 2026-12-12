@@ -15,4 +15,7 @@
     <item android:id="@+id/action_starred_messages"
         android:title="@string/search_starred"
         app:showAsAction="never" />
+    <item android:id="@+id/action_spam"
+        android:title="@string/inbox_spam"
+        app:showAsAction="never" />
 </menu>

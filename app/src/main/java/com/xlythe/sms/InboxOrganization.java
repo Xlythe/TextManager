@@ -23,6 +23,25 @@ import java.util.TreeSet;
 
 /** Applies local organization to the provider's current set of conversations. */
 public final class InboxOrganization {
+    enum Folder {
+        INBOX(R.string.app_name, R.string.inbox_empty),
+        ARCHIVE(R.string.inbox_archive, R.string.inbox_archive_empty),
+        SPAM(R.string.inbox_spam, R.string.inbox_spam_empty);
+
+        final int title;
+        final int empty;
+
+        Folder(int title, int empty) {
+            this.title = title;
+            this.empty = empty;
+        }
+
+        static Folder named(String value) {
+            for (Folder folder : values()) if (folder.name().equals(value)) return folder;
+            return INBOX;
+        }
+    }
+
     private final ConversationState store;
     private final TextManager manager;
 
@@ -31,26 +50,30 @@ public final class InboxOrganization {
         this.manager = manager;
     }
 
-    /** A delivery callback distinguishes new arrivals even when the provider rounds dates to seconds. */
+    /** Returns whether a new arrival belongs to Spam. Also restores archived conversations. */
     @WorkerThread
-    public static void onReceived(Context context, Text message, long arrivedAt) {
-        if (!message.isIncoming() || message.getThreadIdAsLong() <= 0) return;
+    public static boolean onReceived(Context context, Text message, long arrivedAt) {
+        if (!message.isIncoming() || message.getThreadIdAsLong() <= 0) return false;
         ConversationState state = ConversationState.get(context);
-        if (!state.hasArchive()) return;
+        boolean archive = state.hasArchive();
+        if (!archive && !state.hasSpam()) return false;
         TextManager manager = TextManager.getInstance(context);
         String recipients = recipients(manager, message);
-        if (!recipients.isEmpty()) state.reviveOnDelivery(message.getThreadIdAsLong(), recipients, arrivedAt);
+        if (recipients.isEmpty()) return false;
+        if (state.isSpam(recipients)) return true;
+        if (archive) state.reviveOnDelivery(message.getThreadIdAsLong(), recipients, arrivedAt);
+        return false;
     }
 
     boolean hasSavedState() {
         return store.hasOrganization();
     }
 
-    Result load(InboxFilter filter, boolean archive) {
+    Result load(InboxFilter filter, Folder folder) {
         List<ConversationState.Row> saved = store.list();
-        saved.removeIf(row -> row.archivedAt == 0 && row.pinnedAt == 0);
+        saved.removeIf(row -> row.archivedAt == 0 && row.pinnedAt == 0 && !row.spam);
         if (saved.isEmpty()) {
-            return new Result(archive ? Collections.emptyList() : filter.load(manager), Collections.emptySet());
+            return new Result(folder == Folder.INBOX ? filter.load(manager) : Collections.emptyList(), Collections.emptySet());
         }
         List<Thread> threads = InboxFilter.ALL.load(manager);
         Map<Long, ConversationState.Row> state = match(threads, saved);
@@ -60,7 +83,8 @@ public final class InboxOrganization {
             long id = thread.getIdAsLong();
             ConversationState.Row row = state.get(id);
             boolean archived = row != null && row.archivedAt > 0 && !unarchiveIfReceived(thread, row);
-            if (archived != archive || (!archive && !filter.matches(manager, thread))) continue;
+            Folder destination = row != null && row.spam ? Folder.SPAM : archived ? Folder.ARCHIVE : Folder.INBOX;
+            if (destination != folder || (folder == Folder.INBOX && !filter.matches(manager, thread))) continue;
             if (row != null && row.pinnedAt > 0) pinned.add(id);
             visible.add(thread);
         }
@@ -124,6 +148,23 @@ public final class InboxOrganization {
         String recipients = recipients(thread);
         if (recipients.isEmpty()) return false;
         store.setArchived(thread.getIdAsLong(), recipients, archive, System.currentTimeMillis());
+        return true;
+    }
+
+    boolean isSpam(Thread thread) {
+        if (!store.isSpam(thread.getIdAsLong())) return false;
+        try {
+            return store.isSpam(recipients(thread));
+        } catch (SecurityException revoked) {
+            return false;
+        }
+    }
+
+    @WorkerThread
+    boolean setSpam(Thread thread, boolean spam) {
+        String recipients = recipients(thread);
+        if (recipients.isEmpty()) return false;
+        store.setSpam(thread.getIdAsLong(), recipients, spam);
         return true;
     }
 

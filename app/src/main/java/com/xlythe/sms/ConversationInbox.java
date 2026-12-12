@@ -69,10 +69,8 @@ final class ConversationInbox extends LinearLayout implements DefaultLifecycleOb
                     return true;
                 })
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-        toolbar.getMenu().add(R.string.inbox_archive).setOnMenuItemClickListener(item -> {
-            activity.startActivity(new Intent(activity, MainActivity.class).putExtra(MainActivity.EXTRA_ARCHIVE, true));
-            return true;
-        }).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        addFolder(toolbar, InboxOrganization.Folder.ARCHIVE);
+        addFolder(toolbar, InboxOrganization.Folder.SPAM);
         list = findViewById(R.id.inbox_pane_list);
         layout = new LinearLayoutManager(activity);
         list.setLayoutManager(layout);
@@ -82,6 +80,14 @@ final class ConversationInbox extends LinearLayout implements DefaultLifecycleOb
         });
         activity.getLifecycle().addObserver(this);
         ConversationState.get(activity).receivedWhileArchived().observe(activity, thread -> refresh());
+    }
+
+    private void addFolder(Toolbar toolbar, InboxOrganization.Folder folder) {
+        toolbar.getMenu().add(folder.title).setOnMenuItemClickListener(item -> {
+            activity.startActivity(new Intent(activity, MainActivity.class)
+                    .putExtra(MainActivity.EXTRA_FOLDER, folder.name()));
+            return true;
+        }).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
     }
 
     void showThread(String thread, @Nullable Parcelable scroll) {
@@ -147,7 +153,7 @@ final class ConversationInbox extends LinearLayout implements DefaultLifecycleOb
         job = worker.submit(() -> {
             InboxOrganization.Result result;
             try {
-                result = organization.load(InboxFilter.ALL, false);
+                result = organization.load(InboxFilter.ALL, InboxOrganization.Folder.INBOX);
             } catch (SecurityException revoked) {
                 result = new InboxOrganization.Result(Collections.emptyList(), Collections.emptySet());
             }

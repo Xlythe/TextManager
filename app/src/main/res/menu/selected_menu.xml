@@ -13,4 +13,7 @@
     <item android:id="@+id/menu_archive"
         android:title="@string/inbox_archive"
         app:showAsAction="never" />
+    <item android:id="@+id/menu_spam"
+        android:title="@string/spam_actions"
+        app:showAsAction="never" />
 </menu>

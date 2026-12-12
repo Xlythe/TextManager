@@ -16,4 +16,8 @@
           android:title="@string/conversation_details"
           android:orderInCategory="100"
           app:showAsAction="never" />
+    <item android:id="@+id/action_conversation_spam"
+          android:title="@string/spam_actions"
+          android:orderInCategory="110"
+          app:showAsAction="never" />
 </menu>
