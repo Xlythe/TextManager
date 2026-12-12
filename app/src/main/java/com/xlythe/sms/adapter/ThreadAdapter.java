@@ -38,6 +38,7 @@ import com.xlythe.textmanager.text.util.Utils;
 import java.text.SimpleDateFormat;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import androidx.annotation.NonNull;
@@ -68,6 +69,7 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
 
     private final Context mContext;
     private Thread.ThreadCursor mCursor;
+    @Nullable private List<Thread> mFilteredThreads;
     private final OnClickListener mClickListener;
     private final LruCache<Integer, Thread> mThreadLruCache = new LruCache<>(CACHE_SIZE);
     @Nullable private String mCurrentThread;
@@ -100,6 +102,13 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
 
         mCursor = cursor;
         mThreadLruCache.evictAll();
+        notifyDataSetChanged();
+    }
+
+    /** Shows a filtered snapshot, or resumes showing the full inbox cursor. */
+    public void showFilteredThreads(@Nullable List<Thread> threads) {
+        if (threads == mFilteredThreads) return;
+        mFilteredThreads = threads;
         notifyDataSetChanged();
     }
 
@@ -301,6 +310,7 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
     }
 
     public Thread getThread(int position) {
+        if (mFilteredThreads != null) return mFilteredThreads.get(position);
         Thread thread = mThreadLruCache.get(position);
         if (thread == null) {
             mCursor.moveToPosition(position);
@@ -320,7 +330,7 @@ public class ThreadAdapter extends SelectableAdapter<Thread, ThreadAdapter.ViewH
 
     @Override
     public int getItemCount() {
-        return mCursor.getCount();
+        return mFilteredThreads == null ? mCursor.getCount() : mFilteredThreads.size();
     }
 
     public static class SectionViewHolder extends RecyclerView.ViewHolder {

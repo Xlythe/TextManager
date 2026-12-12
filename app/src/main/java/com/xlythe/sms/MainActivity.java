@@ -16,6 +16,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -41,13 +42,15 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.behavior.SwipeDismissBehavior;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
 import com.google.android.material.snackbar.BaseTransientBottomBar;
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.manager.notifications.messages.MessageBasedNotificationManager;
 import com.xlythe.sms.adapter.ThreadAdapter;
 import com.xlythe.sms.decoration.HeadersDecoration;
 import com.xlythe.sms.decoration.ThreadsItemDecoration;
+import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.service.FetchChooserTargetService;
 import com.xlythe.sms.util.ArrayUtils;
 import com.xlythe.sms.util.ColorUtils;
@@ -57,14 +60,19 @@ import com.xlythe.sms.util.SystemBars;
 import com.xlythe.sms.view.FoldObserver;
 import com.xlythe.sms.view.MessagingPanes;
 import com.xlythe.textmanager.MessageObserver;
+import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.Mock.Telephony;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.Thread;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static com.xlythe.sms.util.PermissionUtils.hasPermissions;
 
@@ -108,6 +116,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
 
     private static final String KEY_REQUEST_PERMISSIONS_FLAG = "request_permissions";
     private static final String KEY_REQUEST_BUBBLE_PERMISSIONS_FLAG = "request_bubble_permissions";
+    private static final String KEY_INBOX_FILTER = "inbox_filter";
 
     private TextManager mManager;
     private Thread.ThreadCursor mThreads;
@@ -115,7 +124,12 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private ViewGroup mEmptyState;
     private AppBarLayout mAppBar;
     private Toolbar mToolbar;
-    private FloatingActionButton mFab;
+    private ExtendedFloatingActionButton mFab;
+    private ChipGroup mInboxFilters;
+    private InboxFilter mInboxFilter = InboxFilter.ALL;
+    private final ExecutorService mInboxWorker = Executors.newSingleThreadExecutor();
+    @Nullable private Future<?> mFilterJob;
+    private int mFilterRequest;
     private boolean mComposeInToolbar;
     private RecyclerView mRecyclerView;
     private MessagingPanes mPanes;
@@ -129,7 +143,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         public void notifyDataChanged() {
             mThreads = mManager.getThreadCursor();
             mAdapter.swapCursor(mThreads);
-            updateEmptyState();
+                refreshFilter(false);
             updateShortcuts();
         }
     };
@@ -174,7 +188,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         mComposeInToolbar = CompactWindow.isCoverSized(getResources().getConfiguration());
         if (mComposeInToolbar) {
             mToolbar.setMinimumHeight(getResources().getDimensionPixelSize(R.dimen.compact_toolbar_height));
-            findViewById(R.id.band).setVisibility(View.GONE);
+            findViewById(R.id.band).setMinimumHeight(0);
             findViewById(R.id.empty_illustration).setVisibility(View.GONE);
             findViewById(R.id.empty_text).setPadding(0, 0, 0, 0);
         }
@@ -196,6 +210,17 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         }
         mFab.setEnabled(false);
         mFab.setOnClickListener(v -> startActivity(new Intent(this, ComposeActivity.class)));
+        setUpInboxHeader(savedInstanceState);
+        mRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                if (mComposeInToolbar || !mFab.isEnabled()) return;
+                boolean extend = !recyclerView.canScrollVertically(-1);
+                if (mFab.isExtended() == extend) return;
+                if (extend) mFab.extend();
+                else mFab.shrink();
+            }
+        });
 
         // The amount of room for conversations can change with the rows, insets or window size.
         mRecyclerView.getViewTreeObserver().addOnGlobalLayoutListener(this::updateToolbarScroll);
@@ -205,6 +230,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         // sides of the window and pad their content instead, so no band of background shows beside
         // them in landscape. The headers are laid out once, so they're redone when the sides change.
         SystemBars.pad(mToolbar, false);
+        SystemBars.pad(findViewById(R.id.band), false);
         SystemBars.pad(findViewById(R.id.layout_default_sms), true);
         SystemBars.padRows(mRecyclerView, () -> {
             if (mHeaders != null) {
@@ -231,6 +257,32 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
                 updateInboxBottomOverlap();
         mFab.addOnLayoutChangeListener(updateOverlap);
         navigationBarSpace.addOnLayoutChangeListener(updateOverlap);
+    }
+
+    private void setUpInboxHeader(@Nullable Bundle state) {
+        findViewById(R.id.inbox_search).setOnClickListener(view -> {
+            if (mFab.isEnabled()) startActivity(new Intent(this, MessageSearchActivity.class));
+        });
+        findViewById(R.id.inbox_avatar).setOnClickListener(view -> openSettings());
+        mInboxFilters = findViewById(R.id.inbox_filters);
+        if (state != null) mInboxFilter = InboxFilter.forChip(state.getInt(KEY_INBOX_FILTER));
+        mInboxFilters.check(mInboxFilter.chipId);
+        mInboxFilters.setOnCheckedStateChangeListener((group, selected) -> {
+            if (selected.isEmpty()) return;
+            InboxFilter filter = InboxFilter.forChip(selected.get(0));
+            if (filter == mInboxFilter) return;
+            if (mActionMode != null) mActionMode.finish();
+            mInboxFilter = filter;
+            mAppBar.setExpanded(true, false);
+            mRecyclerView.scrollToPosition(0);
+            if (mAdapter != null && mFab.isEnabled()) refreshFilter(true);
+        });
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt(KEY_INBOX_FILTER, mInboxFilter.chipId);
     }
 
     @SuppressLint("NewApi")
@@ -351,7 +403,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             View navigationBarSpace = findViewById(R.id.navigation_bar_space);
             overlap = Math.max(0, navigationBarSpace.getTop() - mBubblePrompt.getView().getTop());
         }
-        if (mFab.isOrWillBeShown() && mFab.getHeight() > 0) {
+        if (mFab.getVisibility() == View.VISIBLE && mFab.isEnabled() && mFab.getHeight() > 0) {
             ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) mFab.getLayoutParams();
             overlap += mFab.getHeight() + params.bottomMargin;
         }
@@ -360,6 +412,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
 
     @Override
     protected void onDestroy() {
+        cancelFilter();
+        mInboxWorker.shutdownNow();
         mManager.unregisterObserver(mMessageObserver);
         if (mAdapter != null) {
             mAdapter.destroy();
@@ -376,7 +430,8 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
 
         // The list is built once. The observer keeps it current, so returning from a conversation
         // keeps its scroll position instead of stacking another adapter and set of decorations.
-        if (mAdapter == null) {
+        boolean newAdapter = mAdapter == null;
+        if (newAdapter) {
             mManager.registerObserver(mMessageObserver);
             mThreads = mManager.getThreadCursor();
             mAdapter = new ThreadAdapter(this, mThreads);
@@ -388,14 +443,28 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
             updateShortcuts();
         }
 
+        boolean regainedAccess = !mFab.isEnabled();
         setComposeAvailable(true);
-        updateEmptyState();
+        if (!newAdapter && regainedAccess) {
+            mMessageObserver.notifyDataChanged();
+        } else if (newAdapter || mInboxFilter == InboxFilter.PERSONAL) {
+            refreshFilter(newAdapter);
+        } else {
+            updateEmptyState();
+        }
     }
 
     private void setComposeAvailable(boolean available) {
         boolean changed = mFab.isEnabled() != available;
         mFab.setEnabled(available);
-        if (changed) invalidateOptionsMenu();
+        if (changed) {
+            invalidateOptionsMenu();
+            if (available) loadInboxAvatar();
+        }
+        getSupportActionBar().setDisplayShowTitleEnabled(!available);
+        findViewById(R.id.inbox_search_bar).setVisibility(available ? View.VISIBLE : View.GONE);
+        mInboxFilters.setVisibility(available ? View.VISIBLE : View.GONE);
+        if (!available) cancelFilter();
         if (!mComposeInToolbar) {
             if (available) {
                 mFab.show();
@@ -407,9 +476,77 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     }
 
     private void updateEmptyState() {
-        boolean empty = mThreads.getCount() == 0;
-        mEmptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
+        boolean empty = mAdapter.getItemCount() == 0;
+        boolean loading = empty && mFilterJob != null;
+        boolean all = mInboxFilter == InboxFilter.ALL;
+        findViewById(R.id.inbox_filter_progress).setVisibility(loading ? View.VISIBLE : View.GONE);
+        mEmptyState.setVisibility(empty && !loading ? View.VISIBLE : View.GONE);
+        findViewById(R.id.inbox_empty_background).setVisibility(all ? View.VISIBLE : View.GONE);
+        findViewById(R.id.empty_illustration).setVisibility(all && !mComposeInToolbar ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.empty_text)).setText(all ? R.string.inbox_empty : R.string.inbox_filter_empty);
         mRecyclerView.setVisibility(empty ? View.GONE : View.VISIBLE);
+    }
+
+    private void cancelFilter() {
+        mFilterRequest++;
+        if (mFilterJob != null) {
+            mFilterJob.cancel(true);
+            mFilterJob = null;
+        }
+        findViewById(R.id.inbox_filter_progress).setVisibility(View.GONE);
+    }
+
+    private void refreshFilter(boolean changed) {
+        cancelFilter();
+        InboxFilter filter = mInboxFilter;
+        if (filter == InboxFilter.ALL) {
+            showFilteredThreads(null);
+            return;
+        }
+        if (changed) mAdapter.showFilteredThreads(Collections.emptyList());
+        int request = mFilterRequest;
+        mFilterJob = mInboxWorker.submit(() -> {
+            List<Thread> matches;
+            try {
+                matches = filter.load(mManager);
+            } catch (SecurityException revoked) {
+                matches = Collections.emptyList();
+            }
+            if (java.lang.Thread.currentThread().isInterrupted()) return;
+            List<Thread> result = matches;
+            runOnUiThread(() -> {
+                if (request != mFilterRequest || isDestroyed() || !mFab.isEnabled()) return;
+                mFilterJob = null;
+                showFilteredThreads(result);
+            });
+        });
+        updateEmptyState();
+    }
+
+    private void showFilteredThreads(@Nullable List<Thread> threads) {
+        mAdapter.showFilteredThreads(threads);
+        mHeaders.invalidateHeaders();
+        mRecyclerView.invalidateItemDecorations();
+        updateEmptyState();
+    }
+
+    private void loadInboxAvatar() {
+        mInboxWorker.execute(() -> {
+            ProfileDrawable avatar;
+            try {
+                Contact self = mManager.getSelf();
+                if (self.getIdAsLong() < 0 && self.getSimRecordUri() == null) return;
+                avatar = new ProfileDrawable(this, self);
+            } catch (SecurityException revoked) {
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed() || !mFab.isEnabled()) return;
+                ImageButton button = findViewById(R.id.inbox_avatar);
+                button.setImageTintList(null);
+                button.setImageDrawable(avatar);
+            });
+        });
     }
 
     private void updateToolbarScroll() {
@@ -612,7 +749,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         // Inflate the menu; this adds items to the action bar if it is present.
         getMenuInflater().inflate(R.menu.menu_main, menu);
         menu.findItem(R.id.action_compose).setVisible(mComposeInToolbar && mFab.isEnabled());
-        menu.findItem(R.id.action_search).setVisible(mFab.isEnabled());
+        menu.findItem(R.id.action_settings).setVisible(!mFab.isEnabled());
         return true;
     }
 
@@ -621,19 +758,18 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         int id = item.getItemId();
 
         if (id == R.id.action_settings) {
-            startActivity(new Intent(this, SettingsActivity.class));
+            openSettings();
             return true;
         }
         if (id == R.id.action_compose && mFab.isEnabled()) {
             startActivity(new Intent(this, ComposeActivity.class));
             return true;
         }
-        if (id == R.id.action_search && mFab.isEnabled()) {
-            startActivity(new Intent(this, MessageSearchActivity.class));
-            return true;
-        }
-
         return super.onOptionsItemSelected(item);
+    }
+
+    private void openSettings() {
+        startActivity(new Intent(this, SettingsActivity.class));
     }
 
     @SuppressLint("MissingPermission")

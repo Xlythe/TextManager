@@ -19,7 +19,9 @@
             android:id="@+id/profile_image"
             android:layout_width="@dimen/message_profile_dimen"
             android:layout_height="@dimen/message_profile_dimen"
-            android:layout_marginEnd="4dp"
+            android:layout_marginStart="11dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="@dimen/message_avatar_cutout_overlap"
             android:src="@color/colorPrimary"
             app:civ_border_width="0dp"
             app:civ_border_color="#00ffffff"/>
@@ -31,9 +33,13 @@
             android:layout_gravity="start"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minHeight="@dimen/message_avatar_bubble_min_height"
             android:background="@drawable/left_single">
 
-            <include layout="@layout/incoming_message_body" />
+            <include layout="@layout/incoming_message_body"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical" />
 
         </FrameLayout>
 

@@ -8,6 +8,11 @@
         android:orderInCategory="90"
         app:iconTint="@color/on_app_bar"
         app:showAsAction="always" />
+    <item android:id="@+id/action_message_sim"
+        android:title="@string/send_sim_choose"
+        android:orderInCategory="95"
+        android:visible="false"
+        app:showAsAction="ifRoom" />
     <item android:id="@+id/action_send"
         android:icon="@drawable/ic_send"
         android:title="@string/action_send"

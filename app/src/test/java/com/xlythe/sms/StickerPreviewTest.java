@@ -46,7 +46,7 @@ public class StickerPreviewTest {
         FrameLayout container = new FrameLayout(activity);
         container.setId(View.generateViewId());
         activity.setContentView(container);
-        StickerFragment fragment = StickerFragment.newInstance(null);
+        StickerFragment fragment = new StickerFragment();
         activity.getSupportFragmentManager().beginTransaction().add(container.getId(), fragment).commitNow();
         idle();
         tab = fragment.requireView();

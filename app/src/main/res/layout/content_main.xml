@@ -107,4 +107,49 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <RelativeLayout
+        android:id="@+id/empty_state"
+        android:visibility="gone"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <ImageView
+            android:layout_marginTop="20dp"
+            android:id="@+id/inbox_empty_background"
+            android:importantForAccessibility="no"
+            android:src="@drawable/empty_background"
+            android:scaleType="centerCrop"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"/>
+        <ImageView
+            android:id="@+id/empty_illustration"
+            android:src="@drawable/empty"
+            android:layout_centerHorizontal="true"
+            android:layout_above="@+id/empty_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"/>
+
+        <TextView
+            android:paddingTop="24dp"
+            android:textSize="16sp"
+            android:textColor="@color/empty_text"
+            android:id="@+id/empty_text"
+            android:text="@string/inbox_empty"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:layout_centerInParent="true"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"/>
+    </RelativeLayout>
+
+    <ProgressBar
+        android:id="@+id/inbox_filter_progress"
+        style="?android:attr/progressBarStyleSmall"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_gravity="center"
+        android:contentDescription="@string/inbox_loading"
+        android:visibility="gone" />
+
 </FrameLayout>

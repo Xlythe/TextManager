@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<HorizontalScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/band"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="@dimen/inbox_band_height"
+    android:background="@color/inbox_band"
+    android:clipToPadding="false"
+    android:scrollbars="none">
+
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/inbox_filters"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="4dp"
+        android:saveEnabled="false"
+        android:visibility="gone"
+        app:checkedChip="@id/inbox_all"
+        app:chipSpacingHorizontal="8dp"
+        app:selectionRequired="true"
+        app:singleLine="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/inbox_all"
+            style="@style/InboxFilterChip"
+            android:text="@string/inbox_filter_all" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/inbox_unread"
+            style="@style/InboxFilterChip"
+            android:text="@string/inbox_filter_unread" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/inbox_personal"
+            style="@style/InboxFilterChip"
+            android:text="@string/inbox_filter_personal" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/inbox_codes"
+            style="@style/InboxFilterChip"
+            android:text="@string/inbox_filter_codes" />
+    </com.google.android.material.chip.ChipGroup>
+</HorizontalScrollView>

@@ -339,6 +339,9 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         } else if (name.equals("band")) {
             view.setBackgroundColor(theme.color("primary"));
             markSurface(view, theme, "primary");
+        } else if (name.equals("inbox_search_bar")) {
+            view.setBackgroundTintList(ColorStateList.valueOf(theme.color("surface")));
+            markSurface(view, theme, "surface");
         } else if (name.equals("card") || name.equals("sheet") || name.equals("navigation_scrim")) {
             view.setBackgroundTintList(ColorStateList.valueOf(theme.color("surface")));
             markSurface(view, theme, "surface");
@@ -367,6 +370,8 @@ public class ThemedMessagingActivity extends AppCompatActivity {
                 Drawable icon = bar.getMenu().getItem(i).getIcon();
                 if (icon != null) icon.mutate().setTint(onBar);
             }
+            View search = bar.findViewById(R.id.inbox_search_bar);
+            if (search != null) decorate(search, theme);
             return;
         }
         if (view instanceof RecyclerView) {
@@ -430,9 +435,20 @@ public class ThemedMessagingActivity extends AppCompatActivity {
             field.setBackgroundTintList(ColorStateList.valueOf(theme.color("accent")));
         } else if (view instanceof Chip) {
             Chip chip = (Chip) view;
-            chip.setChipBackgroundColor(ColorStateList.valueOf(theme.color("surface")));
-            chip.setChipStrokeColor(ColorStateList.valueOf(theme.color("divider")));
-            chip.setTextColor(readable(theme.color("text"), theme.color("surface")));
+            if (chip.getParent() instanceof View && ((View) chip.getParent()).getId() == R.id.inbox_filters) {
+                int surface = theme.color("surface");
+                int accent = theme.color("accent");
+                int[][] states = {{android.R.attr.state_checked}, {}};
+                ColorStateList ink = new ColorStateList(states,
+                        new int[] {readable(theme.color("onAccent"), accent), readable(theme.color("text"), surface)});
+                chip.setChipBackgroundColor(new ColorStateList(states, new int[] {accent, surface}));
+                chip.setTextColor(ink);
+                chip.setCheckedIconTint(ink);
+            } else {
+                chip.setChipBackgroundColor(ColorStateList.valueOf(theme.color("surface")));
+                chip.setChipStrokeColor(ColorStateList.valueOf(theme.color("divider")));
+                chip.setTextColor(readable(theme.color("text"), theme.color("surface")));
+            }
         } else if (view instanceof MaterialButton) {
             MaterialButton button = (MaterialButton) view;
             int onAccent = readable(theme.color("onAccent"), theme.color("accent"));
@@ -446,8 +462,19 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         } else if (view instanceof TextView) {
             colorText((TextView) view, name.contains("date") || name.contains("time")
                     || name.contains("subtitle") || name.contains("status"));
+            if (name.equals("inbox_search")) {
+                TextView text = (TextView) view;
+                text.setCompoundDrawableTintList(ColorStateList.valueOf(text.getCurrentTextColor()));
+            }
         } else if (view instanceof ImageButton || view instanceof ImageView && (isAction(name) || composerAction)) {
             ImageView icon = (ImageView) view;
+            if (name.equals("inbox_avatar")) {
+                if (!(icon.getDrawable() instanceof com.xlythe.sms.drawable.ProfileDrawable)) {
+                    icon.setImageTintList(ColorStateList.valueOf(
+                            readable(theme.color("secondaryText"), theme.color("surface"))));
+                }
+                return;
+            }
             Drawable replacement = theme.image(this, iconRole(name));
             if (composerAction) {
                 icon.setBackgroundTintList(ColorStateList.valueOf(theme.color("accent")));
@@ -496,10 +523,17 @@ public class ThemedMessagingActivity extends AppCompatActivity {
      * Paints a message's bubble with the theme's art for its direction, then colours the text in it
      * for the bubble, for an app that draws its own bubbles rather than naming them for the theme.
      */
-    public final void styleBubble(View bubble, boolean outgoing) {
+    public final void styleBubble(View bubble, boolean outgoing, boolean keepCutout) {
         if (messagingTheme == null) return;
-        setArtworkBackground(bubble, messagingTheme.bubble(this, outgoing));
-        markSurface(bubble, messagingTheme, outgoing ? "outgoing" : "incoming");
+        String role = outgoing ? "outgoing" : "incoming";
+        Drawable artwork = messagingTheme.bubble(this, outgoing);
+        if (keepCutout && bubble.getBackground() instanceof GradientDrawable
+                && artwork instanceof GradientDrawable) {
+            ((GradientDrawable) bubble.getBackground()).setColor(messagingTheme.color(role));
+        } else {
+            setArtworkBackground(bubble, artwork);
+        }
+        markSurface(bubble, messagingTheme, role);
         decorate(bubble, messagingTheme);
     }
 

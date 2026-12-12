@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -12,11 +13,13 @@ import android.app.Application;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
+import android.telephony.SubscriptionManager;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.appcompat.widget.Toolbar;
+import androidx.appcompat.widget.PopupMenu;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.xlythe.sms.fragment.GalleryFragment;
@@ -35,7 +38,10 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowSubscriptionManager;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -93,6 +99,41 @@ public class ComposeMediaTest {
             assertEquals(VIDEO, parts.get(1).getUri());
             assertEquals(Attachment.Type.VIDEO, parts.get(1).getType());
             assertTrue(deleted.isEmpty());
+        }
+    }
+
+    @Test
+    public void gallerySendUsesTheChosenSimAndDismissalKeepsTheMedia() throws Exception {
+        shadowOf(context).grantPermissions(Manifest.permission.READ_PHONE_STATE);
+        ShadowSubscriptionManager subscriptions = Shadow.extract(context.getSystemService(SubscriptionManager.class));
+        subscriptions.setActiveSubscriptionInfos(
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(4)
+                        .setSimSlotIndex(0).setDisplayName("Personal").buildSubscriptionInfo(),
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(7)
+                        .setSimSlotIndex(1).setDisplayName("Work").buildSubscriptionInfo());
+        ShadowSubscriptionManager.setDefaultSmsSubscriptionId(SubscriptionManager.INVALID_SUBSCRIPTION_ID);
+
+        try (ActivityController<ComposeActivity> controller = Robolectric.buildActivity(ComposeActivity.class).setup()) {
+            ComposeActivity activity = controller.get();
+            address(activity);
+            tapMenu(activity, R.id.action_attach);
+            GalleryFragment gallery = loadedGallery(activity);
+            gallery.onItemClick(1);
+            View send = gallery.requireView().findViewById(R.id.send_picks);
+            send.performClick();
+            PopupMenu chooser = SendSimPickerTest.popup(activity);
+            assertSame(send, ReflectionHelpers.getField(chooser, "mAnchor"));
+            chooser.dismiss();
+            ShadowLooper.idleMainLooper();
+            assertEquals(1, activity.pickOrder(VIDEO));
+            assertTrue(sends.all().isEmpty());
+
+            send.performClick();
+            SendSimPickerTest.choose(SendSimPickerTest.popup(activity), 1);
+            Text queued = queuedMessage();
+            assertTrue(queued.isMms());
+            assertEquals(7, queued.getSubscriptionId());
+            assertEquals(VIDEO, queued.getAttachments().get(0).getUri());
         }
     }
 

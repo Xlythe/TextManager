@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="9dp"
-    android:height="12dp"
-    android:viewportWidth="9"
-    android:viewportHeight="12"
+    android:width="30dp"
+    android:height="28dp"
+    android:viewportWidth="30"
+    android:viewportHeight="28"
     android:autoMirrored="true">
     <path
         android:fillColor="@android:color/white"
-        android:pathData="M9,0 C8.2,4 5.5,6.5 0.7,7.8 Q-0.1,8 0.7,8.5 C3.2,10.2 5.8,10.7 9,12 Z" />
+        android:pathData="M2.5,0 H30 V28 C30,13.1 17.7,1.4 2.5,0.9 C1.9,0.9 1.9,0 2.5,0 Z" />
 </vector>

@@ -22,6 +22,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.telephony.SubscriptionManager;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -51,6 +52,7 @@ import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowActivity;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowRoleManager;
+import org.robolectric.shadows.ShadowSubscriptionManager;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -237,6 +239,38 @@ public class GalleryPicksTest {
         assertFalse("the panel stayed open", field.getFragmentVisibility());
         assertEquals("the field didn't come back", View.VISIBLE, field.getVisibility());
         assertEquals("", field.getText().toString());
+    }
+
+    @Test
+    public void pickingTheSendingSimKeepsAnMmsTogetherAndCancelKeepsThePanel() {
+        shadowOf(context).grantPermissions(Manifest.permission.READ_PHONE_STATE);
+        ShadowSubscriptionManager subscriptions = Shadow.extract(context.getSystemService(SubscriptionManager.class));
+        subscriptions.setActiveSubscriptionInfos(
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(4)
+                        .setSimSlotIndex(0).setDisplayName("Personal").buildSubscriptionInfo(),
+                ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(7)
+                        .setSimSlotIndex(1).setDisplayName("Work").buildSubscriptionInfo());
+        ShadowSubscriptionManager.setDefaultSmsSubscriptionId(SubscriptionManager.INVALID_SUBSCRIPTION_ID);
+        MessageActivity activity = openGallery();
+        item(activity, 0).performClick();
+        item(activity, 1).performClick();
+        idle();
+
+        sendPicks(activity).performClick();
+        SendSimPickerTest.popup(activity).dismiss();
+        idle();
+        SwapEditText field = activity.findViewById(R.id.edit_text);
+        assertTrue(field.getFragmentVisibility());
+        assertEquals(Arrays.asList(PHOTO, VIDEO), activity.getTray().getPhotos());
+        assertTrue(sends.all().isEmpty());
+
+        sendPicks(activity).performClick();
+        SendSimPickerTest.choose(SendSimPickerTest.popup(activity), 1);
+        List<Text> queued = sent(1);
+        assertEquals(1, queued.size());
+        assertEquals(7, queued.get(0).getSubscriptionId());
+        assertEquals(2, queued.get(0).getAttachments().size());
+        assertFalse(field.getFragmentVisibility());
     }
 
     @Test
