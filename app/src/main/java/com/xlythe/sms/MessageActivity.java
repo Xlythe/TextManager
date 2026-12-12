@@ -686,8 +686,14 @@ public class MessageActivity extends ThemedMessagingActivity
                 && mManager.isDefaultSmsPackage();
         mSmartReplies.setVisibility(show ? View.VISIBLE : View.GONE);
         if (mSmartReplies.getId() == R.id.compact_smart_replies) {
-            int hint = show ? R.string.compose_msg_hint : R.string.compose_msg_hint_long;
+            int hint = show ? R.string.compose_msg_hint_compact : R.string.compose_msg_hint_long;
             if (!TextUtils.equals(mEditText.getHint(), getText(hint))) mEditText.setHint(hint);
+            int padding = getResources().getDimensionPixelSize(show
+                    ? R.dimen.compact_reply_editor_padding_start : R.dimen.composer_editor_padding_start);
+            if (mEditText.getPaddingStart() != padding) {
+                mEditText.setPaddingRelative(padding, mEditText.getPaddingTop(),
+                        mEditText.getPaddingEnd(), mEditText.getPaddingBottom());
+            }
         }
     }
 
