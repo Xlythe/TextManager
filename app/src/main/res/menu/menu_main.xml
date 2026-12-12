@@ -9,4 +9,7 @@
         android:title="@string/action_compose"
         android:visible="false"
         app:showAsAction="always" />
+    <item android:id="@+id/action_archive"
+        android:title="@string/inbox_archive"
+        app:showAsAction="never" />
 </menu>

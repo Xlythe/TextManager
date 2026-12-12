@@ -1,0 +1,172 @@
+package com.xlythe.sms;
+
+import android.content.Context;
+import android.telephony.PhoneNumberUtils;
+import android.text.TextUtils;
+
+import androidx.annotation.WorkerThread;
+
+import com.xlythe.textmanager.text.Contact;
+import com.xlythe.textmanager.text.Text;
+import com.xlythe.textmanager.text.TextManager;
+import com.xlythe.textmanager.text.Thread;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+/** Applies local organization to the provider's current set of conversations. */
+public final class InboxOrganization {
+    private final ConversationState store;
+    private final TextManager manager;
+
+    InboxOrganization(Context context, TextManager manager) {
+        this.store = ConversationState.get(context);
+        this.manager = manager;
+    }
+
+    /** A delivery callback distinguishes new arrivals even when the provider rounds dates to seconds. */
+    @WorkerThread
+    public static void onReceived(Context context, Text message, long arrivedAt) {
+        if (!message.isIncoming() || message.getThreadIdAsLong() <= 0) return;
+        ConversationState state = ConversationState.get(context);
+        if (!state.hasArchive()) return;
+        TextManager manager = TextManager.getInstance(context);
+        String recipients = recipients(manager, message);
+        if (!recipients.isEmpty()) state.reviveOnDelivery(message.getThreadIdAsLong(), recipients, arrivedAt);
+    }
+
+    boolean hasSavedState() {
+        return !store.list().isEmpty();
+    }
+
+    Result load(InboxFilter filter, boolean archive) {
+        List<ConversationState.Row> saved = store.list();
+        if (saved.isEmpty()) {
+            return new Result(archive ? Collections.emptyList() : filter.load(manager), Collections.emptySet());
+        }
+        List<Thread> threads = InboxFilter.ALL.load(manager);
+        Map<Long, ConversationState.Row> state = match(threads, saved);
+        List<Thread> visible = new ArrayList<>();
+        Set<Long> pinned = new HashSet<>();
+        for (Thread thread : threads) {
+            long id = thread.getIdAsLong();
+            ConversationState.Row row = state.get(id);
+            boolean archived = row != null && row.archivedAt > 0 && !unarchiveIfReceived(thread, row);
+            if (archived != archive || (!archive && !filter.matches(manager, thread))) continue;
+            if (row != null && row.pinnedAt > 0) pinned.add(id);
+            visible.add(thread);
+        }
+        if (!pinned.isEmpty()) {
+            // The provider's time order remains intact within the pinned and regular sections.
+            visible.sort((left, right) -> Boolean.compare(pinned.contains(right.getIdAsLong()),
+                    pinned.contains(left.getIdAsLong())));
+        }
+        return new Result(visible, pinned);
+    }
+
+    boolean setPinned(Thread thread, boolean pinned) {
+        String recipients = recipients(thread);
+        return !recipients.isEmpty()
+                && store.setPinned(thread.getIdAsLong(), recipients, pinned, System.currentTimeMillis());
+    }
+
+    boolean setArchived(Thread thread, boolean archive) {
+        String recipients = recipients(thread);
+        if (recipients.isEmpty()) return false;
+        store.setArchived(thread.getIdAsLong(), recipients, archive, System.currentTimeMillis());
+        return true;
+    }
+
+    void remove(Thread thread) {
+        String recipients = recipients(thread);
+        if (!recipients.isEmpty()) store.remove(thread.getIdAsLong(), recipients);
+    }
+
+    private Map<Long, ConversationState.Row> match(List<Thread> threads, List<ConversationState.Row> saved) {
+        Map<Long, Thread> byId = new HashMap<>();
+        for (Thread thread : threads) byId.put(thread.getIdAsLong(), thread);
+        Map<Long, String> identities = new HashMap<>();
+        Map<Long, ConversationState.Row> result = new HashMap<>();
+        List<ConversationState.Row> missing = new ArrayList<>();
+        for (ConversationState.Row row : saved) {
+            Thread thread = byId.get(row.thread);
+            if (thread != null && row.recipients.equals(identity(identities, thread))) result.put(row.thread, row);
+            else missing.add(row);
+        }
+        if (missing.isEmpty()) return result;
+
+        // A provider restore can reuse an old id for somebody else. Move only an unambiguous match.
+        Map<String, Long> candidates = new HashMap<>();
+        Set<String> ambiguous = new HashSet<>();
+        for (Thread thread : threads) {
+            if (java.lang.Thread.currentThread().isInterrupted()) return result;
+            long id = thread.getIdAsLong();
+            if (result.containsKey(id)) continue;
+            String recipients = identity(identities, thread);
+            if (!recipients.isEmpty() && candidates.putIfAbsent(recipients, id) != null) ambiguous.add(recipients);
+        }
+        for (ConversationState.Row row : missing) {
+            Long id = candidates.get(row.recipients);
+            if (id == null || ambiguous.contains(row.recipients)) continue;
+            store.rekey(row, id);
+            result.put(id, row);
+        }
+        return result;
+    }
+
+    private String identity(Map<Long, String> identities, Thread thread) {
+        return identities.computeIfAbsent(thread.getIdAsLong(), ignored -> recipients(thread));
+    }
+
+    private boolean unarchiveIfReceived(Thread thread, ConversationState.Row row) {
+        Text latest = thread.getLatestMessage();
+        if (latest == null || latest.getTimestamp() <= row.archivedAt) return false;
+        if (latest.isIncoming()) return store.clearArchive(row);
+        // Catch a new incoming message even if a later reply already heads the restored thread.
+        try (Text.TextCursor cursor = manager.getMessageCursor(thread)) {
+            if (cursor.moveToLast()) {
+                do {
+                    Text message = cursor.getText();
+                    if (message.getTimestamp() <= row.archivedAt) break;
+                    if (message.isIncoming()) return store.clearArchive(row);
+                } while (!java.lang.Thread.currentThread().isInterrupted() && cursor.moveToPrevious());
+            }
+        }
+        return false;
+    }
+
+    private String recipients(Thread thread) {
+        Text latest = thread.getLatestMessage();
+        return latest == null ? "" : recipients(manager, latest);
+    }
+
+    private static String recipients(TextManager manager, Text latest) {
+        Set<String> parts = new TreeSet<>();
+        for (Contact member : manager.getMembersExceptMe(latest).get()) {
+            String address = member.getNumber();
+            if (TextUtils.isEmpty(address)) continue;
+            String trimmed = address.trim();
+            String normalized = trimmed.matches("[+0-9(). -]+")
+                    ? PhoneNumberUtils.normalizeNumber(trimmed) : trimmed.toLowerCase(Locale.ROOT);
+            if (!normalized.isEmpty()) parts.add(normalized);
+        }
+        return TextUtils.join("\n", parts);
+    }
+
+    static final class Result {
+        final List<Thread> threads;
+        final Set<Long> pinned;
+
+        Result(List<Thread> threads, Set<Long> pinned) {
+            this.threads = threads;
+            this.pinned = pinned;
+        }
+    }
+}

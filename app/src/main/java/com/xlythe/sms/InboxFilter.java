@@ -42,7 +42,7 @@ enum InboxFilter {
         return matches;
     }
 
-    private boolean matches(TextManager manager, Thread thread) {
+    boolean matches(TextManager manager, Thread thread) {
         if (this == ALL) return true;
         if (this == UNREAD) return manager.getUnreadCount(thread) > 0;
         Text latest = thread.getLatestMessage();

@@ -7,4 +7,10 @@
         android:title="@string/action_remove"
         android:orderInCategory="100"
         app:showAsAction="always" />
+    <item android:id="@+id/menu_pin"
+        android:title="@string/inbox_pin"
+        app:showAsAction="never" />
+    <item android:id="@+id/menu_archive"
+        android:title="@string/inbox_archive"
+        app:showAsAction="never" />
 </menu>
