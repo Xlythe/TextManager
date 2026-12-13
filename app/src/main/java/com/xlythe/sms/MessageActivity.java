@@ -129,6 +129,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     private int conversationColorPreset;
     private SendSimPicker mSendSim;
+    private boolean mHadPhoneAccess;
     private ScheduledMessagePanel mScheduledMessages;
     private boolean mSchedulingDraft;
 
@@ -238,6 +239,7 @@ public class MessageActivity extends ThemedMessagingActivity
             Text.TextCursor updated = mManager.getMessageCursor(mThread);
             boolean incomingBelow = !followingLatest && updated.hasNewIncomingAtEnd(mAdapter.getCursor());
             mAdapter.swapCursor(updated);
+            if (mSendSim != null) mSendSim.refreshService();
             refreshSmartReplies();
             invalidateOptionsMenu();
             // Messages that arrive while the conversation is in the background stay unread.
@@ -462,9 +464,8 @@ public class MessageActivity extends ThemedMessagingActivity
         mAdapter = new MessageAdapter(this, mManager.getMessageCursor(mThread));
         mAdapter.setOnClickListener(this);
         mRecyclerView.setTextAdapter(mAdapter);
-        View serviceBanner = findViewById(R.id.sms_service_retry_banner);
         mManager.waitingForSmsService(mThread).observe(this,
-                waiting -> serviceBanner.setVisibility(Boolean.TRUE.equals(waiting) ? View.VISIBLE : View.GONE));
+                waiting -> mSendSim.setWaitingForService(Boolean.TRUE.equals(waiting)));
         if (savedInstanceState == null && getIntent().hasExtra(EXTRA_SEARCH_MATCH)) {
             long match = getIntent().getLongExtra(EXTRA_SEARCH_MATCH, RecyclerView.NO_ID);
             int position = mAdapter.findMessagePosition(match);
@@ -535,6 +536,7 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     private void showConversationIdentity(Set<Contact> recipients, String name) {
+        mHadPhoneAccess = SendSimPicker.hasPhoneAccess(this);
         if (mConversationTitle != null) mToolbar.removeView(mConversationTitle);
         mDialNumber = null;
         Configuration configuration = getResources().getConfiguration();
@@ -1172,6 +1174,11 @@ public class MessageActivity extends ThemedMessagingActivity
         if (conversationColorPreset != ColorUtils.selectedPreset(this, mThread.getIdAsLong())) {
             recreate();
             return;
+        }
+        // The SIM picker and system settings can grant access without opening group info.
+        if (mHadPhoneAccess != SendSimPicker.hasPhoneAccess(this)) {
+            refreshContactNames();
+            setResult(RESULT_OK);
         }
         // A bubble lasts only as long as its notification, so a conversation open in a bubble leaves
         // the notification posted. Android keeps it out of the shade while the bubble is open.

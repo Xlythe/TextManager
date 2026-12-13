@@ -13,12 +13,15 @@ import android.app.Application;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Looper;
+import android.telephony.PhoneStateListener;
+import android.telephony.ServiceState;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.menu.MenuBuilder;
@@ -80,6 +83,43 @@ public class SendSimPickerTest {
 
     @After public void tearDown() {
         controller.pause().stop().destroy();
+    }
+
+    @Test public void serviceWarningFollowsTheSelectedSimAndIgnoresThePreviousListener() {
+        TextView banner = new TextView(activity);
+        banner.setId(R.id.sms_service_retry_banner);
+        activity.setContentView(banner);
+        TelephonyManager phone = activity.getSystemService(TelephonyManager.class);
+        ShadowTelephonyManager telephony = Shadow.extract(phone);
+        telephony.setTelephonyManagerForSubscriptionId(4, phone);
+        telephony.setTelephonyManagerForSubscriptionId(7, phone);
+        AtomicInteger recent = new AtomicInteger(4);
+        SendSimPicker picker = new SendSimPicker(activity, "56", recent::get);
+        PhoneStateListener original = telephony.getListener();
+        assertNotNull(original);
+        ServiceState offline = new ServiceState();
+        offline.setStateOff();
+        original.onServiceStateChanged(offline);
+        assertEquals(View.VISIBLE, banner.getVisibility());
+        assertEquals(activity.getString(R.string.send_sim_radio_off, "SIM 1"), banner.getText().toString());
+
+        recent.set(7);
+        picker.refreshService();
+        PhoneStateListener current = telephony.getListener();
+        assertNotNull(current);
+        ServiceState online = new ServiceState();
+        online.setState(ServiceState.STATE_IN_SERVICE);
+        current.onServiceStateChanged(online);
+        original.onServiceStateChanged(offline);
+        assertEquals(View.GONE, banner.getVisibility());
+        offline.setStateOutOfService();
+        current.onServiceStateChanged(offline);
+        assertEquals(activity.getString(R.string.send_sim_no_service, "SIM 2"), banner.getText().toString());
+        picker.setWaitingForService(true);
+        current.onServiceStateChanged(online);
+        assertEquals(activity.getString(R.string.message_waiting_for_service), banner.getText().toString());
+        picker.setWaitingForService(false);
+        assertEquals(View.GONE, banner.getVisibility());
     }
 
     @Test public void automaticUsesTheActiveConversationLineBeforeTheDefault() {

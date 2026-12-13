@@ -56,6 +56,18 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"/>
 
+            <Button
+                android:id="@+id/info_exclude_sims"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="start|center_vertical"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:text="@string/info_exclude_sims"
+                android:textAllCaps="false"
+                android:visibility="gone" />
+
             <!-- A row for each person, from info_participant. -->
             <LinearLayout
                 android:layout_marginTop="16dp"
