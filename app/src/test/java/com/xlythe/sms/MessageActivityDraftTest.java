@@ -4,8 +4,11 @@ import static org.junit.Assert.assertEquals;
 
 import android.Manifest;
 import android.app.Application;
+import android.app.Dialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ProviderInfo;
+import android.provider.Telephony;
 import android.widget.EditText;
 
 import com.xlythe.textmanager.text.ShadowTextManager;
@@ -24,16 +27,27 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowApplication;
 import org.robolectric.shadows.ShadowContentResolver;
+import org.robolectric.shadows.ShadowDialog;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(shadows = {ShadowTextManager.class})
+@Config(shadows = {ShadowTextManager.class, MessageActivityDraftTest.LegacySms.class})
 public class MessageActivityDraftTest {
+    @Implements(value = Telephony.Sms.class, maxSdk = 28)
+    public static class LegacySms {
+        @Implementation
+        protected static String getDefaultSmsPackage(Context context) {
+            return context.getPackageName();
+        }
+    }
+
     // The application the activity runs in; it holds the permissions and providers set up below.
     private final Application context = RuntimeEnvironment.getApplication();
 
@@ -87,6 +101,18 @@ public class MessageActivityDraftTest {
 
         assertEquals("", composer(open(43)).getText().toString());
         assertEquals("see you at", composer(open(42)).getText().toString());
+    }
+
+    @Test
+    public void cancellingScheduleKeepsTheDraftInTheComposer() {
+        TelephonyTestSetup.install(context);
+        MessageActivity activity = open(42);
+        composer(activity).setText("see you at noon");
+        org.junit.Assert.assertTrue(activity.findViewById(R.id.send).performLongClick());
+        Dialog picker = ShadowDialog.getLatestDialog();
+        picker.findViewById(R.id.schedule_cancel).performClick();
+        assertEquals("see you at noon", composer(activity).getText().toString());
+        assertEquals("see you at noon", Drafts.get(context, "42"));
     }
 
     @Test

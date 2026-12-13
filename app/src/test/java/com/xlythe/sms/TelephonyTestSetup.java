@@ -10,6 +10,7 @@ import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Build;
 
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowApplication;
@@ -30,12 +31,14 @@ final class TelephonyTestSetup {
                 Manifest.permission.POST_NOTIFICATIONS);
         ShadowPackageManager packages = Shadow.extract(context.getPackageManager());
         packages.setSystemFeature(PackageManager.FEATURE_TELEPHONY, true);
-        ShadowRoleManager roles = Shadow.extract(context.getSystemService(RoleManager.class));
-        roles.addAvailableRole(RoleManager.ROLE_SMS);
-        roles.addHeldRole(RoleManager.ROLE_SMS);
         for (String authority : new String[] {"sms", "mms", "mms-sms"}) {
             register(context, authority, new NoMessages());
         }
+        // Older devices ask Telephony.Sms for the default app instead.
+        if (Build.VERSION.SDK_INT < 29) return null;
+        ShadowRoleManager roles = Shadow.extract(context.getSystemService(RoleManager.class));
+        roles.addAvailableRole(RoleManager.ROLE_SMS);
+        roles.addHeldRole(RoleManager.ROLE_SMS);
         return roles;
     }
 

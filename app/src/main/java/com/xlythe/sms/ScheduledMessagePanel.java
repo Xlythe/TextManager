@@ -1,10 +1,7 @@
 package com.xlythe.sms;
 
-import android.app.DatePickerDialog;
-import android.app.TimePickerDialog;
 import android.content.Context;
 import android.text.TextUtils;
-import android.text.format.DateFormat;
 import android.text.format.DateUtils;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
@@ -14,8 +11,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AppCompatActivity;
-
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.xlythe.textmanager.text.Attachment;
@@ -24,7 +19,6 @@ import com.xlythe.textmanager.text.TextManager;
 import com.xlythe.textmanager.text.Thread;
 
 import java.io.IOException;
-import java.util.Calendar;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -35,7 +29,7 @@ import java.util.function.LongConsumer;
 public final class ScheduledMessagePanel extends ScrollView {
     private static final Executor EDITS = Executors.newSingleThreadExecutor();
     private final LinearLayout rows;
-    private AppCompatActivity activity;
+    private MessageActivity activity;
     private TextManager messages;
     private Thread thread;
 
@@ -46,7 +40,7 @@ public final class ScheduledMessagePanel extends ScrollView {
         addView(rows, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
     }
 
-    void bind(AppCompatActivity activity, TextManager messages, Thread thread) {
+    void bind(MessageActivity activity, TextManager messages, Thread thread) {
         this.activity = activity;
         this.messages = messages;
         this.thread = thread;
@@ -61,24 +55,8 @@ public final class ScheduledMessagePanel extends ScrollView {
     }
 
     void chooseTime(long defaultTime, LongConsumer selected) {
-        Calendar time = Calendar.getInstance();
-        time.setTimeInMillis(defaultTime);
-        DatePickerDialog date = new DatePickerDialog(activity, (picker, year, month, day) -> {
-            time.set(year, month, day);
-            new TimePickerDialog(activity, (clock, hour, minute) -> {
-                time.set(Calendar.HOUR_OF_DAY, hour);
-                time.set(Calendar.MINUTE, minute);
-                time.set(Calendar.SECOND, 0);
-                time.set(Calendar.MILLISECOND, 0);
-                if (time.getTimeInMillis() <= System.currentTimeMillis()) {
-                    announce(R.string.scheduled_message_future_time);
-                    return;
-                }
-                selected.accept(time.getTimeInMillis());
-            }, time.get(Calendar.HOUR_OF_DAY), time.get(Calendar.MINUTE), DateFormat.is24HourFormat(activity)).show();
-        }, time.get(Calendar.YEAR), time.get(Calendar.MONTH), time.get(Calendar.DAY_OF_MONTH));
-        date.getDatePicker().setMinDate(System.currentTimeMillis());
-        date.show();
+        new SchedulePicker(activity, defaultTime, activity.conversationColor(), activity.messagingTheme(),
+                messages.canScheduleExactMessages(), selected).show();
     }
 
     void schedule(String body, List<Attachment> attachments, int subscription, long time,
