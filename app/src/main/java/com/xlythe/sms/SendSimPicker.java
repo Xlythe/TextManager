@@ -11,6 +11,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.telephony.PhoneStateListener;
+import android.telephony.ServiceState;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
@@ -18,6 +20,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -55,10 +58,17 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     private final SubscriptionManager.OnSubscriptionsChangedListener listener =
             new SubscriptionManager.OnSubscriptionsChangedListener() {
                 @Override public void onSubscriptionsChanged() {
+                    refreshService();
                     activity.invalidateOptionsMenu();
                     if (settingsChanged != null) settingsChanged.run();
                 }
             };
+    @Nullable private final TextView serviceBanner;
+    @Nullable private TelephonyManager watchedPhone;
+    @Nullable private PhoneStateListener serviceListener;
+    private int watchedId = INVALID_SUBSCRIPTION_ID;
+    private boolean waitingForService;
+    @Nullable private CharSequence serviceWarning;
     private int selected;
     private boolean listening;
     @Nullable private Runnable afterPermission;
@@ -79,6 +89,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     private SendSimPicker(AppCompatActivity activity, @Nullable String threadId,
             IntSupplier conversationSim, int selected, @Nullable Runnable settingsChanged) {
         this.activity = activity;
+        serviceBanner = activity.findViewById(R.id.sms_service_retry_banner);
         this.threadId = threadId;
         this.conversationSim = conversationSim;
         this.selected = selected;
@@ -92,6 +103,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
 
     @Override public void onStart(@NonNull LifecycleOwner owner) {
         observeSubscriptions();
+        refreshService();
         activity.invalidateOptionsMenu();
         if (settingsChanged != null) settingsChanged.run();
     }
@@ -113,6 +125,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     }
 
     @Override public void onStop(@NonNull LifecycleOwner owner) {
+        stopWatchingService();
         if (listening) {
             subscriptions.removeOnSubscriptionsChangedListener(listener);
             listening = false;
@@ -199,6 +212,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
         if (!activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
         if (granted) {
             observeSubscriptions();
+            refreshService();
             activity.invalidateOptionsMenu();
             if (continuation != null) {
                 // Wait for the toolbar to rebuild before opening a menu anchored to one of its items.
@@ -334,7 +348,96 @@ final class SendSimPicker implements DefaultLifecycleObserver {
         } else {
             preferences.edit().putInt(threadId, id).apply();
         }
+        refreshService();
         activity.invalidateOptionsMenu();
+    }
+
+    void setWaitingForService(boolean waiting) {
+        waitingForService = waiting;
+        renderServiceBanner();
+    }
+
+    private void renderServiceBanner() {
+        if (serviceBanner == null) return;
+        CharSequence message = waitingForService
+                ? activity.getText(R.string.message_waiting_for_service) : serviceWarning;
+        serviceBanner.setText(message);
+        serviceBanner.setVisibility(TextUtils.isEmpty(message) ? View.GONE : View.VISIBLE);
+    }
+
+    // Listen on the same subscription Send would choose. A carrier may route SMS over Wi-Fi,
+    // so lack of cellular service is an advisory and Android still decides the send result.
+    @android.annotation.SuppressLint("MissingPermission") // canReadSims checks READ_PHONE_STATE.
+    @SuppressWarnings("deprecation")
+    void refreshService() {
+        if (serviceBanner == null || !activity.getLifecycle().getCurrentState()
+                .isAtLeast(Lifecycle.State.STARTED)) return;
+        try {
+            // The service callback can be available even without permission to list every SIM.
+            List<SubscriptionInfo> lines = canReadSims() ? subscriptions.getActiveSubscriptionInfoList() : null;
+            int preferred = preference();
+            int recent = conversationSim.getAsInt();
+            int systemDefault = defaultSim();
+            int route = lines != null ? resolve(lines, preferred, recent, systemDefault)
+                    : preferred >= 0 ? preferred : recent >= 0 ? recent : systemDefault;
+            SubscriptionInfo line = lines == null ? null : find(lines, route);
+            if (route < 0 || (lines != null && line == null)) {
+                stopWatchingService();
+                if (lines != null && lines.isEmpty()) serviceWarning = activity.getText(R.string.send_sim_missing);
+                else if (preferred >= 0) serviceWarning = activity.getText(R.string.send_sim_unavailable);
+                renderServiceBanner();
+                return;
+            }
+            if (watchedId == route) return;
+            stopWatchingService();
+            TelephonyManager phone = activity.getSystemService(TelephonyManager.class);
+            if (phone == null) return;
+            watchedPhone = phone.createForSubscriptionId(route);
+            if (watchedPhone == null) return;
+            watchedId = route;
+            CharSequence label = line == null ? activity.getText(R.string.send_sim_label) : shortLabel(line);
+            serviceListener = new PhoneStateListener() {
+                @Override public void onServiceStateChanged(ServiceState state) {
+                    if (serviceListener != this) return;
+                    int warning = serviceWarningFor(state);
+                    serviceWarning = warning == 0 ? null : activity.getString(warning, label);
+                    renderServiceBanner();
+                }
+            };
+            watchedPhone.listen(serviceListener, PhoneStateListener.LISTEN_SERVICE_STATE);
+        } catch (SecurityException | IllegalStateException | UnsupportedOperationException unavailable) {
+            stopWatchingService();
+        }
+    }
+
+    private static int serviceWarningFor(@Nullable ServiceState state) {
+        if (state == null) return 0;
+        switch (state.getState()) {
+            case ServiceState.STATE_POWER_OFF:
+                return R.string.send_sim_radio_off;
+            case ServiceState.STATE_OUT_OF_SERVICE:
+            case ServiceState.STATE_EMERGENCY_ONLY:
+                return R.string.send_sim_no_service;
+            default:
+                return 0;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void stopWatchingService() {
+        PhoneStateListener previous = serviceListener;
+        serviceListener = null;
+        watchedId = INVALID_SUBSCRIPTION_ID;
+        serviceWarning = null;
+        renderServiceBanner();
+        if (watchedPhone != null && previous != null) {
+            try {
+                watchedPhone.listen(previous, PhoneStateListener.LISTEN_NONE);
+            } catch (SecurityException | IllegalStateException | UnsupportedOperationException ignored) {
+                // The SIM or its permission disappeared. Late callbacks are ignored above.
+            }
+        }
+        watchedPhone = null;
     }
 
     private List<SubscriptionInfo> activeSims() {
