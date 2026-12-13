@@ -1,5 +1,11 @@
 package com.xlythe.textmanager.text;
 
+import android.content.Context;
+import android.os.Build;
+import android.telephony.SubscriptionManager;
+import android.telephony.TelephonyManager;
+import android.text.TextUtils;
+
 import com.google.i18n.phonenumbers.NumberParseException;
 import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.google.i18n.phonenumbers.Phonenumber.PhoneNumber;
@@ -16,12 +22,48 @@ import java.util.Locale;
 public final class PhoneNumbers {
     private PhoneNumbers() {}
 
+    /**
+     * Formats a number for display using the default SMS SIM, then the network or locale.
+     * International numbers retain their calling code. Unrecognized addresses pass through.
+     */
+    public static String format(Context context, String number) {
+        return formatForRegion(number, dialingRegion(context, -1));
+    }
+
+    static String formatForRegion(String address, String region) {
+        PhoneNumber number = parse(address, region);
+        if (number == null) return address;
+        PhoneNumberUtil util = PhoneNumberUtil.getInstance();
+        return util.formatInOriginalFormat(number, region.toUpperCase(Locale.US));
+    }
+
+    static String dialingRegion(Context context, int subscription) {
+        try {
+            if (Build.VERSION.SDK_INT >= 24 && subscription < 0) {
+                subscription = SubscriptionManager.getDefaultSmsSubscriptionId();
+            }
+            TelephonyManager phone = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
+            if (phone != null) {
+                if (Build.VERSION.SDK_INT >= 24 && subscription >= 0) phone = phone.createForSubscriptionId(subscription);
+                if (phone != null) {
+                    String iso = phone.getSimCountryIso();
+                    if (!TextUtils.isEmpty(iso)) return iso;
+                    iso = phone.getNetworkCountryIso();
+                    if (!TextUtils.isEmpty(iso)) return iso;
+                }
+            }
+        } catch (SecurityException | UnsupportedOperationException unavailable) {
+            // Devices without a usable telephony subscription can still resolve local contacts.
+        }
+        return Locale.getDefault().getCountry();
+    }
+
     private static PhoneNumber parse(String address, String region) {
         if (address == null || !address.matches("[+\\p{Nd}() .\\-/]+")) return null;
         PhoneNumberUtil util = PhoneNumberUtil.getInstance();
         try {
             PhoneNumber number =
-                    util.parse(address, region == null ? "ZZ" : region.toUpperCase(Locale.US));
+                    util.parseAndKeepRawInput(address, region == null ? "ZZ" : region.toUpperCase(Locale.US));
             return util.isPossibleNumberWithReason(number)
                             == PhoneNumberUtil.ValidationResult.IS_POSSIBLE
                     ? number
