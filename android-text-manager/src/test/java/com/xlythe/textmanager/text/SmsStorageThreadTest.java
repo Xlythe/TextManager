@@ -9,14 +9,12 @@ import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.Looper;
 
-import com.xlythe.textmanager.text.receiver.SmsReceiver;
 import com.xlythe.textmanager.text.util.Utils;
 
 import org.junit.Before;
@@ -36,7 +34,7 @@ import java.util.concurrent.TimeUnit;
 
 /** Where an incoming SMS is written, which must not be the main thread. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 35, manifest = Config.NONE)
+@Config(sdk = 35)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class SmsStorageThreadTest {
     /** The app receiving the message. */
@@ -58,8 +56,7 @@ public class SmsStorageThreadTest {
 
     @Test
     public void anIncomingMessageIsStoredOffTheMainThreadAndStillAnnounced() throws Exception {
-        context.registerReceiver(new SmsReceiver(), new IntentFilter("android.provider.Telephony.SMS_DELIVER"),
-                Context.RECEIVER_NOT_EXPORTED);
+        // The library manifest already registers the SMS delivery receiver.
         byte[] pdu = Utils.hexToBytes("00000B916105550521F30008621172300000000400410042");
         context.sendBroadcast(new Intent("android.provider.Telephony.SMS_DELIVER")
                 .setPackage(context.getPackageName())
