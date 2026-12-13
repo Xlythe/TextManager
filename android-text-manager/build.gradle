@@ -35,6 +35,7 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
     testOptions {
+        unitTests.includeAndroidResources = true
         unitTests.all {
             // A test that runs on every SDK from its minSdk keeps one Android framework per SDK loaded.
             maxHeapSize = "3g"
