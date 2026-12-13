@@ -929,7 +929,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
         if (TelephonyPermissions.has(mContext, Manifest.permission.READ_CONTACTS)) {
             try {
                 Cursor c = mContext.getContentResolver().query(uri, null, selection, null, order.getKey());
-                if (c != null) return new Contact.ContactCursor(c);
+                if (c != null) return new Contact.ContactCursor(c, dialingRegion(-1));
             } catch (SecurityException revoked) {
                 // Return an empty cursor if the grant changed during the query.
             }
@@ -958,21 +958,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
     }
 
     String dialingRegion(int subscription) {
-        try {
-            TelephonyManager phone = (TelephonyManager) mContext.getSystemService(Context.TELEPHONY_SERVICE);
-            if (phone != null) {
-                if (Build.VERSION.SDK_INT >= 24 && subscription >= 0) phone = phone.createForSubscriptionId(subscription);
-                if (phone != null) {
-                    String iso = phone.getSimCountryIso();
-                    if (!TextUtils.isEmpty(iso)) return iso;
-                    iso = phone.getNetworkCountryIso();
-                    if (!TextUtils.isEmpty(iso)) return iso;
-                }
-            }
-        } catch (SecurityException | UnsupportedOperationException unavailable) {
-            // Devices without a usable telephony subscription can still resolve local contacts.
-        }
-        return Locale.getDefault().getCountry();
+        return PhoneNumbers.dialingRegion(mContext, subscription);
     }
 
     public Contact lookupContact(String address, int subscriptionId) {
@@ -995,9 +981,9 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
 
     private Contact lookupAddress(String address, int subscriptionId) {
         if (TextUtils.isEmpty(address)) return Contact.UNKNOWN;
-        Contact fallback = new Contact(address);
-        if (!TelephonyPermissions.has(mContext, Manifest.permission.READ_CONTACTS)) return fallback;
         String region = dialingRegion(subscriptionId);
+        Contact fallback = new Contact(address, null, null, region);
+        if (!TelephonyPermissions.has(mContext, Manifest.permission.READ_CONTACTS)) return fallback;
         String key = PhoneNumbers.normalize(address, region);
         boolean email = address.contains("@");
         Uri base = email ? ContactsContract.CommonDataKinds.Email.CONTENT_LOOKUP_URI
@@ -1008,7 +994,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
                 String stored = email ? rows.getString(rows.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Email.ADDRESS))
                         : rows.getString(rows.getColumnIndexOrThrow(ContactsContract.PhoneLookup.NUMBER));
                 if (email ? address.equalsIgnoreCase(stored) : key.equals(PhoneNumbers.normalize(stored, region))) {
-                    return new Contact(address, rows);
+                    return new Contact(address, rows, region);
                 }
             }
         } catch (SecurityException revoked) {
@@ -1020,7 +1006,7 @@ public class TextManager implements MessageManager<Text, Thread, Contact> {
             for (Contact sim : matches) {
                 if (key.equals(PhoneNumbers.normalize(sim.getNumber(), region))) {
                     if (match != null) return fallback;
-                    match = new Contact(address, sim.getDisplayName(), sim.getSimRecordUri());
+                    match = new Contact(address, sim.hasName() ? sim.getDisplayName() : null, sim.getSimRecordUri(), region);
                 }
             }
             if (match != null) return match;

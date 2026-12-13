@@ -2,7 +2,6 @@ package com.xlythe.sms.view;
 
 import android.app.Dialog;
 import android.content.Context;
-import android.telephony.PhoneNumberUtils;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.view.LayoutInflater;
@@ -19,6 +18,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.xlythe.sms.R;
 import com.xlythe.sms.adapter.MessageAdapter;
 import com.xlythe.textmanager.text.Contact;
+import com.xlythe.textmanager.text.PhoneNumbers;
 import com.xlythe.textmanager.text.Status;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
@@ -26,7 +26,6 @@ import com.xlythe.textmanager.text.TextManager;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * The details of one message, from its long-press card: what kind it is, who it's from or to, when
@@ -75,7 +74,7 @@ public final class MessageDetails {
     private static String people(Context context, Collection<Contact> contacts) {
         List<String> lines = new ArrayList<>();
         for (Contact contact : contacts) {
-            String number = number(contact);
+            String number = contact.hasName() ? PhoneNumbers.format(context, contact.getNumber()) : null;
             lines.add(contact.hasName() && !TextUtils.isEmpty(number)
                     ? context.getString(R.string.message_details_person, contact.getDisplayName(), number)
                     : contact.getDisplayName());
@@ -84,15 +83,6 @@ public final class MessageDetails {
     }
 
     /** The contact's number, formatted as the user's country writes it where it can be. */
-    private static String number(Contact contact) {
-        String number = contact.getNumber();
-        if (TextUtils.isEmpty(number) || !PhoneNumberUtils.isGlobalPhoneNumber(number)) {
-            return number;
-        }
-        String formatted = PhoneNumberUtils.formatNumber(number, Locale.getDefault().getCountry());
-        return TextUtils.isEmpty(formatted) ? number : formatted;
-    }
-
     private static String time(Context context, Text text) {
         return DateUtils.formatDateTime(context, text.getTimestamp(), DateUtils.FORMAT_SHOW_DATE
                 | DateUtils.FORMAT_SHOW_YEAR | DateUtils.FORMAT_SHOW_TIME);
