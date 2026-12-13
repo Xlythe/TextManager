@@ -37,12 +37,19 @@
                 android:hint="@string/compose_msg_hint_long"
                 android:imeOptions="flagNoExtractUi"
                 android:inputType="textAutoCorrect|textCapSentences|textMultiLine"
-                android:paddingStart="16dp"
+                android:paddingStart="@dimen/composer_editor_padding_start"
                 android:paddingTop="12dp"
                 android:paddingEnd="4dp"
                 android:paddingBottom="12dp"
                 android:textColorHint="@color/secondaryText"
                 android:textSize="16sp" />
+
+            <com.xlythe.sms.view.SmartReplyStrip
+                android:id="@+id/compact_smart_replies"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.8"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/composer_shortcuts"

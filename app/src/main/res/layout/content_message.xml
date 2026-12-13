@@ -14,6 +14,14 @@
 
     <include layout="@layout/conversation_transcript" />
 
+    <com.xlythe.sms.view.SmartReplyStrip
+        android:id="@+id/smart_replies"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/text_composer"
         android:background="@color/composer"

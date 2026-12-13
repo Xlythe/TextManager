@@ -7,19 +7,28 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
+import android.app.NotificationManager;
+import android.app.role.RoleManager;
 import android.content.ContentProvider;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
+import android.provider.Settings;
 import android.provider.Telephony;
+import android.view.Menu;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 
+import androidx.appcompat.view.menu.MenuBuilder;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -27,6 +36,8 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.xlythe.sms.util.ColorUtils;
 import com.xlythe.swap.SwapEditText;
 import com.xlythe.textmanager.text.Attachment;
@@ -43,10 +54,13 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowApplication;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowRoleManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -76,6 +90,60 @@ public class MessageActivityTest {
             info.authority = authority;
             provider.attachInfo(context, info);
             ShadowContentResolver.registerProviderInternal(authority, provider);
+        }
+    }
+
+    @Test
+    @Config(minSdk = 29, shadows = {FakeSmartReplies.class})
+    public void aSuggestionFillsADraftAndHidesTheChoices() {
+        allowSending();
+        messageTypes.add(Telephony.Sms.MESSAGE_TYPE_INBOX);
+        FakeSmartReplies.choices = Collections.singletonList("Sounds good");
+        try (ActivityController<MessageActivity> controller =
+                     Robolectric.buildActivity(MessageActivity.class, openConversation()).setup()) {
+            MessageActivity activity = controller.get();
+            View decor = activity.getWindow().getDecorView();
+            decor.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY));
+            decor.layout(0, 0, 1080, 1920);
+            ShadowLooper.idleMainLooper();
+            HorizontalScrollView replies = activity.findViewById(R.id.smart_replies);
+            assertEquals(View.VISIBLE, replies.getVisibility());
+            View button = ((ViewGroup) replies.getChildAt(0)).getChildAt(0);
+            assertTrue(button.performClick());
+            assertEquals("Sounds good", composer(controller).getText().toString());
+            assertEquals(View.GONE, replies.getVisibility());
+        }
+    }
+
+    @Test
+    @Config(minSdk = 29, qualifiers = "w780dp-h390dp", shadows = {FakeSmartReplies.class})
+    public void withoutSuggestionsTheCompactComposerHasNoChipSpace() {
+        allowSending();
+        messageTypes.add(Telephony.Sms.MESSAGE_TYPE_INBOX);
+        FakeSmartReplies.choices = Collections.emptyList();
+        try (ActivityController<MessageActivity> controller =
+                     Robolectric.buildActivity(MessageActivity.class, openConversation()).setup()) {
+            ShadowLooper.idleMainLooper();
+            View replies = controller.get().findViewById(R.id.compact_smart_replies);
+            assertEquals(View.GONE, replies.getVisibility());
+        }
+    }
+
+    private void allowSending() {
+        ShadowRoleManager roles = Shadow.extract(context.getSystemService(RoleManager.class));
+        roles.addAvailableRole(RoleManager.ROLE_SMS);
+        roles.addHeldRole(RoleManager.ROLE_SMS);
+        shadowOf(context.getPackageManager()).setSystemFeature(PackageManager.FEATURE_TELEPHONY, true);
+    }
+
+    @Implements(SmartReplies.class)
+    public static final class FakeSmartReplies {
+        static List<String> choices = Collections.emptyList();
+
+        @Implementation
+        protected static Task<List<String>> suggest(Context context, Text text) {
+            return Tasks.forResult(choices);
         }
     }
 
@@ -236,6 +304,57 @@ public class MessageActivityTest {
         MessageActivity activity = Robolectric.buildActivity(MessageActivity.class, open).create().get();
 
         assertTrue(activity.isFinishing());
+    }
+
+    @Test
+    public void conversationMuteMenuReflectsTheThreadAndItsExpiry() {
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(
+                MessageActivity.class, openConversation()).setup();
+        try {
+            MessageActivity activity = controller.get();
+            Menu menu = new MenuBuilder(activity);
+            activity.onCreateOptionsMenu(menu);
+            activity.onPrepareOptionsMenu(menu);
+            assertTrue(menu.findItem(R.id.action_mute_eight_hours).isVisible());
+
+            activity.onOptionsItemSelected(menu.findItem(R.id.action_mute_eight_hours));
+            assertTrue(ConversationNotifications.isMuted(context, "42"));
+            assertFalse(ConversationNotifications.isMuted(context, "43"));
+            activity.onPrepareOptionsMenu(menu);
+            assertTrue(menu.findItem(R.id.action_unmute).isVisible());
+            assertFalse(menu.findItem(R.id.action_mute_eight_hours).isVisible());
+
+            activity.onOptionsItemSelected(menu.findItem(R.id.action_unmute));
+            assertFalse(ConversationNotifications.isMuted(context, "42"));
+            ConversationNotifications.setMutedUntil(context, "42", System.currentTimeMillis() - 1);
+            activity.onPrepareOptionsMenu(menu);
+            assertFalse(menu.findItem(R.id.action_unmute).isVisible());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    @Config(minSdk = 26)
+    public void openingConversationSoundSettingsUsesTheContactLabel() {
+        ActivityController<MessageActivity> controller = Robolectric.buildActivity(
+                MessageActivity.class, openConversation()).setup();
+        try {
+            MessageActivity activity = controller.get();
+            Menu menu = new MenuBuilder(activity);
+            activity.onCreateOptionsMenu(menu);
+            activity.onOptionsItemSelected(menu.findItem(R.id.action_conversation_notification_settings));
+
+            Intent opened = shadowOf(activity).getNextStartedActivity();
+            assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, opened.getAction());
+            String channelId = opened.getStringExtra(Settings.EXTRA_CHANNEL_ID);
+            assertEquals("messages:42", channelId);
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            String label = manager.getNotificationChannel(channelId).getName().toString();
+            assertTrue(label.contains("555"));
+        } finally {
+            controller.pause().stop().destroy();
+        }
     }
 
     @Test

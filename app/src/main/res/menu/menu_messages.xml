@@ -16,6 +16,22 @@
           android:title="@string/conversation_details"
           android:orderInCategory="100"
           app:showAsAction="never" />
+    <item android:id="@+id/action_conversation_notifications"
+          android:title="@string/settings_notifications"
+          android:orderInCategory="105"
+          app:showAsAction="never">
+        <menu>
+            <item android:id="@+id/action_conversation_notification_settings"
+                  android:title="@string/conversation_notification_settings" />
+            <group android:id="@+id/conversation_mute_durations">
+                <item android:id="@+id/action_mute_one_hour" android:title="@string/conversation_mute_one_hour" />
+                <item android:id="@+id/action_mute_eight_hours" android:title="@string/conversation_mute_eight_hours" />
+                <item android:id="@+id/action_mute_always" android:title="@string/conversation_mute_always" />
+            </group>
+            <item android:id="@+id/action_unmute" android:title="@string/conversation_unmute"
+                  android:visible="false" />
+        </menu>
+    </item>
     <item android:id="@+id/action_conversation_spam"
           android:title="@string/spam_actions"
           android:orderInCategory="110"
