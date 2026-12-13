@@ -145,7 +145,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
         List<SubscriptionInfo> lines = activeSims();
         int preference = preference();
         item.setVisible(lines.size() > 1 || (!lines.isEmpty() && preference >= 0)
-                || (!canReadSims() && hasMultipleModems()));
+                || (!canReadSims() && hasMultipleModems(activity)));
         int route = resolve(lines, preference, conversationSim.getAsInt(), defaultSim());
         SubscriptionInfo line = find(lines, route);
         item.setTitle(line == null ? activity.getText(R.string.send_sim_choose) : shortLabel(line));
@@ -181,7 +181,7 @@ final class SendSimPicker implements DefaultLifecycleObserver {
         int preferred = preference();
         int recent = conversationSim.getAsInt();
         int systemDefault = defaultSim();
-        if (!canReadSims() && hasMultipleModems()
+        if (!canReadSims() && hasMultipleModems(activity)
                 && (preferred >= 0 || (recent < 0 && systemDefault < 0))) {
             requestPhonePermission(() -> send(origin, send));
             return;
@@ -233,10 +233,14 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     }
 
     @SuppressWarnings("deprecation")
-    private boolean hasMultipleModems() {
+    static boolean hasMultipleModems(Context activity) {
         TelephonyManager phone = activity.getSystemService(TelephonyManager.class);
         if (phone == null) return false;
-        return (Build.VERSION.SDK_INT >= 30 ? phone.getActiveModemCount() : phone.getPhoneCount()) > 1;
+        try {
+            return (Build.VERSION.SDK_INT >= 30 ? phone.getActiveModemCount() : phone.getPhoneCount()) > 1;
+        } catch (SecurityException | UnsupportedOperationException unavailable) {
+            return false;
+        }
     }
 
     /**
@@ -453,8 +457,12 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     }
 
     private boolean canReadSims() {
-        return subscriptions != null && ContextCompat.checkSelfPermission(
-                activity, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+        return subscriptions != null && hasPhoneAccess(activity);
+    }
+
+    static boolean hasPhoneAccess(Context context) {
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE)
+                == PackageManager.PERMISSION_GRANTED;
     }
 
     private int defaultSim() {

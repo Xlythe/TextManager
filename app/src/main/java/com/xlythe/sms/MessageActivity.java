@@ -129,6 +129,7 @@ public class MessageActivity extends ThemedMessagingActivity
 
     private int conversationColorPreset;
     private SendSimPicker mSendSim;
+    private boolean mHadPhoneAccess;
     private ScheduledMessagePanel mScheduledMessages;
     private boolean mSchedulingDraft;
 
@@ -535,6 +536,7 @@ public class MessageActivity extends ThemedMessagingActivity
     }
 
     private void showConversationIdentity(Set<Contact> recipients, String name) {
+        mHadPhoneAccess = SendSimPicker.hasPhoneAccess(this);
         if (mConversationTitle != null) mToolbar.removeView(mConversationTitle);
         mDialNumber = null;
         Configuration configuration = getResources().getConfiguration();
@@ -1172,6 +1174,11 @@ public class MessageActivity extends ThemedMessagingActivity
         if (conversationColorPreset != ColorUtils.selectedPreset(this, mThread.getIdAsLong())) {
             recreate();
             return;
+        }
+        // The SIM picker and system settings can grant access without opening group info.
+        if (mHadPhoneAccess != SendSimPicker.hasPhoneAccess(this)) {
+            refreshContactNames();
+            setResult(RESULT_OK);
         }
         // A bubble lasts only as long as its notification, so a conversation open in a bubble leaves
         // the notification posted. Android keeps it out of the shade while the bubble is open.
