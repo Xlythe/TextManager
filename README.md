@@ -7,7 +7,7 @@ Where to Download
 -----------------
 ```groovy
 dependencies {
-  implementation 'com.xlythe:android-text-manager:2.0.0'
+  implementation 'com.xlythe:android-text-manager:2.1.0'
 }
 ```
 
@@ -28,11 +28,11 @@ List<Thread> threads = manager.getThreads().get();
 List<Text> messages = manager.getMessages(thread).get();
 ```
 
-On the UI thread, pass a callback instead.
+You can also search across conversations. On the UI thread, pass a callback.
 
 ```java
-manager.getMessages(thread).get(messages -> {
-    // Show the messages in your conversation.
+manager.search("dinner").get(messages -> {
+    // Show the matching messages.
 });
 ```
 
@@ -43,13 +43,19 @@ Thread.ThreadCursor threads = manager.getThreadCursor();
 Text.TextCursor messages = manager.getMessageCursor(thread);
 ```
 
-Each message has a sender, body, attachments and timestamp.
+You can read the message and look up its sender on a background thread.
 
 ```java
 Contact sender = manager.getSender(text).get();
 text.getBody();
 text.getAttachments();
 text.getTimestamp();
+```
+
+To display a phone number, let TextManager pick the dialing region.
+
+```java
+String formatted = PhoneNumbers.format(context, number);
 ```
 
 Sending Messages
