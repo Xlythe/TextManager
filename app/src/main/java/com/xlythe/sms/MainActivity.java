@@ -135,6 +135,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
     private RecyclerView mRecyclerView;
     private MessagingPanes mPanes;
     private ThreadAdapter mAdapter;
+    private boolean mHadPhoneAccess;
     /** The list's section headers, once the list is built; null before that. */
     @Nullable
     private HeadersDecoration mHeaders;
@@ -142,6 +143,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         @SuppressLint("InlinedApi")
             @Override
         public void notifyDataChanged() {
+            mHadPhoneAccess = SendSimPicker.hasPhoneAccess(MainActivity.this);
             mThreads = mManager.getThreadCursor();
             mAdapter.swapCursor(mThreads);
                 refreshFilter(false);
@@ -348,6 +350,9 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
         // The list is built once. The observer keeps it current, so returning from a conversation
         // keeps its scroll position instead of stacking another adapter and set of decorations.
         boolean newAdapter = mAdapter == null;
+        boolean phoneAccess = SendSimPicker.hasPhoneAccess(this);
+        boolean phoneAccessChanged = mHadPhoneAccess != phoneAccess;
+        mHadPhoneAccess = phoneAccess;
         if (newAdapter) {
             mManager.registerObserver(mMessageObserver);
             mThreads = mManager.getThreadCursor();
@@ -362,7 +367,7 @@ public class MainActivity extends ThemedMessagingActivity implements ThreadAdapt
 
         boolean regainedAccess = !mFab.isEnabled();
         setComposeAvailable(true);
-        if (!newAdapter && regainedAccess) {
+        if (!newAdapter && (regainedAccess || phoneAccessChanged)) {
             mMessageObserver.notifyDataChanged();
         } else if (newAdapter || mInboxFilter == InboxFilter.PERSONAL
                 || mFolder != Folder.INBOX || mOrganization.hasSavedState()) {

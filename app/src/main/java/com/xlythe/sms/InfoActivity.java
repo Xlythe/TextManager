@@ -2,7 +2,6 @@ package com.xlythe.sms;
 
 import android.Manifest;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.telephony.PhoneNumberUtils;
@@ -51,6 +50,7 @@ import androidx.recyclerview.widget.RecyclerView;
 public class InfoActivity extends ThemedMessagingActivity {
     private TextManager manager;
     private Thread thread;
+    private boolean hadPhoneAccess;
     private final ActivityResultLauncher<String> readSims = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
                 if (!granted || thread == null) return;
@@ -134,14 +134,20 @@ public class InfoActivity extends ThemedMessagingActivity {
         });
     }
 
-    private boolean canOfferSimAccess() {
-        return Build.VERSION.SDK_INT >= 26 && checkSelfPermission(Manifest.permission.READ_PHONE_STATE)
-                != PackageManager.PERMISSION_GRANTED && SendSimPicker.hasMultipleModems(this);
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (thread != null && hadPhoneAccess != SendSimPicker.hasPhoneAccess(this)) {
+            showParticipants(manager.getMembersExceptMe(thread.getLatestMessage()).get());
+            setResult(RESULT_OK);
+        }
     }
 
     private void showParticipants(Set<Contact> contacts) {
-        findViewById(R.id.info_exclude_sims).setVisibility(
-                contacts.size() > 1 && canOfferSimAccess() ? View.VISIBLE : View.GONE);
+        hadPhoneAccess = SendSimPicker.hasPhoneAccess(this);
+        boolean offer = contacts.size() > 1 && Build.VERSION.SDK_INT >= 26
+                && !hadPhoneAccess && SendSimPicker.hasMultipleModems(this);
+        findViewById(R.id.info_exclude_sims).setVisibility(offer ? View.VISIBLE : View.GONE);
         final TextView name = findViewById(R.id.name);
         final ImageView icon = findViewById(R.id.icon);
 

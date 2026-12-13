@@ -32,6 +32,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.appbar.AppBarLayout;
+import com.xlythe.textmanager.text.TestThreads;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.Thread;
 
@@ -106,9 +107,7 @@ public class InfoActivityTest {
         }
     }
 
-    @Test
-    @Config(sdk = 29)
-    public void grantingPhoneAccessRefreshesTheGroupWithoutTheSecondSim() {
+    private void installTwoLines() {
         shadowOf(context).denyPermissions(Manifest.permission.READ_PHONE_STATE);
         TelephonyManager phone = context.getSystemService(TelephonyManager.class);
         ShadowTelephonyManager modem = shadowOf(phone);
@@ -123,7 +122,60 @@ public class InfoActivityTest {
         shadowOf(context.getSystemService(SubscriptionManager.class)).setActiveSubscriptionInfos(
                 ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(1).buildSubscriptionInfo(),
                 ShadowSubscriptionManager.SubscriptionInfoBuilder.newBuilder().setId(2).buildSubscriptionInfo());
+    }
 
+    @Test
+    @Config(sdk = 29)
+    public void groupInfoTracksPhoneAccessChangedInSettings() {
+        installTwoLines();
+        try (ActivityController<InfoActivity> group = open("+12025550102", "+12025550147", "+12025550148")) {
+            InfoActivity info = group.get();
+            ViewGroup rows = info.findViewById(R.id.holder);
+            group.pause();
+            shadowOf(context).grantPermissions(Manifest.permission.READ_PHONE_STATE);
+            group.resume();
+            assertEquals(2, rows.getChildCount());
+            assertEquals(View.GONE, info.findViewById(R.id.info_exclude_sims).getVisibility());
+            assertEquals(Activity.RESULT_OK, shadowOf(info).getResultCode());
+
+            group.pause();
+            shadowOf(context).denyPermissions(Manifest.permission.READ_PHONE_STATE);
+            group.resume();
+            assertEquals(3, rows.getChildCount());
+            assertEquals(View.VISIBLE, info.findViewById(R.id.info_exclude_sims).getVisibility());
+        }
+    }
+
+    @Test
+    @Config(sdk = 29)
+    public void grantingAccessOutsideInfoUpdatesTheOpenConversationAndSignalsTheInbox() {
+        installTwoLines();
+        Text latest = new Text.Builder().addRecipients(context, "+12025550102", "+12025550147", "+12025550148")
+                .message("Hi").build();
+        Intent intent = new Intent(context, MessageActivity.class)
+                .putExtra(MessageActivity.EXTRA_THREAD, TestThreads.of(latest.getThreadIdAsLong(), latest));
+        try (ActivityController<MessageActivity> chat = Robolectric.buildActivity(MessageActivity.class, intent).setup()) {
+            MessageActivity activity = chat.get();
+            assertTrue(titleDigits(activity).contains("5550102"));
+            chat.pause();
+            shadowOf(context).grantPermissions(Manifest.permission.READ_PHONE_STATE);
+            chat.resume();
+            assertFalse(titleDigits(activity).contains("5550102"));
+            assertTrue(titleDigits(activity).contains("5550147"));
+            assertTrue(titleDigits(activity).contains("5550148"));
+            assertEquals(Activity.RESULT_OK, shadowOf(activity).getResultCode());
+        }
+    }
+
+    private static String titleDigits(MessageActivity activity) {
+        TextView name = activity.findViewById(R.id.conversation_name);
+        return name.getText().toString().replaceAll("[^0-9]", "");
+    }
+
+    @Test
+    @Config(sdk = 29)
+    public void grantingPhoneAccessRefreshesTheGroupWithoutTheSecondSim() {
+        installTwoLines();
         try (ActivityController<InfoActivity> group = open("+12025550102", "+12025550147", "+12025550148")) {
             InfoActivity info = group.get();
             ViewGroup rows = info.findViewById(R.id.holder);

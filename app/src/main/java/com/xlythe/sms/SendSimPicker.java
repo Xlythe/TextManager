@@ -354,8 +354,12 @@ final class SendSimPicker implements DefaultLifecycleObserver {
     }
 
     private boolean canReadSims() {
-        return subscriptions != null && ContextCompat.checkSelfPermission(
-                activity, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+        return subscriptions != null && hasPhoneAccess(activity);
+    }
+
+    static boolean hasPhoneAccess(Context context) {
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE)
+                == PackageManager.PERMISSION_GRANTED;
     }
 
     private int defaultSim() {

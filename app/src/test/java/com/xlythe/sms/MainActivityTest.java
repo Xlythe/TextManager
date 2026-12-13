@@ -142,6 +142,28 @@ public class MainActivityTest {
     }
 
     @Test
+    public void changingPhoneAccessRebindsGroupRowsEvenWithNoNewMessages() {
+        shadowOf(context).denyPermissions(Manifest.permission.READ_PHONE_STATE);
+        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            RecyclerView list = controller.get().findViewById(R.id.list);
+            RecyclerView.Adapter<?> adapter = list.getAdapter();
+            int[] changes = {0};
+            adapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
+                @Override public void onChanged() {
+                    changes[0]++;
+                }
+            });
+            controller.pause().resume();
+            assertEquals(0, changes[0]);
+            controller.pause();
+            shadowOf(context).grantPermissions(Manifest.permission.READ_PHONE_STATE);
+            controller.resume();
+            assertSame(adapter, list.getAdapter());
+            assertEquals(1, changes[0]);
+        }
+    }
+
+    @Test
     public void theInboxSearchBarOpensSearchAndTheAvatarOpensSettings() {
         try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
