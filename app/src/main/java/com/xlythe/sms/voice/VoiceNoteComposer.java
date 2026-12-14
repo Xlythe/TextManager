@@ -15,6 +15,8 @@ import android.widget.ImageButton;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.view.HapticFeedbackConstantsCompat;
+import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 
 import com.xlythe.sms.R;
@@ -55,7 +57,13 @@ public final class VoiceNoteComposer extends Fragment {
         if (state != null) wave.restore(state.getFloatArray("levels"));
         sendButton = panel.findViewById(R.id.voice_send);
         sendButton.setOnClickListener(v -> send());
-        panel.findViewById(R.id.voice_discard).setOnClickListener(v -> close());
+        panel.findViewById(R.id.voice_discard).setOnClickListener(v -> {
+            if (recorder != null) {
+                discardRecording();
+                feedback(HapticFeedbackConstantsCompat.GESTURE_END);
+            }
+            close();
+        });
         if (draft != null) status.setText(R.string.voice_ready);
         record.setOnClickListener(v -> {
             if (recorder != null) finishRecording();
@@ -82,6 +90,11 @@ public final class VoiceNoteComposer extends Fragment {
         else status.setText(R.string.voice_permission);
     }
 
+    private void feedback(int effect) {
+        // A lifecycle save may stop the recorder without a user action.
+        if (isResumed() && record != null) ViewCompat.performHapticFeedback(record, effect);
+    }
+
     private void startRecording() {
         VoiceNoteButton.stopActive();
         File previous = draft;
@@ -102,6 +115,7 @@ public final class VoiceNoteComposer extends Fragment {
                 discardRecording();
                 render();
                 status.setText(R.string.voice_record_error);
+                feedback(HapticFeedbackConstantsCompat.REJECT);
             });
             next.prepare();
             next.start();
@@ -113,10 +127,12 @@ public final class VoiceNoteComposer extends Fragment {
             elapsed.setBase(SystemClock.elapsedRealtime());
             elapsed.start();
             status.setText(R.string.voice_recording);
+            feedback(HapticFeedbackConstantsCompat.GESTURE_START);
         } catch (RuntimeException | IOException e) {
             next.release();
             if (output != null) output.delete();
             status.setText(R.string.voice_record_error);
+            feedback(HapticFeedbackConstantsCompat.REJECT);
         }
         render();
     }
@@ -129,11 +145,13 @@ public final class VoiceNoteComposer extends Fragment {
         try {
             recorder.stop();
             status.setText(R.string.voice_ready);
+            feedback(HapticFeedbackConstantsCompat.GESTURE_END);
         } catch (RuntimeException e) {
             draft.delete();
             draft = null;
             duration = 0;
             status.setText(R.string.voice_record_error);
+            feedback(HapticFeedbackConstantsCompat.REJECT);
         } finally {
             recorder.release();
             recorder = null;
@@ -163,6 +181,7 @@ public final class VoiceNoteComposer extends Fragment {
                 discardRecording();
                 render();
                 status.setText(R.string.voice_record_error);
+                feedback(HapticFeedbackConstantsCompat.REJECT);
                 return;
             }
             wave.postDelayed(this, 100);
