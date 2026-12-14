@@ -26,7 +26,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import androidx.appcompat.widget.PopupMenu;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
@@ -318,7 +318,7 @@ public class ContactEditorActivity extends ThemedMessagingActivity {
             action.run();
             return;
         }
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.contact_editor_discard_title)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.contact_editor_discard, (dialog, which) -> action.run())
