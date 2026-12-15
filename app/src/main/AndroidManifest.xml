@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- SAO Launcher's menu libraries need a newer API; the card service that uses them is off below API 30. -->
+    <uses-sdk tools:overrideLibrary="com.xlythe.saolauncher.menu,com.xlythe.saolauncher.menu.compose,com.xlythe.saolauncher.menu.cards,com.xlythe.saolauncher.menu.embed" />
           
     <!-- Core messaging permissions granted to the selected default SMS app. -->
     <uses-permission android:name="android.permission.SEND_SMS" />
@@ -154,6 +158,21 @@
             <intent-filter>
                 <action android:name="android.service.chooser.ChooserTargetService"/>
             </intent-filter>
+        </service>
+
+        <!-- Fetch's card in SAO Launcher's menu. It's exported for the launcher, and
+             MenuCardService only draws for hosts signed like this app or listed as trusted. -->
+        <service
+            android:name=".MessagesCardService"
+            android:enabled="@bool/menu_card_enabled"
+            android:exported="true"
+            android:label="@string/app_name"
+            tools:targetApi="r">
+            <intent-filter>
+                <action android:name="com.xlythe.saolauncher.action.MENU_CARD" />
+            </intent-filter>
+            <meta-data android:name="com.xlythe.saolauncher.cards" android:value="messages" />
+            <meta-data android:name="com.xlythe.saolauncher.card_icon" android:value="message" />
         </service>
 
         <!-- For sending messages -->

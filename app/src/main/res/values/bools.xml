@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SAO Launcher embeds menu cards with SurfaceControlViewHost, from API 30. -->
+    <bool name="menu_card_enabled">false</bool>
+</resources>
