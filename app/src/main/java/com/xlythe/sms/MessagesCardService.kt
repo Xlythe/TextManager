@@ -44,6 +44,8 @@ import kotlin.math.roundToInt
  */
 @RequiresApi(Build.VERSION_CODES.R)
 class MessagesCardService : MenuCardService() {
+    override val trustedHosts: Set<String> = setOf(SAO_LAUNCHER_CERTIFICATE)
+
     @Composable
     override fun Card(key: String) {
         val launch = LocalCardLauncher.current

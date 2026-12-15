@@ -175,6 +175,15 @@
             <meta-data android:name="com.xlythe.saolauncher.card_icon" android:value="message" />
         </service>
 
+        <!-- Shares the phone's own number with SAO Launcher's player card. It's exported for the
+             launcher, and PlayerProfileProvider only answers hosts signed like this app or trusted. -->
+        <provider
+            android:name=".PlayerNumberProvider"
+            android:authorities="${applicationId}.saolauncher.player"
+            android:enabled="@bool/menu_card_enabled"
+            android:exported="true"
+            tools:targetApi="r" />
+
         <!-- For sending messages -->
         <activity
             android:name=".MessageActivity"
