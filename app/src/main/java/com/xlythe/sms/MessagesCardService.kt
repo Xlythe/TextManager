@@ -16,9 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.core.app.TaskStackBuilder
 import com.xlythe.saolauncher.menu.cards.Conversation
+import com.xlythe.saolauncher.menu.cards.MESSAGES_CARD_LIMIT
 import com.xlythe.saolauncher.menu.cards.MessagesCard
 import com.xlythe.saolauncher.menu.embed.LocalCardLauncher
+import com.xlythe.saolauncher.menu.embed.LocalCardStackLauncher
 import com.xlythe.saolauncher.menu.embed.MenuCardService
 import com.xlythe.sms.receiver.MessageReceiver
 import com.xlythe.sms.util.DateFormatter
@@ -44,6 +47,7 @@ class MessagesCardService : MenuCardService() {
     @Composable
     override fun Card(key: String) {
         val launch = LocalCardLauncher.current
+        val launchStack = LocalCardStackLauncher.current
         val manager = remember { TextManager.getInstance(this) }
         val inbox = Intent(this, MainActivity::class.java)
         val title = getString(R.string.app_name)
@@ -75,15 +79,22 @@ class MessagesCardService : MenuCardService() {
         MessagesCard(
             title,
             shown.map { it.conversation },
-            // Nothing is said while the first load runs, rather than claiming the inbox is empty.
-            if (threads == null) "" else getString(R.string.inbox_empty),
-            onConversation = { index ->
-                launch(Intent(this, MessageActivity::class.java).putExtra(MessageActivity.EXTRA_THREAD_ID, shown[index].id))
-            },
+            getString(R.string.inbox_empty),
+            onConversation = { index -> launchStack(conversationStack(shown[index].id)) },
             onCompose = { launch(Intent(this, ComposeActivity::class.java)) },
             onOpen = { launch(inbox) },
+            // Nothing is said while the first load runs, rather than claiming the inbox is empty.
+            loading = threads == null,
         )
     }
+
+    /** The conversation over the inbox, as a notification opens it, so Back reaches the inbox. */
+    private fun conversationStack(thread: String): List<Intent> =
+        TaskStackBuilder.create(this)
+            .addParentStack(MessageActivity::class.java)
+            .addNextIntent(Intent(this, MessageActivity::class.java).putExtra(MessageActivity.EXTRA_THREAD_ID, thread))
+            .intents
+            .toList()
 
     /** What the inbox would ask for before it shows threads, or null when it has everything. */
     private fun setupMessage(manager: TextManager): Int? = when {
@@ -102,14 +113,14 @@ class MessagesCardService : MenuCardService() {
         val threads = if (organization.hasSavedState()) {
             organization.load(InboxFilter.ALL, InboxOrganization.Folder.INBOX).threads
                 .filter { it.latestMessage != null }
-                .take(LISTED)
+                .take(MESSAGES_CARD_LIMIT)
         } else {
             manager.threadCursor.use { cursor ->
                 // The cursor comes back past its last row, having been read to find each latest message.
                 cursor.moveToPosition(-1)
                 generateSequence { if (cursor.moveToNext()) cursor.thread else null }
                     .filter { it.latestMessage != null }
-                    .take(LISTED)
+                    .take(MESSAGES_CARD_LIMIT)
                     .toList()
             }
         }
@@ -174,9 +185,6 @@ class MessagesCardService : MenuCardService() {
 
     private companion object {
         const val TAG = "MessagesCardService"
-
-        /** How many conversations the card lists. */
-        const val LISTED = 4
 
         /** The size, in dp, of the badge the card shows a contact's photo in. */
         const val BADGE_DP = 34
