@@ -224,6 +224,8 @@
     <string name="reaction_celebrate">Celebrate</string>
     <string name="reaction_fire">Fire</string>
     <string name="reaction_eyes">Eyes</string>
+    <string name="quick_reactions">Quick reactions</string>
+    <string name="remove_reaction">Remove your reaction</string>
     <string name="more_reactions">More reactions</string>
     <string name="inbox_archive">Archive</string>
     <string name="inbox_archive_empty">No archived conversations</string>

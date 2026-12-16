@@ -123,6 +123,36 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         private Text mText;
         private Context mContext;
         MessageAdapter.OnClickListener mListener;
+        @Nullable private TextView reactionBadge;
+        @Nullable private SmsReaction ownReaction;
+
+        public SmsReaction ownReaction() {
+            return ownReaction;
+        }
+
+        private void bindReactions(@Nullable String emoji, @Nullable SmsReaction own) {
+            ownReaction = own;
+            if (emoji == null) {
+                if (reactionBadge != null) reactionBadge.setVisibility(View.GONE);
+                return;
+            }
+            if (reactionBadge == null) {
+                android.widget.LinearLayout row = (android.widget.LinearLayout) itemView;
+                reactionBadge = new TextView(row.getContext());
+                reactionBadge.setTextSize(17);
+                reactionBadge.setBackgroundResource(R.drawable.reaction_badge);
+                android.widget.LinearLayout.LayoutParams params = new android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                params.gravity = mText.isIncoming() ? android.view.Gravity.START : android.view.Gravity.END;
+                params.setMarginStart(mText.isIncoming() ? row.getResources()
+                        .getDimensionPixelSize(R.dimen.message_sender_column) : 0);
+                params.topMargin = -Math.round(4 * row.getResources().getDisplayMetrics().density);
+                row.addView(reactionBadge, row.indexOfChild(mDate), params);
+            }
+            reactionBadge.setText(emoji);
+            reactionBadge.setVisibility(View.VISIBLE);
+        }
+
         public TextView mDate;
         public TextView mTextView;
         public FrameLayout mFrame;
@@ -717,10 +747,7 @@ public class MessageAdapter extends SelectableAdapter<Text, MessageAdapter.Messa
         Text text = getText(position);
         boolean selected = isSelected(text);
         holder.setMessage(mContext, text, selected);
-        String reactions = mReactions.emojiAt(position);
-        if (reactions != null && text.getBody() != null) {
-            holder.setBodyText(text.getBody() + "\n" + reactions);
-        }
+        holder.bindReactions(mReactions.emojiAt(position), mReactions.mineAt(position));
         holder.setTextScale(mTextScale);
         holder.shapeBubble(holder.getItemViewType(), text.isIncoming());
         int color;

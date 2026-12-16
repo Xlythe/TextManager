@@ -12,18 +12,28 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** The English text forms SMS uses for the original six message reactions. */
+/** The English text forms SMS uses for message reactions. */
 public enum SmsReaction {
     LOVE("❤️", "Loved", "Removed a heart from"),
     LIKE("👍", "Liked", "Removed a like from"),
     DISLIKE("👎", "Disliked", "Removed a dislike from"),
     LAUGH("😂", "Laughed at", "Removed a laugh from"),
     EMPHASIZE("‼️", "Emphasized", "Removed an exclamation from"),
-    QUESTION("❓", "Questioned", "Removed a question mark from");
+    QUESTION("❓", "Questioned", "Removed a question mark from"),
+    SURPRISE("😮"),
+    SAD("😢"),
+    THANKS("🙏"),
+    CELEBRATE("🎉"),
+    FIRE("🔥"),
+    EYES("👀");
 
     public final String emoji;
     private final String add;
     private final String remove;
+
+    SmsReaction(String emoji) {
+        this(emoji, "Reacted " + emoji + " to", "Removed " + emoji + " from");
+    }
 
     SmsReaction(String emoji, String add, String remove) {
         this.emoji = emoji;
@@ -35,6 +45,14 @@ public enum SmsReaction {
         return add + " “" + quote + "”";
     }
 
+    public String removal(String quote) {
+        return remove + " “" + quote + "”";
+    }
+
+    public String target(String description) {
+        return add + " " + description;
+    }
+
     @Nullable
     private static Event parse(@Nullable String body) {
         if (body == null || !body.endsWith("”") && !body.endsWith("\"")) return null;
@@ -43,8 +61,8 @@ public enum SmsReaction {
         String prefix = body.substring(0, start);
         String quote = body.substring(start + 2, body.length() - 1);
         for (SmsReaction reaction : values()) {
-            if (reaction.add.equals(prefix)) return new Event(reaction, quote, false);
-            if (reaction.remove.equals(prefix)) return new Event(reaction, quote, true);
+            if (reaction.add.equals(prefix) || ("Reacted " + reaction.emoji + " to").equals(prefix)) return new Event(reaction, quote, false);
+            if (reaction.remove.equals(prefix) || ("Removed " + reaction.emoji + " from").equals(prefix)) return new Event(reaction, quote, true);
         }
         return null;
     }
@@ -66,6 +84,12 @@ public enum SmsReaction {
         private final int count;
         @Nullable private final int[] rows;
         private final Map<Integer, String> reactions;
+
+        private final Map<Integer, SmsReaction> mine = new HashMap<>();
+
+        @Nullable public SmsReaction mineAt(int position) {
+            return mine.get(row(position));
+        }
 
         private Index(int count, @Nullable int[] rows, Map<Integer, String> reactions) {
             this.count = count;
@@ -143,12 +167,14 @@ public enum SmsReaction {
         }
 
         Map<Integer, String> reactions = new HashMap<>();
+        Index index = new Index(visible, rows, reactions);
         active.forEach((row, bySender) -> {
             if (bySender.isEmpty()) return;
+            if (bySender.containsKey("")) index.mine.put(row, bySender.get(""));
             Set<String> emoji = new LinkedHashSet<>();
             for (SmsReaction reaction : bySender.values()) emoji.add(reaction.emoji);
             reactions.put(row, android.text.TextUtils.join("  ", emoji));
         });
-        return new Index(visible, rows, reactions);
+        return index;
     }
 }

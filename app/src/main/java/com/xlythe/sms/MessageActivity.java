@@ -1077,6 +1077,9 @@ public class MessageActivity extends ThemedMessagingActivity
     public boolean onItemLongClicked(Text text, View... lifted) {
         // The row's handled long-click already plays Android's LONG_PRESS effect.
         Boolean starred = text.getIdAsLong() > 0 ? mOrganization.isStarred(text) : null;
+        RecyclerView.ViewHolder holder = lifted.length == 0 ? null : mRecyclerView.findContainingViewHolder(lifted[0]);
+        SmsReaction own = holder instanceof MessageAdapter.MessageViewHolder
+                ? ((MessageAdapter.MessageViewHolder) holder).ownReaction() : null;
         return MessageActions.show(this, lifted, text, mManager.isDefaultSmsPackage(), starred, new MessageActions.Listener() {
             @Override
             public void onCopy(@NonNull Text message) {
@@ -1114,11 +1117,15 @@ public class MessageActivity extends ThemedMessagingActivity
                 MessageDetails.show(MessageActivity.this, mManager, message);
             }
 
+            @Override public SmsReaction currentReaction() {
+                return own;
+            }
+
             @Override
             public void onReaction(@NonNull Text message, @NonNull MessageReaction reaction) {
                 View origin = lifted.length == 0 ? null : lifted[0];
                 chooseSendSubscription(origin, subscriptionId -> {
-                    mManager.send(reaction.smsBody(message)).usingSubscription(subscriptionId).to(mThread);
+                    mManager.send(reaction.smsBody(message, own)).usingSubscription(subscriptionId).to(mThread);
                     InteractionHaptics.confirm(mRecyclerView);
                 });
             }
