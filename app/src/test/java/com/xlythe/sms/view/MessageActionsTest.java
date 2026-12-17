@@ -353,6 +353,10 @@ public class MessageActionsTest {
         assertNotNull(card);
         idle();
         ViewGroup choices = card.findViewById(R.id.message_reaction_choices);
+        assertTrue(choices.getChildAt(6).performClick());
+        assertTrue(card.isShowing());
+        assertEquals("👎", ((android.widget.TextView) choices.getChildAt(0)).getText().toString());
+        assertTrue(choices.getChildAt(6).performClick());
         assertTrue(choices.getChildAt(0).performClick());
         assertFalse(card.isShowing());
         assertEquals("Loved “" + MESSAGE.getBody() + "”", body.get());

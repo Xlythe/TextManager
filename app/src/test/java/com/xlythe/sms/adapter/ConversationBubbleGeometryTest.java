@@ -33,6 +33,33 @@ public class ConversationBubbleGeometryTest {
     private final Context context = new ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.AppTheme);
 
     @Test
+    public void reactionsStayOutsideTheBodyAndHideWhenTheHolderIsReused() {
+        MatrixCursor rows = new MatrixCursor(new String[] {
+                android.provider.Telephony.MmsSms.TYPE_DISCRIMINATOR_COLUMN,
+                android.provider.Telephony.Sms.TYPE, android.provider.Telephony.Sms.BODY,
+                android.provider.Telephony.Sms.ADDRESS});
+        rows.addRow(new Object[]{"sms", 1, "Hello", "555"});
+        rows.addRow(new Object[]{"sms", 2, "Reacted 🎉 to “Hello”", "555"});
+        rows.addRow(new Object[]{"sms", 1, "Another", "555"});
+        MessageAdapter adapter = new MessageAdapter(context, new Text.TextCursor(rows, null) {
+            @Override public Text getText() {
+                return message(getPosition() == 0 ? "Hello" : "Another", getPosition() * 90000L, true, false);
+            }
+        });
+        assertEquals(2, adapter.getItemCount());
+        MessageAdapter.MessageViewHolder holder = bind(adapter, new FrameLayout(context), 0);
+        layout(holder.itemView);
+        assertEquals("Hello", ((android.widget.TextView) holder.itemView.findViewById(R.id.message)).getText().toString());
+        assertEquals(com.xlythe.sms.SmsReaction.CELEBRATE, holder.ownReaction());
+        android.widget.TextView badge = ReflectionHelpers.getField(holder, "reactionBadge");
+        assertEquals("🎉", badge.getText().toString());
+        assertEquals(View.VISIBLE, badge.getVisibility());
+        adapter.onBindViewHolder(holder, 1);
+        assertEquals(View.GONE, badge.getVisibility());
+        adapter.destroy();
+    }
+
+    @Test
     public void onlyConsecutiveMessagesFromTheSameDirectionShareCorners() {
         Text[] messages = {
                 message("First", 1000, true, false),
