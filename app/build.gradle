@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 apply plugin: 'jacoco'
 
 repositories {
@@ -70,6 +71,9 @@ dependencies {
     implementation 'com.google.android.gms:play-services-mlkit-smart-reply:16.0.0-beta1'
     implementation 'com.xlythe:extension-engine:1.0.0'
     implementation 'com.google.guava:guava:33.8.0-android'
+    // The card SAO Launcher's menu shows, drawn by MessagesCardService on API 30+.
+    implementation 'com.xlythe.saolauncher:menu-embed:0.1.0-SNAPSHOT'
+    implementation 'com.xlythe.saolauncher:menu-cards:0.1.0-SNAPSHOT'
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
     androidTestImplementation 'androidx.test:runner:1.7.0'
     androidTestImplementation 'androidx.test:rules:1.7.0'
