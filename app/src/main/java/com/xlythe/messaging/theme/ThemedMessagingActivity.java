@@ -53,6 +53,7 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.tabs.TabLayout;
 import com.xlythe.sms.R;
 import com.xlythe.sms.util.SystemBars;
+import java.lang.ref.WeakReference;
 import java.util.Objects;
 
 public class ThemedMessagingActivity extends AppCompatActivity {
@@ -66,8 +67,7 @@ public class ThemedMessagingActivity extends AppCompatActivity {
 
     // The conversation whose theme the screen shows, or -1 for the app-wide theme
     private long conversation = -1;
-    // Whether the screen is watching the manager for a change of the app-wide theme
-    private boolean watching;
+    @Nullable private SelectionObserver selectionObserver;
     // The theme the screen shows, or null for the app's own look
     @Nullable private MessagingTheme messagingTheme;
     // How many loads the screen has asked for, so only the latest one's theme is shown
@@ -93,10 +93,22 @@ public class ThemedMessagingActivity extends AppCompatActivity {
         if (messagingTheme != null && current != null) recolorText(current);
         if (messagingTheme != null) fitStatusBarStrip();
     };
-    // Loads the theme again when the manager says the app-wide theme changed
-    private final ContentObserver selectionObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
-        @Override public void onChange(boolean selfChange) { loadSelectedTheme(); }
-    };
+    // The system can retain the Binder transport even if registration was denied (for
+    // example when the manager is absent). Neither the transport nor a queued change
+    // should own the screen. Each start gets a new observer so old callbacks stay inert.
+    private static final class SelectionObserver extends ContentObserver {
+        private final WeakReference<ThemedMessagingActivity> owner;
+
+        SelectionObserver(ThemedMessagingActivity screen) {
+            super(new Handler(Looper.getMainLooper()));
+            owner = new WeakReference<>(screen);
+        }
+
+        @Override public void onChange(boolean selfChange) {
+            ThemedMessagingActivity screen = owner.get();
+            if (screen != null && screen.selectionObserver == this) screen.loadSelectedTheme();
+        }
+    }
 
     @Override protected void onCreate(Bundle state) {
         conversation = conversationIn(getIntent());
@@ -161,11 +173,23 @@ public class ThemedMessagingActivity extends AppCompatActivity {
 
     @Override protected void onStart() {
         super.onStart();
+        selectionObserver = new SelectionObserver(this);
         try {
             getContentResolver().registerContentObserver(MessagingTheme.SELECTIONS, true, selectionObserver);
-            watching = true;
-        } catch (SecurityException ignored) {
-            watching = false;
+        } catch (SecurityException unavailable) {
+            stopWatching();
+        }
+    }
+
+    private void stopWatching() {
+        SelectionObserver observer = selectionObserver;
+        selectionObserver = null;
+        if (observer == null) return;
+        // Unregister also releases the local transport created before the remote call.
+        try {
+            getContentResolver().unregisterContentObserver(observer);
+        } catch (SecurityException unavailable) {
+            // The provider may be missing or inaccessible.
         }
     }
 
@@ -177,10 +201,8 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     }
 
     @Override protected void onStop() {
-        if (watching) {
-            getContentResolver().unregisterContentObserver(selectionObserver);
-            watching = false;
-        }
+        stopWatching();
+        ++loads;
         super.onStop();
     }
 
@@ -189,10 +211,12 @@ public class ThemedMessagingActivity extends AppCompatActivity {
     private void loadSelectedTheme() {
         int load = ++loads;
         long thread = conversation;
+        WeakReference<ThemedMessagingActivity> owner = new WeakReference<>(this);
         MessagingTheme.load(this, thread, next -> {
-            // Only the latest load counts, and only while the screen still shows its conversation.
-            if (load != loads || thread != conversation || isFinishing() || isDestroyed() || recreating) return;
-            showSelectedTheme(next);
+            ThemedMessagingActivity screen = owner.get();
+            if (screen == null || load != screen.loads || thread != screen.conversation
+                    || screen.isFinishing() || screen.isDestroyed() || screen.recreating) return;
+            screen.showSelectedTheme(next);
         });
     }
 
