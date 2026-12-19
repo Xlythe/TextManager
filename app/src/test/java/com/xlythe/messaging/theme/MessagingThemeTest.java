@@ -85,6 +85,35 @@ public class MessagingThemeTest {
   // The manager's record of the app-wide theme
   private Selections selections;
 
+  @Test
+  public void staleObserverCannotRefreshAStoppedOrRestartedScreen() throws Exception {
+    installManager(APP_CERT);
+    serveCatalog(new JSONArray().put(theme(CAPOO)));
+    try (ActivityController<InPlaceScreen> controller = Robolectric.buildActivity(InPlaceScreen.class).setup()) {
+      InPlaceScreen screen = controller.get();
+      awaitWorker();
+      android.database.ContentObserver old = org.robolectric.util.ReflectionHelpers.getField(screen, "selectionObserver");
+      assertNotNull(old);
+      controller.pause().stop();
+      selections.appWide = CAPOO;
+      old.onChange(false);
+      awaitWorker();
+      assertNull(screen.messagingTheme());
+
+      controller.restart().start().resume();
+      awaitWorker();
+      assertEquals(CAPOO, screen.messagingTheme().id);
+      selections.appWide = null;
+      old.onChange(false);
+      awaitWorker();
+      assertEquals(CAPOO, screen.messagingTheme().id);
+      context.getContentResolver().notifyChange(MessagingTheme.SELECTIONS, null);
+      ShadowLooper.idleMainLooper();
+      awaitWorker();
+      assertNull(screen.messagingTheme());
+    }
+  }
+
   @Before
   public void setUp() throws Exception {
     MessagingTheme.reset();
