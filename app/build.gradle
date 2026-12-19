@@ -8,7 +8,20 @@ repositories {
     }
 }
 
+// Local snapshots until the menu SDK is published. CI can build Fetch without them.
+def menuVersion = '0.1.0-SNAPSHOT'
+def menuRepo = new File(new File(repositories.getByName("MavenLocal").url), 'com/xlythe/saolauncher')
+def withLauncher = providers.gradleProperty('withLauncher').map { it.toBoolean() }.getOrElse(
+        ['menu', 'menu-embed', 'menu-cards', 'menu-compose'].every { artifact ->
+            new File(menuRepo, "${artifact}-android/$menuVersion/${artifact}-android-${menuVersion}.aar").isFile()
+        })
+
 android {
+    if (withLauncher) {
+        sourceSets.main.kotlin.srcDir 'src/launcher/java'
+        sourceSets.debug.manifest.srcFile 'src/launcher/AndroidManifest.xml'
+        sourceSets.release.manifest.srcFile 'src/launcher/AndroidManifest.xml'
+    }
     compileSdk 37
 
     defaultConfig {
@@ -72,8 +85,10 @@ dependencies {
     implementation 'com.xlythe:extension-engine:1.0.0'
     implementation 'com.google.guava:guava:33.8.0-android'
     // The card SAO Launcher's menu shows, drawn by MessagesCardService on API 30+.
-    implementation 'com.xlythe.saolauncher:menu-embed:0.1.0-SNAPSHOT'
-    implementation 'com.xlythe.saolauncher:menu-cards:0.1.0-SNAPSHOT'
+    if (withLauncher) {
+        implementation "com.xlythe.saolauncher:menu-embed:$menuVersion"
+        implementation "com.xlythe.saolauncher:menu-cards:$menuVersion"
+    }
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
     androidTestImplementation 'androidx.test:runner:1.7.0'
     androidTestImplementation 'androidx.test:rules:1.7.0'
