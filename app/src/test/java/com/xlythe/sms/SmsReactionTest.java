@@ -70,6 +70,34 @@ public class SmsReactionTest {
         assertEquals("😂", index.emojiAt(0));
     }
 
+    @Test public void allPickerChoicesRoundTripAndToggleWithoutChangingTheirTarget() {
+        for (SmsReaction reaction : SmsReaction.values()) {
+            String quote = "Message " + reaction.name();
+            int position = messages.getCount() / 3;
+            sms(MESSAGE_TYPE_INBOX, quote, "555");
+            sms(MESSAGE_TYPE_SENT, reaction.message(quote), "555");
+            SmsReaction.Index index = SmsReaction.index(messages);
+            assertEquals(position + 1, index.size());
+            assertEquals(reaction.emoji, index.emojiAt(position));
+            assertEquals(reaction, index.mineAt(position));
+            sms(MESSAGE_TYPE_SENT, reaction.removal(quote), "555");
+            assertNull(SmsReaction.index(messages).emojiAt(position));
+        }
+    }
+
+    @Test public void aChangeKeepsOtherSendersAndUnrelatedTexts() {
+        sms(MESSAGE_TYPE_INBOX, "Great", "555");
+        sms(MESSAGE_TYPE_SENT, "Reacted 🎉 to “Great”", "555");
+        sms(MESSAGE_TYPE_INBOX, "Reacted 👍 to “Great”", "555");
+        sms(MESSAGE_TYPE_SENT, "Reacted 🔥 to “Great”", "555");
+        sms(MESSAGE_TYPE_SENT, "Removed 🎉 from “Great”", "555");
+        sms(MESSAGE_TYPE_INBOX, "Reacted badly to “Great”", "555");
+        SmsReaction.Index index = SmsReaction.index(messages);
+        assertEquals(2, index.size());
+        assertEquals("🔥  👍", index.emojiAt(0));
+        assertEquals(SmsReaction.FIRE, index.mineAt(0));
+    }
+
     private void sms(int type, String body, String address) {
         messages.addRow(new Object[]{"sms", type, body, address});
     }

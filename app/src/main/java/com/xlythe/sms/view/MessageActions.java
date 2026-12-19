@@ -47,9 +47,9 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.xlythe.sms.AttachmentSaver;
 import com.xlythe.sms.R;
+import com.xlythe.sms.SmsReaction;
 import com.xlythe.sms.util.SystemBars;
 import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Status;
@@ -83,6 +83,8 @@ public final class MessageActions {
 
         /** Shows the message's details. */
         void onDetails(@NonNull Text text);
+
+        @Nullable default SmsReaction currentReaction() { return null; }
 
         /** Sends a reaction to the message. */
         void onReaction(@NonNull Text text, @NonNull MessageReaction reaction);
@@ -233,27 +235,33 @@ public final class MessageActions {
 
     private static void bindReactions(Dialog dialog, Text text, Listener listener) {
         LinearLayout row = dialog.findViewById(R.id.message_reaction_choices);
-        for (MessageReaction reaction : QUICK_REACTIONS) {
-            addReactionButton(row, reaction.emoji, reaction.label, () -> {
-                dialog.dismiss();
-                listener.onReaction(text, reaction);
-            });
-        }
-        addReactionButton(row, "+", R.string.more_reactions, () -> {
-            dialog.dismiss();
-            CharSequence[] choices = new CharSequence[MORE_REACTIONS.length];
-            for (int i = 0; i < choices.length; i++) {
-                MessageReaction reaction = MORE_REACTIONS[i];
-                choices[i] = reaction.emoji + "   " + row.getContext().getString(reaction.label);
-            }
-            new MaterialAlertDialogBuilder(dialog.getContext())
-                    .setTitle(R.string.more_reactions)
-                    .setItems(choices, (picker, index) -> listener.onReaction(text, MORE_REACTIONS[index]))
-                    .show();
-        });
+        showReactions(dialog, row, text, listener, false);
     }
 
-    private static void addReactionButton(LinearLayout row, String icon, int label, Runnable action) {
+    private static void showReactions(Dialog dialog, LinearLayout row, Text text,
+                                      Listener listener, boolean more) {
+        row.removeAllViews();
+        for (MessageReaction reaction : more ? MORE_REACTIONS : QUICK_REACTIONS) {
+            boolean selected = reaction.wire == listener.currentReaction();
+            TextView button = addReactionButton(row, reaction.emoji,
+                    selected ? R.string.remove_reaction : reaction.label, () -> {
+                        dialog.dismiss();
+                        listener.onReaction(text, reaction);
+                    });
+            if (selected) {
+                button.setSelected(true);
+                button.setBackgroundResource(R.drawable.reaction_badge);
+                button.setContentDescription(row.getContext().getString(R.string.remove_reaction)
+                        + " " + row.getContext().getString(reaction.label));
+            }
+        }
+        addReactionButton(row, more ? "‹" : "+", more ? R.string.quick_reactions : R.string.more_reactions,
+                () -> showReactions(dialog, row, text, listener, !more));
+        row.post(() -> row.getChildAt(0).requestRectangleOnScreen(
+                new android.graphics.Rect(0, 0, row.getChildAt(0).getWidth(), row.getHeight()), true));
+    }
+
+    private static TextView addReactionButton(LinearLayout row, String icon, int label, Runnable action) {
         TextView button = new TextView(row.getContext());
         int size = px(row, 48);
         button.setLayoutParams(new LinearLayout.LayoutParams(size, size));
@@ -271,6 +279,7 @@ public final class MessageActions {
         }
         button.setOnClickListener(v -> action.run());
         row.addView(button);
+        return button;
     }
 
     /** Blurs the conversation and shows the card over it, until the card closes. */
