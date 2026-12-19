@@ -31,6 +31,7 @@ import com.xlythe.sms.codes.VerificationCode;
 import com.xlythe.sms.drawable.ProfileDrawable;
 import com.xlythe.sms.util.BitmapUtils;
 import com.xlythe.sms.util.ShortcutUtils;
+import com.xlythe.textmanager.text.Attachment;
 import com.xlythe.textmanager.text.Contact;
 import com.xlythe.textmanager.text.Text;
 import com.xlythe.textmanager.text.TextManager;
@@ -198,27 +199,26 @@ public class MessageReceiver extends TextReceiver {
             return text.getBody();
         }
         if (text.getAttachment() != null) {
-            int typeString;
-            switch (text.getAttachment().getType()) {
-                case IMAGE:
-                    // fall through
-                case HIGH_RES_IMAGE:
-                    typeString = R.string.notification_label_picture;
-                    break;
-                case VIDEO:
-                    typeString = R.string.notification_label_video;
-                    break;
-                case VOICE:
-                    typeString = R.string.notification_label_voice;
-                    break;
-                default:
-                    typeString = R.string.notification_label_file;
-                    break;
-            }
-            return italic(context.getString(typeString));
+            return italic(attachmentLabel(context, text.getAttachment()));
         }
 
         return null;
+    }
+
+    /** Names what an attachment carries, such as a picture, where a message has no text to show. */
+    public static String attachmentLabel(Context context, Attachment attachment) {
+        switch (attachment.getType()) {
+            case IMAGE:
+                // fall through
+            case HIGH_RES_IMAGE:
+                return context.getString(R.string.notification_label_picture);
+            case VIDEO:
+                return context.getString(R.string.notification_label_video);
+            case VOICE:
+                return context.getString(R.string.notification_label_voice);
+            default:
+                return context.getString(R.string.notification_label_file);
+        }
     }
 
     @WorkerThread
